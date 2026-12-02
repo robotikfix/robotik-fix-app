@@ -1,8 +1,8 @@
-const CACHE_NAME = 'robotik-fleet-v8-7';
-// Each app (main, partner, garage, fleet) shares one web address, so each keeps its OWN caches:
+const CACHE_NAME = 'robotik-fleet-v8-8';
+// Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
-const SUB_APPS = ['partner/', 'garage/', 'fleet/'];
+const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'ac/'];
 const urlsToCache = [
   './',
   './index.html',

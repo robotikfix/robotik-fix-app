@@ -2619,6 +2619,92 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
 .fl-duty{border-radius:12px;padding:12px 14px;margin:8px 0;border:1px solid #e3e7ee;background:#f8fafc;line-height:1.5}
 .fl-duty.on{background:#ecfdf5;border-color:#86efac}.fl-duty.brk{background:#fffbeb;border-color:#fcd34d}.fl-duty.stop{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
 .fl-duty .big{font-size:20px;font-weight:800;color:#1F3864}.fl-duty .warn{margin-top:6px;color:#b91c1c;font-weight:700}
+/* ===================== COLOURFUL LOOK (v8.8) — screen only ===================== */
+.rf3d{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:10px;vertical-align:middle;
+  background:radial-gradient(120% 90% at 30% 18%, rgba(255,255,255,.65) 0, rgba(255,255,255,0) 46%), linear-gradient(150deg, var(--a), var(--b));
+  box-shadow:inset 0 2px 1px rgba(255,255,255,.55), inset 0 -3px 2px rgba(0,0,0,.18), 0 5px 10px -3px var(--b), 0 1px 0 rgba(0,0,0,.06);}
+.rf3d svg{width:62%;height:62%;filter:drop-shadow(0 1.5px 0 rgba(0,0,0,.28));}
+.rf3d::after{content:"";position:absolute;left:14%;right:14%;top:7%;height:30%;border-radius:50%;background:linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,0));pointer-events:none;}
+.rf-confetti{position:fixed;inset:0;z-index:99999;pointer-events:none;}
+@media screen{
+  body.rf-fun:not(.pdf-mode){background:#f4f2ff;background-image:radial-gradient(60% 40% at 0% 0%, #ffe8d6 0, rgba(255,232,214,0) 70%), radial-gradient(50% 35% at 100% 10%, #dbeafe 0, rgba(219,234,254,0) 70%), radial-gradient(55% 40% at 50% 100%, #e9ddff 0, rgba(233,221,255,0) 70%);background-attachment:fixed;}
+  body.rf-fun:not(.pdf-mode) .topbar{background:linear-gradient(120deg, #1F3864 0%, #2d3fa3 55%, #6d2bd9 100%);background-size:200% 200%;animation:rfSky 14s ease infinite;box-shadow:0 6px 20px -8px rgba(45,63,163,.7);border-radius:0 0 22px 22px;}
+  body.rf-fun.rf-still .topbar{animation:none;}
+  body.rf-fun:not(.pdf-mode) .topbar img{border-radius:12px;box-shadow:0 3px 8px rgba(0,0,0,.25);}
+  body.rf-fun:not(.pdf-mode) .topbar button{border-radius:14px;box-shadow:inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.2), 0 4px 10px -3px rgba(0,0,0,.4);}
+  body.rf-fun:not(.pdf-mode) .tabs{gap:8px;padding:6px 2px 10px;margin:10px 0 6px;}
+  body.rf-fun:not(.pdf-mode) .tabs button{display:inline-flex;align-items:center;gap:8px;padding:7px 14px 7px 7px;border-radius:18px;border:0;background:#fff;color:#22264a;font-weight:700;
+    box-shadow:0 2px 0 rgba(20,18,58,.06), 0 6px 14px -8px rgba(20,18,58,.35);transition:transform .18s, box-shadow .18s, background .25s;}
+  body.rf-fun:not(.pdf-mode) .tabs button.active{background:linear-gradient(150deg, #fff, #fff);color:var(--tb, #1F3864);transform:translateY(-3px);box-shadow:0 0 0 2.5px var(--tb, #1F3864), 0 10px 18px -8px var(--tb, #1F3864);}
+  body.rf-fun:not(.pdf-mode) .tabs button.active .rf3d{animation:rfPop .5s cubic-bezier(.3,1.6,.5,1);}
+  body.rf-fun.rf-still .tabs button.active .rf3d{animation:none;}
+  body.rf-fun:not(.pdf-mode) .card{border-radius:20px;border:0;box-shadow:0 1px 0 rgba(20,18,58,.04), 0 10px 26px -16px rgba(45,40,120,.45);}
+  body.rf-fun:not(.pdf-mode) .card h2{background:linear-gradient(110deg, #1F3864, #3653c9);border-radius:20px 20px 0 0;letter-spacing:.4px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);}
+  body.rf-fun:not(.pdf-mode) .card h2.red{background:linear-gradient(110deg, #E30613, #ff5f6d);}
+  body.rf-fun:not(.pdf-mode) .rf-btn{border-radius:12px;background:linear-gradient(160deg, #3d5fd6, #1F3864);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3), 0 3px 0 #15264a, 0 6px 12px -6px rgba(31,56,100,.7);transition:transform .08s, box-shadow .08s;}
+  body.rf-fun:not(.pdf-mode) .rf-btn:active{transform:translateY(3px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3), 0 0 0 #15264a;}
+  body.rf-fun:not(.pdf-mode) .rf-btn.red{background:linear-gradient(160deg, #ff5a5f, #c81d25);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3), 0 3px 0 #8f1018, 0 6px 12px -6px rgba(200,29,37,.7);}
+  body.rf-fun:not(.pdf-mode) .rf-btn.green{background:linear-gradient(160deg, #34d399, #0a8a58);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3), 0 3px 0 #066b44, 0 6px 12px -6px rgba(10,138,88,.7);}
+  body.rf-fun:not(.pdf-mode) .rf-btn.wa{background:linear-gradient(160deg, #2fd17a, #128C7E);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3), 0 3px 0 #0b6b60;}
+  body.rf-fun:not(.pdf-mode) .rf-btn.grey{background:linear-gradient(160deg, #ffffff, #e9ebf3);color:#2b2f55;box-shadow:inset 0 1.5px 0 #fff, 0 3px 0 #c9cde0, 0 6px 12px -8px rgba(20,18,58,.4);}
+  body.rf-fun:not(.pdf-mode) .rf-btn.grey:active,body.rf-fun:not(.pdf-mode) .rf-btn.red:active,body.rf-fun:not(.pdf-mode) .rf-btn.green:active{box-shadow:none;}
+  body.rf-fun:not(.pdf-mode) .rf-seg button{border:0;border-radius:16px;padding:7px 13px;background:#fff;color:#3b3f75;box-shadow:0 2px 6px -2px rgba(20,18,58,.25);}
+  body.rf-fun:not(.pdf-mode) .rf-seg button.on{background:linear-gradient(140deg, #6a5cff, #3b30c4);color:#fff;box-shadow:0 6px 14px -6px #3b30c4;}
+  body.rf-fun:not(.pdf-mode) .rf-chips{background:linear-gradient(120deg, #2a1f7a, #4b2bb8);box-shadow:0 8px 18px -10px rgba(75,43,184,.8);}
+  body.rf-fun:not(.pdf-mode) .rf-chips button.on{background:linear-gradient(140deg, #ffd166, #ff8a3d);color:#2b1600;box-shadow:0 4px 10px -4px rgba(255,138,61,.9);}
+  body.rf-fun:not(.pdf-mode) .rf-home-hd{border-radius:20px;box-shadow:0 10px 24px -16px rgba(45,40,120,.5);}
+  body.rf-fun:not(.pdf-mode) .rf-hgroup{color:#5b4bd6;letter-spacing:1px;}
+  body.rf-fun:not(.pdf-mode) .rf-hgroup::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:linear-gradient(140deg, #ffb347, #ff5f6d);margin-right:7px;vertical-align:1px;}
+  body.rf-fun:not(.pdf-mode) .rf-tile{border-radius:22px;background:linear-gradient(180deg, #fff 55%, #faf8ff);box-shadow:0 1px 0 rgba(20,18,58,.04), 0 12px 22px -14px var(--glow, rgba(45,40,120,.6));transition:transform .15s ease-out, box-shadow .2s;transform-style:preserve-3d;will-change:transform;}
+  body.rf-fun:not(.pdf-mode) .rf-tile .rf3d.big{width:60px;height:60px;border-radius:19px;transform:translateZ(18px);}
+  body.rf-fun:not(.pdf-mode) .rf-tile .rf3d.big svg{width:30px;height:30px;}
+  body.rf-fun:not(.pdf-mode) .rf-tile .lb{color:#24224f;font-weight:700;}
+  body.rf-fun:not(.pdf-mode) .rf-tile .bd{background:linear-gradient(140deg, #ff5f6d, #E30613);box-shadow:0 3px 8px -2px rgba(227,6,19,.7);animation:rfPulse 1.8s ease-in-out infinite;}
+  body.rf-fun:not(.pdf-mode):not(.rf-still) .rf-tiles .rf-tile{animation:rfIn .45s cubic-bezier(.3,1.4,.5,1) backwards;animation-delay:calc(var(--i, 0) * 35ms);}
+  body.rf-fun:not(.pdf-mode) .rf-tile:hover .rf3d.big{animation:rfFloat 1.4s ease-in-out infinite;}
+  body.rf-fun.rf-still .rf-tile:hover .rf3d.big{animation:none;}
+  body.rf-fun:not(.pdf-mode) .rf-stats{border-radius:20px 20px 0 0;border:0;box-shadow:0 -8px 20px -14px rgba(45,40,120,.5);}
+  body.rf-fun:not(.pdf-mode) .rf-fab{background:linear-gradient(150deg, #4ade80, #0a9a64);box-shadow:inset 0 3px 0 rgba(255,255,255,.4), inset 0 -4px 0 rgba(0,0,0,.18), 0 10px 20px -6px rgba(10,154,100,.8);}
+  .rf-hello{display:none;}
+  body.rf-fun:not(.pdf-mode) .rf-hello{display:block;position:relative;overflow:hidden;margin:0 0 10px;padding:14px 16px;border-radius:22px;color:#fff;
+    background:linear-gradient(120deg, #ff8a3d, #ff5f6d 45%, #8b5cf6);box-shadow:0 12px 24px -14px rgba(255,95,109,.9);}
+  .rf-hello .t{font-size:19px;font-weight:800;text-shadow:0 1px 0 rgba(0,0,0,.15);}
+  .rf-hello .d{font-size:12.5px;opacity:.95;margin-top:3px;}
+  .rf-hello .wv{display:inline-block;transform-origin:70% 70%;animation:rfWave 2.4s ease-in-out infinite;}
+  body.rf-still .rf-hello .wv{animation:none;}
+  .rf-hello .bubbles i{position:absolute;border-radius:50%;background:rgba(255,255,255,.18);}
+  .rf-hello .bubbles i:nth-child(1){width:90px;height:90px;right:-20px;top:-30px;}
+  .rf-hello .bubbles i:nth-child(2){width:50px;height:50px;right:60px;bottom:-22px;}
+  .rf-hello .bubbles i:nth-child(3){width:22px;height:22px;right:30px;top:40px;}
+  body.rf-fun:not(.pdf-mode) .bottombar{border-radius:22px 22px 0 0;box-shadow:0 -10px 24px -14px rgba(45,40,120,.55);}
+  body.rf-fun:not(.pdf-mode) .bottombar button{border-radius:14px;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.35), 0 3px 0 rgba(0,0,0,.18);transition:transform .08s;}
+  body.rf-fun:not(.pdf-mode) .bottombar button:active{transform:translateY(3px);box-shadow:none;}
+  body.rf-fun:not(.pdf-mode) input:focus, body.rf-fun:not(.pdf-mode) select:focus, body.rf-fun:not(.pdf-mode) textarea:focus{outline:none;box-shadow:0 0 0 3px rgba(106,92,255,.35);border-color:#6a5cff;}
+  body.rf-fun:not(.pdf-mode) .rf-kpi{border:0;border-radius:16px;background:#fff;box-shadow:0 8px 18px -12px rgba(45,40,120,.5);}
+  body.rf-fun:not(.pdf-mode) .rf-row{border-radius:14px;}
+  body.rf-fun:not(.pdf-mode) .rf-enter{animation:rfView .32s ease-out;}
+  .rf-ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.55);transform:scale(0);animation:rfRip .6s ease-out;pointer-events:none;mix-blend-mode:screen;}
+  .rf-tile .rf-ripple, .rf-seg button:not(.on) .rf-ripple, .tabs button .rf-ripple, .rf-btn.grey .rf-ripple, .rf-stats .rf-ripple{background:rgba(106,92,255,.22);mix-blend-mode:normal;}
+  body.rf-fun:not(.pdf-mode) .rf-tile, body.rf-fun:not(.pdf-mode) .rf-btn, body.rf-fun:not(.pdf-mode) .tabs button, body.rf-fun:not(.pdf-mode) .rf-seg button, body.rf-fun:not(.pdf-mode) .rf-chips button{overflow:hidden;}
+}
+@media screen{
+  body.rf-fun:not(.pdf-mode) .fl-k{border-radius:16px;background:linear-gradient(150deg, #fff 0, var(--kt, #eef2ff) 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7), 0 8px 16px -12px rgba(45,40,120,.55);}
+  body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n+1){--kt:#e0e7ff} body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n+2){--kt:#d1fae5} body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n+3){--kt:#ffedd5}
+  body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n+4){--kt:#fee2e2} body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n+5){--kt:#ede9fe} body.rf-fun:not(.pdf-mode) .fl-k:nth-child(6n){--kt:#cffafe}
+  body.rf-fun:not(.pdf-mode):not(.rf-still) .fl-k{animation:rfIn .4s cubic-bezier(.3,1.4,.5,1) backwards;}
+  body.rf-fun:not(.pdf-mode) .fl-dash .ic{animation:rfFloat2 3s ease-in-out infinite;display:inline-block;}
+  body.rf-fun.rf-still .fl-dash .ic{animation:none;}
+}
+@keyframes rfFloat2{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px)}}
+@keyframes rfSky{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes rfPop{0%{transform:scale(.6) rotate(-12deg)}60%{transform:scale(1.18) rotate(6deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes rfIn{0%{opacity:0;transform:translateY(16px) scale(.9)}100%{opacity:1;transform:none}}
+@keyframes rfFloat{0%,100%{transform:translateZ(18px) translateY(0)}50%{transform:translateZ(18px) translateY(-4px)}}
+@keyframes rfPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes rfWave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(16deg)}20%,40%{transform:rotate(-8deg)}}
+@keyframes rfView{0%{opacity:.2;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes rfRip{to{transform:scale(1);opacity:0}}
+@media print{.rf-hello,.rf-confetti,.rf-ripple{display:none !important;}}
 </style>
 <script>
 (function(){
@@ -2630,7 +2716,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '8.7';
+const RF_VERSION = '8.8';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -6587,8 +6673,10 @@ async function callFn(name, body){
 const randToken = n => { const b = new Uint8Array(n || 24); crypto.getRandomValues(b); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 
 /* ---------- 1. CUSTOMER APPROVAL LINKS ---------- */
-function approveBase(){ return new URL(GARAGE && !GLOBAL ? '../approve.html' : 'approve.html', location.href).href.split('#')[0].split('?')[0]; }
-function approveExtra(){ if(!GLOBAL) return ''; let x = ''; try{ const m = /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec((Cloud.cfg || {}).url || ''); if(m) x += '&p=' + m[1] + '&k=' + encodeURIComponent(Cloud.cfg.key); x += '&c=' + encodeURIComponent(curSym()); }catch(e){} return x; }
+// a partner garage on its own database or the Partner Cloud: the customer's page must read THAT database (garage/approve.html takes it from the link)
+const PARTNER_DB = () => EDITION === 'partner' && mode === 'cloud' && Cloud.cfg && /^https:\/\/[a-z0-9]+\.supabase\.co/.test(Cloud.cfg.url || '');
+function approveBase(){ return new URL(PARTNER_DB() ? '../garage/approve.html' : GARAGE && !GLOBAL ? '../approve.html' : 'approve.html', location.href).href.split('#')[0].split('?')[0]; }
+function approveExtra(){ if(!GLOBAL && !PARTNER_DB()) return ''; let x = ''; try{ const m = /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec((Cloud.cfg || {}).url || ''); if(m) x += '&p=' + m[1] + '&k=' + encodeURIComponent(Cloud.cfg.key); x += '&c=' + encodeURIComponent(curSym()); }catch(e){} return x; }
 function approvalSnapshot(){
   const d = collectDoc($('docNo').dataset.savedId || 'x'), co = COMPANIES[N(d.companyIdx)] || COMPANIES[0] || {}, bv = brandVals();
   let logo = bizLogo();
@@ -8152,7 +8240,7 @@ async function renderPayRecon(){
       Cloud.rest('GET', 'rf_payment_intents?select=*&order=created_at.desc&limit=500'),
       Cloud.rest('GET', 'rf_payment_ledger?select=*&order=posted_at.desc&limit=500'),
       Cloud.rest('GET', 'rf_payment_review?select=*&order=created_at.desc&limit=300')]); }
-  catch(e){ box.innerHTML = wrap('ONLINE PAYMENTS', '<p class="rf-note">' + esc(/rf_payment|404|does not exist|schema cache/.test(e.message + e.status) ? 'Run the v5.3 database update (upgrade-5.3-part1 to part3) in Supabase first.' : e.message) + '</p>', true); return; }
+  catch(e){ box.innerHTML = wrap('ONLINE PAYMENTS', '<p class="rf-note">' + esc(Cloud.cfg && Cloud.cfg.fleetCloud ? 'Online card payments are not available in the shared Robotik cloud yet. Use bank transfer details on your invoices.' : /rf_payment|404|does not exist|schema cache/.test(e.message + e.status) ? 'Run the v5.3 database update (upgrade-5.3-part1 to part3) in Supabase first.' : e.message) + '</p>', true); return; }
   const all = payRows(intents || [], ledger || [], reviews || []);
   const [f, t] = periodRange();
   const inP = r => String(r.created_at || '').slice(0, 10) >= f && String(r.created_at || '').slice(0, 10) <= t;
@@ -8816,13 +8904,17 @@ Object.assign(window.RF = window.RF || {}, {crmIndex, crmKey, crmWbList: () => c
 const MEDIA_BUCKET = 'rf-media', VIDEO_MAX = 50 * 1024 * 1024;
 let cuDraft = {}, cuBusy = false, cuFiles = [];
 function portalBase(){ return location.href.split('#')[0].split('?')[0].replace(/\/partner\/[^/]*$/, '/').replace(/[^/]*$/, ''); }
-function portalLink(reg){ const r = String(reg || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return portalBase() + 'track.html' + (r ? '?reg=' + encodeURIComponent(r) : ''); }
+function portalLink(reg){ const r = String(reg || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // a partner garage on its own database or the Partner Cloud: garage/track.html reads that database, and only this garage's jobs
+  const m = EDITION === 'partner' && mode === 'cloud' && Cloud.cfg ? /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec(Cloud.cfg.url || '') : null;
+  if(m) return portalBase() + 'garage/track.html?reg=' + encodeURIComponent(r) + '&p=' + m[1] + '&k=' + encodeURIComponent(Cloud.cfg.key) + (Cloud.cfg.fleetCloud && Cloud.fleetId ? '&g=' + Cloud.fleetId : '') + '&n=' + encodeURIComponent(brandVals().biz || '') + '&t=' + encodeURIComponent(waPhone(brandVals().bizPhone || '') || '');
+  return portalBase() + 'track.html' + (r ? '?reg=' + encodeURIComponent(r) : ''); }
 function portalMsg(d){ return 'Hello ' + (d.custName || '') + ', you can follow the progress of your vehicle ' + (d.vehReg || '') + ' at ' + brandVals().biz + ' here: ' + portalLink(d.vehReg) +
   '\nType your plate number and the name on your job card (' + (d.custName || '') + ') to see photos, videos, the quotation and the expected completion date.'; }
 async function uploadMedia(blob, rootId, ext, type){
   const path = (Cloud.cfg && Cloud.cfg.fleetCloud && Cloud.fleetId ? Cloud.fleetId + '/' : '') + 'jobs/' + String(rootId).replace(/[^A-Za-z0-9_-]/g, '') + '/' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) + '.' + ext;
   const r = await fetch(Cloud.cfg.url + '/storage/v1/object/' + MEDIA_BUCKET + '/' + path, {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':type, 'x-upsert':'false', 'cache-control':'31536000'}, body:blob});
-  if(!r.ok){ let m = ''; try{ const j = await r.json(); m = j.message || j.error || ''; }catch(e){} throw new Error(/bucket not found|not found/i.test(m) ? 'Photo storage is not set up yet — run the v5.7 database update (PART 1) in Supabase.' : /row-level|policy|unauthor/i.test(m) ? 'Your login is not allowed to upload photos.' : /size|large/i.test(m) ? 'The file is too large (limit 50 MB).' : 'Upload failed: ' + (m || r.status)); }
+  if(!r.ok){ let m = ''; try{ const j = await r.json(); m = j.message || j.error || ''; }catch(e){} throw new Error(/bucket not found|not found/i.test(m) ? 'Photo storage is not set up yet — run the v5.7 database update (PART 1) in Supabase.' : /row-level|policy|unauthor/i.test(m) ? 'Your login is not allowed to upload photos.' : (Cloud.cfg && Cloud.cfg.fleetCloud && /mime|type|size|large/i.test(m)) ? 'The shared Robotik cloud takes photos only (up to 10 MB) — no videos.' : /size|large/i.test(m) ? 'The file is too large (limit 50 MB).' : 'Upload failed: ' + (m || r.status)); }
   return {url:Cloud.cfg.url + '/storage/v1/object/public/' + MEDIA_BUCKET + '/' + path, path, type:/^video/.test(type) ? 'video' : 'image'};
 }
 async function deleteMedia(paths){
@@ -9739,7 +9831,7 @@ async function createStaffAccount(name, email, password, base, role){
   modal(`<h2 style="margin-top:0">✅ ${esc(name)} can now sign in</h2>
     <div class="rf-row" style="font-size:15px"><div>Email: <b>${esc(email)}</b></div><div>Password: <b style="font-family:monospace">${esc(password)}</b></div><div>Role: <b>${esc(role ? role.name : 'Standard ' + base)}</b></div></div>
     ${confirmNeeded ? '<p class="rf-note" style="color:#b45309"><b>One more step:</b> your team database asks new people to confirm their email first. They should open the email from Supabase and tap the link — or, to skip this for staff you create yourself, in Supabase go to Authentication → Sign In / Providers → Email and turn off “Confirm email”.</p>' : ''}
-    <p class="rf-note">${Cloud.cfg && Cloud.cfg.fleetCloud ? 'On their phone: open the app link in Chrome → Setup → Robotik Fleet Cloud → Sign in with this email and password.' : 'On their phone or the office computer: open the app → Setup → connect the team database (same Project URL and key as yours) → Sign in with this email and password.'}</p>
+    <p class="rf-note">${Cloud.cfg && Cloud.cfg.fleetCloud ? 'On their phone: open the app link in Chrome → Setup → ' + (typeof TC !== 'undefined' ? TC.name : 'Robotik Fleet Cloud') + ' → I already have a login → Sign in with this email and password.' : 'On their phone or the office computer: open the app → Setup → connect the team database (same Project URL and key as yours) → Sign in with this email and password.'}</p>
     <div class="rf-tools"><button class="rf-btn wa" id="nuWa">💬 Send login by WhatsApp</button><button class="rf-btn grey" id="nuOk">Done</button></div>`);
   $('nuOk').onclick = closeModal;
   $('nuWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`Hello ${name}, your login for ${(COMPANIES[0] || {}).name || 'our garage app'}:\nApp: ${location.href.split('#')[0].split('?')[0]}\nEmail: ${email}\nPassword: ${password}\n\n${Cloud.cfg && Cloud.cfg.fleetCloud ? 'Open the app link in Chrome → Setup → Robotik Fleet Cloud → Sign in. Install it from Chrome (⋮ → Install app).' : 'Open the app → Setup → connect the team database (I will give you the code) → Sign in.'}`), '_blank');
@@ -11932,25 +12024,36 @@ function allocateInvoice(o){
   draw();
 }
 Object.assign(window.RF = window.RF || {}, {validateOdo, fuelIntervals:v => fuelIntervals(v), invoiceAllocated, allocateInvoice, dailyCheck});
-/* ===================== ROBOTIK FLEET CLOUD (v8.1) =====================
-   One Supabase project, run by Robotik Fix, for every fleet company. Each fleet is sealed off by the database itself.
-   Robotik Fix (Fleet tab → Fleet clients → Fleet Cloud): saves the Fleet Cloud address + publishable key (published to fleets
-   through the Robotik Fix public settings) and the registration key (kept on the admin's device only); every fleet code is registered.
-   Fleet owner: opens the invite → Setup → “Create my fleet account” (name, email, password). Staff: created by the fleet admin,
-   then simply “Sign in”. No database setup for anyone except Robotik Fix, once. */
-const FC_CFG_KEY = 'rf3_fleet_cloud', FC_REG_KEY = 'rf3_fleet_cloud_reg';
+/* ===================== ROBOTIK FLEET CLOUD (v8.1) + ROBOTIK PARTNER CLOUD (v8.6) =====================
+   One Supabase project per kind of client, run by Robotik Fix: the Fleet Cloud for every fleet company, the Partner Cloud
+   for every partner garage. Inside each, every company is sealed off by the database itself (column "fleet" = the company).
+   Robotik Fix (Fleet tab → Fleet clients, or Partners → Invite): saves the cloud's address + publishable key (published to the
+   apps through the Robotik Fix public settings) and the registration key (kept on the admin's device only); every code is registered.
+   Owner: opens the invite → Setup → “Create my account” (name, email, password). Staff: created by their admin, then “Sign in”.
+   Both clouds use the same database functions (fc_*), so the app code is shared; only the words and the settings differ. */
+const TENANT = FLEET || EDITION === 'partner';
+const TC_ALL = {
+  fleet:{pub:'fleet_cloud', cfgKey:'rf3_fleet_cloud', regKey:'rf3_fleet_cloud_reg', title:'ROBOTIK FLEET CLOUD', name:'Robotik Fleet Cloud', short:'Fleet Cloud', sql:'fleet-cloud-setup.sql',
+    unit:'fleet', Unit:'Fleet', coLabel:'Fleet company name', owner:'Fleet owners, managers and drivers', pitch:'Use the app on <b>all your team\'s phones</b> — drivers do checks and fuel, managers see everything — free, provided by Robotik Fix.',
+    shared:'Every phone your team signs in on shares the same vehicles, checks, fuel and costs.', newStaff:'New driver or staff member?', count:'vehicle(s)', countKey:'vehicles'},
+  partner:{pub:'partner_cloud', cfgKey:'rf3_partner_cloud', regKey:'rf3_partner_cloud_reg', title:'ROBOTIK PARTNER CLOUD', name:'Robotik Partner Cloud', short:'Partner Cloud', sql:'partner-cloud-setup.sql',
+    unit:'garage', Unit:'Garage', coLabel:'Garage name', owner:'Garage owners and staff', pitch:'Use the app on <b>all your workshop\'s phones and the office computer</b> — job cards, quotations, invoices and customers shared by your whole team — free, provided by Robotik Fix.',
+    shared:'Every phone and computer your team signs in on shares the same job cards, quotations, invoices and customers.', newStaff:'New staff member?', count:'job card(s)', countKey:'vehicles'}
+};
+const TC = TC_ALL[FLEET ? 'fleet' : 'partner'];
+const FC_CFG_KEY = TC.cfgKey, FC_REG_KEY = TC.regKey;
 function fcCfg(){ try{ return JSON.parse(localStorage.getItem(FC_CFG_KEY) || 'null'); }catch(e){ return null; } }
-function fcOn(){ return !!(Cloud.cfg && Cloud.cfg.fleetCloud); }
+function fcOn(){ return !!(Cloud.cfg && Cloud.cfg.fleetCloud); }   // "fleetCloud" = a shared Robotik cloud (fleet or partner)
 async function fcRpc(cfg, fn, body, auth){
   const h = {apikey:cfg.key, 'Content-Type':'application/json'}; if(auth) h.Authorization = 'Bearer ' + await Cloud.token();
   let r; try{ r = await fetch(cfg.url + '/rest/v1/rpc/' + fn, {method:'POST', headers:h, body:JSON.stringify(body || {})}); }catch(e){ const er = new Error('No internet connection.'); er.status = 0; throw er; }
   const t = await r.text(); let j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){}
-  if(!r.ok){ const er = new Error((j && (j.message || j.hint)) || ('Fleet Cloud error ' + r.status)); er.status = r.status; throw er; }
+  if(!r.ok){ const er = new Error((j && (j.message || j.hint)) || ('Cloud error ' + r.status)); er.status = r.status; throw er; }
   return j;
 }
-/* ---------------- fleet edition ---------------- */
+/* ---------------- fleet + partner editions ---------------- */
 async function loadFleetCloudCfg(){
-  try{ const rows = await hqFetch('rf_public?select=value&key=eq.fleet_cloud'); const v = rows && rows[0] && rows[0].value;
+  try{ const rows = await hqFetch('rf_public?select=value&key=eq.' + TC.pub); const v = rows && rows[0] && rows[0].value;
     if(v && v.url && v.key){ localStorage.setItem(FC_CFG_KEY, JSON.stringify({url:v.url, key:v.key, at:nowIso()})); return v; }
     localStorage.removeItem(FC_CFG_KEY); return null; }
   catch(e){ return fcCfg(); }
@@ -11958,55 +12061,55 @@ async function loadFleetCloudCfg(){
 function useFleetCloud(cfg){ localStorage.setItem(CFG_KEY, JSON.stringify({url:cfg.url, key:cfg.key, fleetCloud:true})); Cloud.loadCfg(); }
 async function fcLoadMe(){ if(!fcOn() || !Cloud.sess) return null; try{ const m = await Cloud.rest('POST', 'rpc/fc_me', {}); Cloud.fleetId = m && m.fleet; Cloud.fleetInfo = m; return m; }catch(e){ return null; } }
 function fleetCloudCardHtml(){
-  const cfg = fcCfg(), code = partnerCode();
+  const cfg = fcCfg(), code = partnerCode(), U = TC.unit;
   if(fcOn() && mode === 'cloud'){
     const fi = Cloud.fleetInfo || {}, early = (typeof earlierRecords === 'function' ? earlierRecords() : []).length;
-    return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ROBOTIK FLEET CLOUD</h2>
-      <div class="banner" style="background:#e8f8f1;border-color:#a7dcc3">✓ Connected${fi.name ? ' — <b>' + esc(fi.name) + '</b>' : ''}${me ? ' · signed in as <b>' + esc(me.name || me.email) + '</b> (' + esc(me.role) + ')' : ''}. Every phone your team signs in on shares the same vehicles, checks, fuel and costs.</div>
-      ${early ? `<p><b>${early}</b> record(s) were saved on this phone before you joined the Fleet Cloud.</p><button class="rf-btn green" id="fcUp">⬆ Upload them to the Fleet Cloud</button>` : ''}
-      ${can('admin') ? '<p class="rf-note">Add drivers and staff: <b>Team → Create user</b>. Send them their login by WhatsApp; they open the app and tap Sign in.</p>' : ''}
-      <p class="rf-note">Your records are kept by Robotik Fix in the Robotik Fleet Cloud and are visible only to people your admin adds to your fleet.</p></div>`;
+    return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ${TC.title}</h2>
+      <div class="banner" style="background:#e8f8f1;border-color:#a7dcc3">✓ Connected${fi.name ? ' — <b>' + esc(fi.name) + '</b>' : ''}${me ? ' · signed in as <b>' + esc(me.name || me.email) + '</b> (' + esc(me.role) + ')' : ''}. ${TC.shared}</div>
+      ${early ? `<p><b>${early}</b> record(s) were saved on this ${FLEET ? 'phone' : 'device'} before you joined the ${TC.short}.</p><button class="rf-btn green" id="fcUp">⬆ Upload them to the ${TC.short}</button>` : ''}
+      ${can('admin') ? `<p class="rf-note">Add ${FLEET ? 'drivers and staff' : 'your staff'}: <b>Team → ${FLEET ? '' : 'Users &amp; roles → '}Create user</b>. Send them their login by WhatsApp; they open the app and tap Sign in.</p>` : ''}
+      <p class="rf-note">Your records are kept by Robotik Fix in the ${TC.name} and are visible only to people your admin adds to your ${U}.</p></div>`;
   }
-  if(!cfg) return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ROBOTIK FLEET CLOUD</h2><p>Share this fleet with your team on several phones. ${navigator.onLine ? 'The Fleet Cloud is not open yet — ask Robotik Fix.' : 'Connect to the internet to set it up.'}</p><button class="rf-btn grey" id="fcRetry">🔄 Check again</button></div>`;
+  if(!cfg) return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ${TC.title}</h2><p>Share this ${U} with your team on several ${FLEET ? 'phones' : 'phones and computers'}. ${navigator.onLine ? 'The ' + TC.short + ' is not open yet — ask Robotik Fix.' : 'Connect to the internet to set it up.'}</p><button class="rf-btn grey" id="fcRetry">🔄 Check again</button></div>`;
   const b = brandSetting() || {}, co = ((b.companies || [])[0] || {}).name || '';
-  return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ROBOTIK FLEET CLOUD</h2>
-    <p>Use the app on <b>all your team's phones</b> — drivers do checks and fuel, managers see everything — free, provided by Robotik Fix.</p>
-    <div class="rf-seg"><button class="${window.__fcMode !== 'signin' ? 'on' : ''}" data-fcm="new">New fleet account</button><button class="${window.__fcMode === 'signin' ? 'on' : ''}" data-fcm="signin">I already have a login</button></div>
-    ${window.__fcMode === 'signin' ? `<p class="rf-note">Fleet owners, managers and drivers whose login was created by their admin.</p><button class="rf-btn big" id="fcSignIn" style="width:100%">Sign in</button>` :
-    `<div id="fcNew">${code ? `<div class="rf-note">Fleet code: <b>${esc(code)}</b></div>` : '<div class="field"><label for="fcCode">Fleet code from Robotik Fix</label><input id="fcCode" placeholder="e.g. RF-7KQ2M9XA"></div>'}
-      <div class="field"><label for="fcCo">Fleet company name</label><input id="fcCo" value="${esc(co)}"></div>
+  return `<div class="card" id="rfFleetCloud"><h2 class="red">☁ ${TC.title}</h2>
+    <p>${TC.pitch}</p>
+    <div class="rf-seg"><button class="${window.__fcMode !== 'signin' ? 'on' : ''}" data-fcm="new">New ${U} account</button><button class="${window.__fcMode === 'signin' ? 'on' : ''}" data-fcm="signin">I already have a login</button></div>
+    ${window.__fcMode === 'signin' ? `<p class="rf-note">${TC.owner} whose login was created by their admin.</p><button class="rf-btn big" id="fcSignIn" style="width:100%">Sign in</button>` :
+    `<div id="fcNew">${code ? `<div class="rf-note">${TC.Unit} code: <b>${esc(code)}</b></div>` : `<div class="field"><label for="fcCode">${TC.Unit} code from Robotik Fix</label><input id="fcCode" placeholder="e.g. RF-7KQ2M9XA"></div>`}
+      <div class="field"><label for="fcCo">${TC.coLabel}</label><input id="fcCo" value="${esc(co)}"></div>
       <div class="field"><label for="fcYou">Your name</label><input id="fcYou" autocomplete="name" value="${esc(myName() || '')}"></div>
       <div class="field"><label for="fcLogin">Email</label><input id="fcLogin" type="email" autocomplete="username"></div>
       <div class="grid2"><div class="field"><label for="fcPw">Password (6+ characters)</label><input id="fcPw" type="password" autocomplete="new-password"></div><div class="field"><label for="fcPw2">Password again</label><input id="fcPw2" type="password" autocomplete="new-password"></div></div>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="fcAgree" style="width:20px;height:20px;flex:none"> <span>I understand our fleet records will be kept by Robotik Fix in the Robotik Fleet Cloud, visible only to people we add to our fleet.</span></label>
-      <button class="rf-btn green big" id="fcCreate" style="width:100%">Create my fleet account</button></div>`}
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="fcAgree" style="width:20px;height:20px;flex:none"> <span>I understand our ${U} records will be kept by Robotik Fix in the ${TC.name}, visible only to people we add to our ${U}.</span></label>
+      <button class="rf-btn green big" id="fcCreate" style="width:100%">Create my ${U} account</button></div>`}
     <p class="rf-note" id="fcMsg"></p></div>`;
 }
 async function fcCreateAccount(){
-  const cfg = fcCfg(), msg = t => { const m = $('fcMsg'); if(m) m.innerHTML = t; };
+  const cfg = fcCfg(), U = TC.unit, msg = t => { const m = $('fcMsg'); if(m) m.innerHTML = t; };
   const code = (partnerCode() || ($('fcCode') ? $('fcCode').value : '')).trim().toUpperCase(), co = $('fcCo').value.trim(), name = $('fcYou').value.trim(), email = $('fcLogin').value.trim(), pw = $('fcPw').value;
-  if(!/^[A-Z0-9-]{6,40}$/.test(code)) return msg('Enter the fleet code Robotik Fix gave you.');
-  if(co.length < 2 || name.length < 2) return msg('Enter the fleet company name and your name.');
+  if(!/^[A-Z0-9-]{6,40}$/.test(code)) return msg('Enter the ' + U + ' code Robotik Fix gave you.');
+  if(co.length < 2 || name.length < 2) return msg('Enter the ' + TC.coLabel.toLowerCase() + ' and your name.');
   if(!/^\S+@\S+\.\S+$/.test(email)) return msg('Enter a valid email.');
   if(pw.length < 6) return msg('Use a password of at least 6 characters.'); if(pw !== $('fcPw2').value) return msg('The two passwords are different.');
   if(!$('fcAgree').checked) return msg('Tick the box to agree to where your records are kept.');
-  const btn = $('fcCreate'); btn.disabled = true; msg('Checking your fleet code…');
+  const btn = $('fcCreate'); btn.disabled = true; msg('Checking your ' + U + ' code…');
   try{
     const st = await fcRpc(cfg, 'fc_code_status', {p_code:code});
-    if(st === 'used'){ window.__fcMode = 'signin'; renderSetup(); toast('This fleet already has an account — sign in with your email and password.', true); return; }
-    if(st === 'off') return msg('This fleet code is switched off. Contact Robotik Fix.');
-    if(st !== 'available') return msg('This fleet code is not yet active in the Fleet Cloud. Ask Robotik Fix to activate it, then try again.');
-    msg('Creating your fleet…');
+    if(st === 'used'){ window.__fcMode = 'signin'; renderSetup(); toast('This ' + U + ' already has an account — sign in with your email and password.', true); return; }
+    if(st === 'off') return msg('This ' + U + ' code is switched off. Contact Robotik Fix.');
+    if(st !== 'available') return msg('This ' + U + ' code is not yet active in the ' + TC.short + '. Ask Robotik Fix to activate it, then try again.');
+    msg('Creating your ' + U + '…');
     useFleetCloud(cfg);
     const j = await Cloud.auth('signup', {email, password:pw, data:{name, fleet_code:code, fleet_name:co}});
     localStorage.setItem(PCODE_KEY, code);
-    if(!j.access_token){ msg('<b>Almost done:</b> open the email from the Fleet Cloud and tap the confirmation link, then come back and tap <b>Sign in</b>.'); window.__fcMode = 'signin'; return; }
+    if(!j.access_token){ msg('<b>Almost done:</b> open the email from the ' + TC.short + ' and tap the confirmation link, then come back and tap <b>Sign in</b>.'); window.__fcMode = 'signin'; return; }
     Cloud.saveSess(j); localStorage.removeItem('rf3_me'); me = null;
     await startCloud(); await fcLoadMe();
-    toast('✅ Fleet account created — you are the admin of ' + co + '.');
+    toast('✅ ' + TC.Unit + ' account created — you are the admin of ' + co + '.');
     if(typeof earlierRecords === 'function' && earlierRecords().length) setTimeout(() => copyEarlierRecords(), 600);
     renderSetup();
-  }catch(e){ console.warn('fleet cloud signup', e && e.stack); msg(esc(/registered|already/i.test(e.message) ? 'That email already has an account — tap “I already have a login”.' : e.message)); if(!Cloud.sess){ localStorage.removeItem(CFG_KEY); Cloud.loadCfg(); } }
+  }catch(e){ console.warn('cloud signup', e && e.stack); msg(esc(/registered|already/i.test(e.message) ? 'That email already has an account — tap “I already have a login”.' : e.message)); if(!Cloud.sess){ localStorage.removeItem(CFG_KEY); Cloud.loadCfg(); } }
   finally{ if($('fcCreate')) $('fcCreate').disabled = false; }
 }
 function bindFleetCloudCard(){
@@ -12016,68 +12119,79 @@ function bindFleetCloudCard(){
   if($('fcSignIn')) $('fcSignIn').onclick = async () => { const cfg = fcCfg(); if(!cfg) return; useFleetCloud(cfg); await startCloud(); };
   if($('fcUp')) $('fcUp').onclick = async () => { await copyEarlierRecords(); renderSetup(); };
 }
-if(FLEET){
+if(TENANT){
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments);
     const box = $('rfSetupCards') || $('view-sync'); if(!box) return r;
     const old = $('rfFleetCloud'); if(old) old.remove();
+    // a garage already on its OWN team database keeps it; the Partner Cloud card is offered only to garages not yet connected
+    if(!FLEET && mode === 'cloud' && !fcOn()) return r;
     const holder = document.createElement('div'); holder.innerHTML = fleetCloudCardHtml(); const card = holder.firstElementChild;
     const co = $('rfFleetCo'); if(co) co.after(card); else box.prepend(card);
     // the do-it-yourself database stays available, labelled as the advanced choice
-    document.querySelectorAll('#view-sync .card h2').forEach(h => { if(/TEAM DATABASE/.test(h.textContent) && !fcOn()) h.textContent = 'ADVANCED: YOUR OWN DATABASE (instead of the Fleet Cloud)'; });
+    document.querySelectorAll('#view-sync .card h2').forEach(h => { if(/TEAM DATABASE/.test(h.textContent) && !fcOn()) h.textContent = 'ADVANCED: YOUR OWN DATABASE (instead of the ' + TC.short + ')'; });
     bindFleetCloudCard(); return r; })(renderSetup);
   const _sc = startCloud;
   startCloud = async function(){ await _sc.apply(this, arguments); if(fcOn() && Cloud.sess){ await fcLoadMe(); if(curTab === 'sync') renderSetup(); } };
   const _sl = showLogin;
   showLogin = function(msg, pending){ _sl.apply(this, arguments);
-    if(fcOn()){ const t = $('rfLoginToggle'); if(t) t.parentElement.innerHTML = '<span>New driver or staff member? Your fleet admin creates your login (Team → Create user).</span>';
-      const p = $('rfPending'); if(p && pending) p.querySelector('p').innerHTML = 'This login is not part of a fleet. If you are a driver or staff member, ask your fleet admin to create your login. If you own the fleet, use <b>Create my fleet account</b> with your fleet code.'; } };
-  const _rv4 = renderView; renderView = function(v){ if(v === 'team' && !segState.team && can('admin')) segState.team = 'users'; return _rv4.apply(this, arguments); };   // fleet admins open Team on their people
+    if(fcOn()){ const t = $('rfLoginToggle'); if(t) t.parentElement.innerHTML = `<span>${TC.newStaff} Your ${TC.unit} admin creates your login (Team → Create user).</span>`;
+      const p = $('rfPending'); if(p && pending) p.querySelector('p').innerHTML = `This login is not part of a ${TC.unit}. If you are a staff member, ask your ${TC.unit} admin to create your login. If you own the ${TC.unit}, use <b>Create my ${TC.unit} account</b> with your ${TC.unit} code.`; } };
+  if(FLEET){ const _rv4 = renderView; renderView = function(v){ if(v === 'team' && !segState.team && can('admin')) segState.team = 'users'; return _rv4.apply(this, arguments); }; }
   window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') renderSetup(); }, 400));
 }
-/* ---------------- Robotik Fix HQ: Fleet Cloud control ---------------- */
-function fcHqCfg(){ return Object.assign({}, fcCfg() || {}, {reg:localStorage.getItem(FC_REG_KEY) || ''}); }
-async function fcRegister(code, name, active){ const c = fcHqCfg(); if(!c.url || !c.reg) return null; return fcRpc(c, 'fc_register_code', {p_key:c.reg, p_code:code, p_name:name, p_active:active !== false}); }
-async function fleetCloudPanel(box, keys){
-  const c = fcHqCfg(); let ov = null, err = '';
+/* ---------------- Robotik Fix HQ: Fleet Cloud + Partner Cloud control ---------------- */
+function fcHqCfg(which){ const t = TC_ALL[which || 'fleet']; let c = null; try{ c = JSON.parse(localStorage.getItem(t.cfgKey) || 'null'); }catch(e){} return Object.assign({}, c || {}, {reg:localStorage.getItem(t.regKey) || ''}); }
+async function fcRegister(code, name, active, which){ const c = fcHqCfg(which); if(!c.url || !c.reg) return null; return fcRpc(c, 'fc_register_code', {p_key:c.reg, p_code:code, p_name:name, p_active:active !== false}); }
+async function fleetCloudPanel(box, keys, which){
+  which = which || 'fleet'; const t = TC_ALL[which], c = fcHqCfg(which); let ov = null, err = '';
   if(c.url && c.reg){ try{ ov = await fcRpc(c, 'fc_overview', {p_key:c.reg}); }catch(e){ err = e.message; } }
-  const reg = new Map((ov || []).map(x => [x.code, x]));
-  const div = document.createElement('div'); div.className = 'card'; div.id = 'fcPanel';
-  div.innerHTML = `<h2>☁ ROBOTIK FLEET CLOUD</h2>${c.url && c.reg && !err ? `<div class="banner" style="background:#e8f8f1;border-color:#a7dcc3">✓ Fleet Cloud open: ${esc(c.url.replace(/^https?:\/\//, ''))}. Fleet owners create their own account from the invite link — no database work for them.</div>` :
-      `<p>One free Supabase project for all your fleet clients. Create it once (see the setup guide), run <b>fleet-cloud-setup.sql</b>, then paste the three values here.</p>${err ? `<p style="color:#b91c1c">${esc(err)}</p>` : ''}`}
-    <details${c.url && c.reg && !err ? '' : ' open'}><summary>Fleet Cloud settings</summary>
-      <div class="field"><label for="fcU">Project URL</label><input id="fcU" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co"></div>
-      <div class="field"><label for="fcK">Publishable key</label><input id="fcK" value="${esc(c.key || '')}" placeholder="sb_publishable_…"></div>
-      <div class="field"><label for="fcR">Registration key (shown at the end of the setup SQL)</label><input id="fcR" value="${esc(c.reg || '')}" placeholder="RFC-…"></div>
-      <button class="rf-btn green need-admin" id="fcSave">Save &amp; register all fleet codes</button></details>
-    ${ov ? `<h3 class="fl-h3">Fleets in the Cloud</h3>${keys.map(k => { const x = reg.get(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${!x ? 'amber' : x.registered ? 'green' : ''}">${!x ? 'not activated' : x.registered ? 'in use' : 'waiting for owner'}</span></div>${x && x.registered ? `<div class="m">${x.users} user(s) · ${x.vehicles} vehicle(s) · last activity ${x.last ? esc(new Date(x.last).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) : '—'}</div>` : ''}</div>`; }).join('') || '<p class="rf-note">No fleet codes yet.</p>'}` : ''}`;
+  const reg = new Map((ov || []).map(x => [x.code, x])), U = t.unit, id = which === 'fleet' ? 'fc' : 'pc';
+  const div = document.createElement('div'); div.className = 'card'; div.id = id + 'Panel';
+  div.innerHTML = `<h2>☁ ${t.title}</h2>${c.url && c.reg && !err ? `<div class="banner" style="background:#e8f8f1;border-color:#a7dcc3">✓ ${t.short} open: ${esc(c.url.replace(/^https?:\/\//, ''))}. ${t.Unit} owners create their own account from the invite link — no database work for them.</div>` :
+      `<p>One free Supabase project for all your ${U} clients. Create it once (see the setup guide), run <b>${t.sql}</b>, then paste the three values here.</p>${err ? `<p style="color:#b91c1c">${esc(err)}</p>` : ''}`}
+    <details${c.url && c.reg && !err ? '' : ' open'}><summary>${t.short} settings</summary>
+      <div class="field"><label for="${id}U">Project URL</label><input id="${id}U" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co"></div>
+      <div class="field"><label for="${id}K">Publishable key</label><input id="${id}K" value="${esc(c.key || '')}" placeholder="sb_publishable_…"></div>
+      <div class="field"><label for="${id}R">Registration key (shown at the end of the setup SQL)</label><input id="${id}R" value="${esc(c.reg || '')}" placeholder="RFC-…"></div>
+      <button class="rf-btn green need-admin" id="${id}Save">Save &amp; register all ${U} codes</button></details>
+    ${ov ? `<h3 class="fl-h3">${t.Unit}s in the Cloud</h3>${keys.map(k => { const x = reg.get(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${!x ? 'amber' : x.registered ? 'green' : ''}">${!x ? 'not activated' : x.registered ? 'in use' : 'waiting for owner'}</span></div>${x && x.registered ? `<div class="m">${x.users} user(s) · ${N(x[t.countKey])} ${t.count} · last activity ${x.last ? esc(new Date(x.last).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) : '—'}</div>` : ''}</div>`; }).join('') || `<p class="rf-note">No ${U} codes yet.</p>`}` : ''}`;
   box.prepend(div); try{ applyRoleClass(); }catch(e){}
-  $('fcSave').onclick = async () => {
-    const url = $('fcU').value.trim().replace(/\/+$/, ''), key = $('fcK').value.trim(), regk = $('fcR').value.trim();
+  $(id + 'Save').onclick = async () => {
+    const url = $(id + 'U').value.trim().replace(/\/+$/, ''), key = $(id + 'K').value.trim(), regk = $(id + 'R').value.trim();
     if(!/^https:\/\/.+/.test(url) || key.length < 20){ toast('Enter the Project URL and publishable key.', true); return; }
     if(/^sb_secret_|service_role/.test(key)){ toast('That is the SECRET key — never put it in the app. Use the publishable key.', true); return; }
     if(!/^RFC-[0-9A-F]{24}$/i.test(regk)){ toast('Enter the registration key shown at the end of the setup SQL (RFC-…).', true); return; }
-    try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast('Fleet Cloud not reachable or key wrong: ' + e.message, true); return; }
-    localStorage.setItem(FC_CFG_KEY, JSON.stringify({url, key})); localStorage.setItem(FC_REG_KEY, regk);
-    try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'fleet_cloud', value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to fleets: ' + e.message, true); }
-    let n = 0; for(const k of keys){ try{ await fcRegister(k.code, k.garage, k.active); n++; }catch(e){} }
-    toast('Fleet Cloud saved — ' + n + ' fleet code(s) activated.'); renderView('fleet');
+    const other = fcHqCfg(which === 'fleet' ? 'partner' : 'fleet');
+    if(other.url && other.url === url){ toast('That is the ' + TC_ALL[which === 'fleet' ? 'partner' : 'fleet'].short + ' project. The ' + t.short + ' needs its own project.', true); return; }
+    try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast(t.short + ' not reachable or key wrong: ' + e.message, true); return; }
+    localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); localStorage.setItem(t.regKey, regk);
+    try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:t.pub, value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to the apps: ' + e.message, true); }
+    let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
+    let n = 0; for(const k of fresh){ try{ await fcRegister(k.code, k.garage, k.active, which); n++; }catch(e){ console.warn('register ' + k.code + ': ' + e.message); } }
+    toast(t.short + ' saved — ' + n + ' ' + U + ' code(s) activated.'); renderView(which === 'fleet' ? 'fleet' : 'partners');
   };
 }
 if(EDITION === 'robotik'){
-  // codes are activated in the Fleet Cloud as soon as Robotik Fix creates or switches them
+  // codes are activated in the right cloud as soon as Robotik Fix creates or switches them
   const _rp = Cloud.rest.bind(Cloud);
   Cloud.rest = async function(method, path, body, prefer){
     const out = await _rp(method, path, body, prefer);
-    try{ if(/^rf_partner_keys/.test(path) && (method === 'POST' || method === 'PATCH') && fcHqCfg().reg){
-      if(method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => { if(r && r.kind === 'fleet') fcRegister(r.code, r.garage, true).catch(() => {}); }); }
-      else { const code = decodeURIComponent((path.match(/code=eq\.([^&]+)/) || [])[1] || ''); if(code && body && 'active' in body) fcRegister(code, null, body.active).catch(() => {}); } } }catch(e){}
+    try{ if(/^rf_partner_keys/.test(path) && (method === 'POST' || method === 'PATCH')){
+      if(method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => { if(r && r.code) fcRegister(r.code, r.garage, r.active !== false, r.kind === 'fleet' ? 'fleet' : 'partner').catch(() => {}); }); }
+      else { const code = decodeURIComponent((path.match(/code=eq\.([^&]+)/) || [])[1] || ''); if(code && body && 'active' in body){
+        _rp('GET', 'rf_partner_keys?select=kind&code=eq.' + encodeURIComponent(code)).then(r => { const k = r && r[0]; if(k) fcRegister(code, null, body.active, k.kind === 'fleet' ? 'fleet' : 'partner').catch(() => {}); }).catch(() => {}); } } } }catch(e){}
     return out; };
   const _rfh = renderFleetsHQ;
   renderFleetsHQ = async function(seg){ await _rfh.apply(this, arguments);
     if(seg === 'clients'){ const box = $('flHQ'); if(!box) return; let keys = []; try{ keys = (await Cloud.rest('GET', 'rf_partner_keys?select=*&kind=eq.fleet&order=created_at.desc')) || []; }catch(e){}
-      if($('flHQ') && !$('fcPanel')) await fleetCloudPanel($('flHQ'), keys); } };
+      if($('flHQ') && !$('fcPanel')) await fleetCloudPanel($('flHQ'), keys, 'fleet'); } };
+  const _rpa = renderPartners;
+  renderPartners = async function(){ await _rpa.apply(this, arguments);
+    const v = $('view-partners'); if(!v || mode !== 'cloud' || (segState.partners || 'orders') !== 'invite' || $('pcPanel')) return;
+    let keys = []; try{ keys = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => k.kind !== 'fleet'); }catch(e){}
+    const holder = document.createElement('div'); if(!$('pcPanel') && $('view-partners')){ const pk = $('pkCard'); if(pk) pk.after(holder); else v.appendChild(holder); await fleetCloudPanel(holder, keys, 'partner'); } };
 }
-Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe});
+Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe, TC, fcRegister, fcHqCfg});
 /* ===================== FLEET MANAGER: 4-DAY TEST DRIVE (v8.2) =====================
    The plain link robotikfix.github.io/robotik-fix-app/fleet/ (no code) starts a 4-day test drive on that phone:
    full app, optional sample fleet to explore, and Robotik Fix receives the visitor's contact as a lead.
@@ -12446,7 +12560,6 @@ if(FLEET){
   }
   Object.assign(window.RF = window.RF || {}, {dutyMin, dutyAlerts, openDuty});
 }
-
 /* ===================== AC GAUGE DOCTOR (v8.6, global edition v8.7) =====================
    Robotik Fix, partner-garage and global (Robotik Garage Manager) apps; not the fleet app.
    The tool itself lives in /ac/ (also a stand-alone app for AC technicians) and opens here in a frame.
@@ -12502,6 +12615,153 @@ window.addEventListener('message', async e => {
   }
   toast('AC Gauge Doctor results added to a new ' + target.toLowerCase() + '. Check the details, then save.');
 });
+/* ===================== COLOURFUL LOOK (v8.8) =====================
+   A brighter, friendlier face for all four apps — screen only; printed and PDF documents are unchanged.
+   · Every tab gets a glossy 3D icon in its own colour; the open tab lifts and glows.
+   · Home tiles: 3D icons, a gentle bounce-in, a 3D tilt that follows the finger, a ripple on every tap.
+   · A friendly greeting on Home, colourful section headers, softer cards, gradient buttons that press down.
+   · A little confetti when something is saved, paid or approved.
+   · Setup → Appearance: Colourful / Classic, and animations on or off (phones set to "reduce motion" get none). */
+const SKIN_KEY = 'rf3_skin';
+function skinPrefs(){ try{ return Object.assign({look:'fun', motion:true}, JSON.parse(localStorage.getItem(SKIN_KEY) || '{}')); }catch(e){ return {look:'fun', motion:true}; } }
+function skinMotion(){ return skinPrefs().motion && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+// extra glyphs (white, drawn on the 3D badge)
+const G3 = {
+  home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  bolt:'<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  money:'<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><path d="M6 9.5v.01M18 15.5v.01"/>',
+  team:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 6 4.8"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M4.2 6l2.1 2.1M17.7 15.9l2.1 2.1M2.5 12h3M18.5 12h3M4.2 18l2.1-2.1M17.7 8.1L19.8 6"/>',
+  truck:'<rect x="1" y="6" width="14" height="10" rx="1.5"/><path d="M15 9h4l3 3.5V16h-7z"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/>',
+  driver:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10h6M14.5 10h6M12 14.5V21"/>',
+  check:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>',
+  heart:'<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/><path d="M7 12h3l1.5-3 2 6 1.5-3h2"/>',
+  alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+  fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h5v4H7z"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  box:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/>',
+  people:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 8 0"/>',
+  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  snow:'<path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7"/><path d="M9 4l3 2 3-2M9 20l3-2 3 2"/>',
+  tyre:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+  letter:'<path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5M9 12h7M9 16h5"/>',
+  sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'
+};
+// colour pairs (light → deep) for the 3D badges
+const P3 = {orange:['#ffc56b', '#ff6a2b'], blue:['#7cb4ff', '#2f5bea'], green:['#58e6a9', '#0a9a64'], purple:['#c4a2ff', '#7c3aed'], pink:['#ff9fcf', '#e0337d'], amber:['#ffe07a', '#f08c00'],
+  cyan:['#7eeefc', '#0891b2'], red:['#ff8f8f', '#e11d48'], teal:['#5eead4', '#0f766e'], indigo:['#a5b4ff', '#4f46e5'], violet:['#e0a8ff', '#9333ea'], slate:['#b8c4d6', '#475569'],
+  navy:['#7d9de0', '#1F3864'], lime:['#c7f36b', '#4d9a06'], yellow:['#ffe97a', '#d99a00']};
+const TAB3 = {home:['home', 'orange'], doc:['doc', 'blue'], quick:['bolt', 'green'], search:['search', 'purple'], crm:['people', 'pink'], stock:['box', 'amber'], book:['cal', 'cyan'],
+  workshop:['wrench', 'red'], money:['money', 'lime'], partners:['team', 'indigo'], fleet:['truck', 'teal'], team:['team', 'violet'], sync:['gear', 'slate'], send:['send', 'orange'],
+  acdoc:['snow', 'cyan'], tech:['heart', 'red'], letters:['letter', 'blue'], sales:['money', 'green'],
+  fvehicles:['truck', 'blue'], fdrivers:['driver', 'violet'], fchecks:['check', 'green'], fhealth:['heart', 'pink'], fincidents:['alert', 'red'], ffuel:['fuel', 'amber'],
+  fservice:['wrench', 'indigo'], freports:['chart', 'purple'], frobotik:['send', 'orange']};
+// the pale tile colours of Home → the matching 3D colour
+const TONE3 = {blue:'indigo', purple:'purple', green:'green', teal:'teal', orange:'orange', red:'red', yellow:'yellow', pink:'pink', slate:'slate', cyan:'cyan', navy:'navy'};
+function badge3d(glyph, pal, cls){
+  const [a, b] = P3[pal] || P3.navy, g = G3[glyph] || (typeof IC !== 'undefined' && IC[glyph]) || G3.sparkle;
+  return `<span class="rf3d ${cls || ''}" style="--a:${a};--b:${b}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${g}</svg></span>`;
+}
+function skinOn(){ return skinPrefs().look === 'fun'; }
+function applySkin(){
+  const on = skinOn(); document.body.classList.toggle('rf-fun', on); document.body.classList.toggle('rf-still', !skinMotion());
+  const m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', on ? '#2a2f8f' : '#1F3864');
+  decorateTabs();
+}
+function decorateTabs(){
+  document.querySelectorAll('.tabs button').forEach(b => {
+    const k = (b.id === 'tabDocBtn' ? 'doc' : b.id === 'tabSearchBtn' ? 'search' : b.id === 'tabSyncBtn' ? 'sync' : b.id.replace('rfTab_', ''));
+    const old = b.querySelector('.rf3d');
+    if(!skinOn()){ if(old){ old.remove(); if(b.dataset.lab) b.textContent = b.dataset.lab; } return; }
+    if(old) return;
+    const [gl, pal] = TAB3[k] || ['sparkle', 'navy'];
+    b.dataset.lab = b.textContent;                                   // fresh each time (labels like "Partners (2)" change)
+    const label = b.dataset.lab.replace(/^[\u{1F300}-\u{1FAFF}☀-➿️\s]+/u, '').trim();
+    b.innerHTML = badge3d(gl, pal) + '<span class="tl">' + esc(label) + '</span>';
+    b.style.setProperty('--tb', (P3[pal] || P3.navy)[1]);
+  });
+}
+/* ---------- Home: greeting + 3D tiles ---------- */
+function helloHtml(){
+  const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening', wave = h < 12 ? '☀️' : h < 17 ? '👋' : '🌙';
+  const name = (myName() || '').split(' ')[0], day = new Date().toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'});
+  const tips = FLEET ? ['Safe vehicles, happy drivers.', 'Every check today prevents a breakdown tomorrow.', 'Small fixes now save big bills later.']
+    : ['Let\'s fix some cars today!', 'Happy customers come back.', 'A clean job card is a happy customer.', 'Every job done well is free advertising.'];
+  const tip = tips[new Date().getDate() % tips.length];
+  return `<div class="rf-hello"><div class="t">${part}${name ? ', ' + esc(name) : ''} <span class="wv">${wave}</span></div><div class="d">${esc(day)} · ${esc(tip)}</div><div class="bubbles"><i></i><i></i><i></i></div></div>`;
+}
+function skinHome(){
+  if(!skinOn()) return; const v = $('view-home'); if(!v) return;
+  if(!v.querySelector('.rf-hello')){ const d = document.createElement('div'); d.innerHTML = helloHtml(); v.prepend(d.firstElementChild); }
+  const rev = {}; Object.entries(TONES).forEach(([k, [bg, fg]]) => { rev[fg.toLowerCase()] = k; });
+  v.querySelectorAll('.rf-tile').forEach((t, i) => {
+    t.style.setProperty('--i', i);
+    const ic = t.querySelector('.ic'); if(!ic || ic.dataset.d3) return;
+    const fg = (ic.style.color || '').trim(), hex = /^rgb/.test(fg) ? '#' + fg.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('') : fg.toLowerCase();
+    const pal = TONE3[rev[hex]] || 'navy', [a, b] = P3[pal];
+    ic.dataset.d3 = 1; ic.classList.add('rf3d', 'big'); ic.style.cssText = `--a:${a};--b:${b}`; t.style.setProperty('--glow', b);
+    const svg = ic.querySelector('svg'); if(svg){ svg.setAttribute('stroke', '#fff'); svg.setAttribute('stroke-width', '2'); }
+  });
+}
+/* ---------- interactions ---------- */
+function ripple(e){
+  if(!skinOn() || !skinMotion()) return;
+  const el = e.target.closest('.rf-btn, .rf-tile, .tabs button, .rf-seg button, .rf-chips button, .rf-fab, .bottombar button, .rf-stats > div'); if(!el) return;
+  const r = el.getBoundingClientRect(), s = Math.max(r.width, r.height) * 1.6, sp = document.createElement('span');
+  sp.className = 'rf-ripple'; sp.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+  if(getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  el.appendChild(sp); setTimeout(() => sp.remove(), 650);
+  if(el.matches('.rf-tile, .rf-fab') && navigator.vibrate) try{ navigator.vibrate(8); }catch(x){}
+}
+function tilt(e){
+  if(!skinOn() || !skinMotion()) return; const t = e.target.closest && e.target.closest('.rf-tile'); if(!t) return;
+  const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  t.style.transform = `perspective(500px) rotateX(${(-y * 14).toFixed(1)}deg) rotateY(${(x * 14).toFixed(1)}deg) scale(.97)`;
+}
+function untilt(e){ const t = e.target.closest && e.target.closest('.rf-tile'); if(t) t.style.transform = ''; }
+// confetti for good news
+function confetti(){
+  if(!skinOn() || !skinMotion()) return;
+  const c = document.createElement('canvas'), W = innerWidth, H = innerHeight; c.className = 'rf-confetti'; c.width = W; c.height = H; document.body.appendChild(c);
+  const x = c.getContext('2d'), cols = ['#ff6a2b', '#2f5bea', '#0a9a64', '#7c3aed', '#e0337d', '#f08c00', '#0891b2', '#E30613'];
+  const ps = Array.from({length:70}, () => ({x:W / 2 + (Math.random() - .5) * 60, y:H * .75, vx:(Math.random() - .5) * 9, vy:-(7 + Math.random() * 8), r:4 + Math.random() * 4, c:cols[Math.random() * cols.length | 0], a:Math.random() * 6, s:(Math.random() - .5) * .3}));
+  let f = 0; (function tick(){ x.clearRect(0, 0, W, H); ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .32; p.vx *= .99; p.a += p.s; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore(); });
+    if(++f < 90) requestAnimationFrame(tick); else c.remove(); })();
+}
+const prevToastSkin = window.toast;
+window.toast = function(msg, isErr){ const r = prevToastSkin.apply(this, arguments);
+  try{ if(!isErr && /(saved|created|approved|paid|received|clocked off|✅|🎉)/i.test(String(msg)) && !/not saved|could not|failed|error/i.test(String(msg))) confetti(); }catch(e){}
+  return r; };
+/* ---------- Setup → Appearance ---------- */
+function appearanceCard(){
+  const p = skinPrefs();
+  return `<div class="card" id="rfLook"><h2>🎨 APPEARANCE</h2>
+    <div class="rf-seg"><button data-look="fun" class="${p.look === 'fun' ? 'on' : ''}">🌈 Colourful</button><button data-look="classic" class="${p.look !== 'fun' ? 'on' : ''}">Classic</button></div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rfMotion" style="width:20px;height:20px"${p.motion ? ' checked' : ''}> Animations (bounces, ripples, confetti)</label>
+    <p class="rf-note">Only the screen changes — your printed and PDF documents always look the same.</p></div>`;
+}
+renderSetup = (orig => function(){ const r = orig.apply(this, arguments);
+  const box = $('rfSetupCards') || $('view-sync'); if(box && !$('rfLook')){ const d = document.createElement('div'); d.innerHTML = appearanceCard(); box.appendChild(d.firstElementChild);
+    bind($('rfLook'), '[data-look]', 'click', el => { localStorage.setItem(SKIN_KEY, JSON.stringify(Object.assign(skinPrefs(), {look:el.dataset.look}))); applySkin(); const c = $('rfLook'); if(c) c.remove(); renderSetup(); if(skinOn()) toast('🌈 Colourful look on.'); });
+    $('rfMotion').onchange = e => { localStorage.setItem(SKIN_KEY, JSON.stringify(Object.assign(skinPrefs(), {motion:e.target.checked}))); applySkin(); }; }
+  return r; })(renderSetup);
+renderHome = (orig => function(){ const r = orig.apply(this, arguments); try{ skinHome(); }catch(e){} return r; })(renderHome);
+if(typeof renderFleetHome === 'function') renderFleetHome = (orig => function(){ const r = orig.apply(this, arguments); try{ skinHome(); }catch(e){} return r; })(renderFleetHome);
+const prevShowTabSkin = window.showTab;
+window.showTab = function(tab){ const r = prevShowTabSkin.apply(this, arguments);
+  try{ if(skinOn() && skinMotion()){ const v = document.getElementById(tab === 'doc' ? 'view-doc' : 'view-' + tab) || null; if(v){ v.classList.remove('rf-enter'); void v.offsetWidth; v.classList.add('rf-enter'); } }
+    decorateTabs(); const b = document.querySelector('.tabs button.active'); if(b && b.scrollIntoView && skinOn()) b.scrollIntoView({block:'nearest', inline:'center', behavior:skinMotion() ? 'smooth' : 'auto'}); }catch(e){}
+  return r; };
+document.addEventListener('pointerdown', ripple, true);
+document.addEventListener('pointermove', tilt, {passive:true});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => document.addEventListener(ev, untilt, true));
+applySkin();
+setTimeout(() => { applySkin(); const bar = document.querySelector('.tabs'); if(bar && window.MutationObserver) new MutationObserver(() => { try{ decorateTabs(); }catch(e){} }).observe(bar, {childList:true, subtree:true}); }, 0);
+Object.assign(window.RF = window.RF || {}, {applySkin, skinPrefs, confetti});
 
 })();
 </script>

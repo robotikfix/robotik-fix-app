@@ -55,6 +55,10 @@
 (function(){
   'use strict';
   var HQ_URL = 'https://pispfmbqjxewonqswcmr.supabase.co', HQ_KEY = 'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo', HQ_TEL = '0803 251 6258';
+  // garage edition page (garage/track.html): the link names the garage's own database or the Partner Cloud (+ which garage), its name and phone
+  var GQ = new URLSearchParams(location.search), GP = GQ.get('p') || '', GK = GQ.get('k') || '', GG = GQ.get('g') || '', GN = (GQ.get('n') || '').slice(0, 80), GT = (GQ.get('t') || '').replace(/[^\d+]/g, '').slice(0, 16), GX = '';
+  if(!/^https:/.test(HQ_URL) && /^[a-z0-9]{8,40}$/.test(GP) && /^(sb_publishable_|eyJ)[A-Za-z0-9._-]{10,}$/.test(GK)){ HQ_URL = 'https://' + GP + '.supabase.co'; HQ_KEY = GK; HQ_TEL = GT; GX = '&p=' + GP + '&k=' + encodeURIComponent(GK); }
+  if(!/^[0-9a-f-]{36}$/i.test(GG)) GG = '';
   var $ = function(id){ return document.getElementById(id); };
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   var N = function(v){ var n = parseFloat(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
@@ -104,7 +108,7 @@
         '<tr class="tot"><td colspan="2">Total</td><td class="n">' + money(q.grand) + '</td></tr></table>' + (q.notes ? '<p class="muted">' + esc(q.notes) + '</p>' : '');
       if(ap.status === 'approved') h += '<div class="banner good">You approved this quotation. Thank you.</div>';
       else if(ap.status === 'declined') h += '<div class="banner bad">You declined this quotation. Call us if you would like to discuss it.</div>';
-      else if(ap.token) h += '<a class="btn green full" href="approve.html?t=' + encodeURIComponent(ap.token) + '">Review and approve the quotation</a>';
+      else if(ap.token) h += '<a class="btn green full" href="approve.html?t=' + encodeURIComponent(ap.token) + esc(GX) + '">Review and approve the quotation</a>';
       h += '</div>';
     }
     var ups = j.updates || [];
@@ -132,7 +136,7 @@
   }
   function lookup(silent){
     if(!silent){ state.busy = true; state.error = ''; render(); }
-    return rpc('rf_customer_track', {p_reg:state.reg, p_name:state.name}).then(function(r){
+    return rpc('rf_customer_track', GG ? {p_reg:state.reg, p_name:state.name, p_garage:GG} : {p_reg:state.reg, p_name:state.name}).then(function(r){
       state.busy = false;
       if(!r || r.error){ state.data = null; state.error = (r && r.error) || 'Something went wrong. Please try again.'; render(); return; }
       state.data = r; state.error = '';
@@ -147,6 +151,8 @@
     var ot = $('other'); if(ot) ot.onclick = function(){ clearInterval(timer); state.data = null; state.reg = ''; state.error = ''; render(); };
     app.querySelectorAll('[data-img]').forEach(function(a){ a.onclick = function(e){ e.preventDefault(); $('viewerImg').src = a.getAttribute('data-img'); $('viewer').classList.add('on'); }; });
   }
+  if(GX){ var bb = document.querySelector('.brand b'); if(bb) bb.textContent = (GN || 'Track my car').toUpperCase(); document.title = 'Track my car' + (GN ? ' — ' + GN : ''); }
+  if(!HQ_URL){ app.innerHTML = '<div class="card"><h2>This tracking link is incomplete</h2><p class="muted">Please ask the workshop to send the link again.</p></div>'; return; }
   $('viewer').onclick = function(){ this.classList.remove('on'); $('viewerImg').src = ''; };
   render();
   if(state.reg && state.name) lookup();
