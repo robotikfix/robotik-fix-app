@@ -1,0 +1,5 @@
+[
+ {"id":"2026-12-03-a-logbook","format":"portrait","cars":"A","title":["FLEET","MANAGER"],"tagline":"Manage your company cars & SUVs digitally","sticker":"FREE FLEET MANAGEMENT SOFTWARE","band":"NO MORE MANUAL DRIVER LOGBOOKS!","bandSide":"Checks, fuel and trips captured on the driver's phone.","laptop":"dashboard","tablet":"reports","phone":"checks"},
+ {"id":"2026-12-03-b-fuel","format":"square","cars":"B","title":["FLEET MANAGEMENT","SOFTWARE"],"tagline":"For corporate fleets & fleet operators","sticker":"KNOW YOUR FUEL COSTS","band":"TRACK EVERY LITRE OF FUEL","laptop":"fuel","tablet":"vehicles","phone":"fuel","features":["fuel","maint","inspect","reports","drivers"]},
+ {"id":"2026-12-03-c-story","format":"story","cars":"C","title":["FLEET","MANAGER"],"tagline":"All your company vehicles in one app","band":"SERVICE REMINDERS BEFORE BREAKDOWNS","bandSide":"Plan maintenance, cut downtime.","laptop":"dashboard","tablet":"reports","phone":"service"}
+]

@@ -1,94 +1,133 @@
-/* Robotik Fleet Manager — social flyer renderer.
-   Usage: node render.js posts.json OUTDIR
-   posts.json: [{ "id":"d01-fuel", "theme":"ocean|sunset|grape|forest|navy|cherry|teal|indigo",
-     "kicker":"Fuel going missing?", "headline":"See every litre, every truck.",
-     "sub":"One short line.", "bullets":[["fuel","amber","Flags suspicious fill-ups"], ...up to 3],
-     "screen":"fuel" (a file in screens/),
-     "format":"portrait" (1080×1350, Facebook/Instagram/LinkedIn) | "story" (1080×1920) | "square" (1080×1080) }]
-   Every flyer carries the logo, a big FREE badge, "100% FREE · download and use today", the download link and "Questions or more info? WhatsApp 0803 251 6258".
-   Needs Playwright (node) and Chrome; fonts and pictures come from this folder, no internet needed. */
+/* Robotik Fleet Manager — social flyer renderer (v2: navy + lime "Fleet Manager" look).
+   Usage: node render.js posts.json OUTDIR   → OUTDIR/<id>.png
+   posts.json: [{
+     "id": "2026-12-04-a-logbook",
+     "format": "portrait" (1080×1350: Facebook, Instagram, LinkedIn) | "square" (1080×1080) | "story" (1080×1920: Stories, WhatsApp Status),
+     "accent": "lime" | "orange" | "cyan"      (main highlight colour; default lime),
+     "title": ["FLEET", "MANAGER"]              (two lines; or ["FLEET MANAGEMENT", "SOFTWARE"]),
+     "tagline": "Manage your entire vehicle fleet digitally",   (the renderer adds "100% FREE!")
+     "sticker": "FREE FLEET MANAGEMENT SOFTWARE",
+     "band": "NO MORE MANUAL DRIVER LOGBOOKS!",                  (the day's big message)
+     "bandSide": "Everything is captured, tracked and reported digitally.",
+     "cars": "A" | "B" | "C",                                    (photo strip in cars/)
+     "laptop": "dashboard", "tablet": "reports", "phone": "vehicles",   (desk/, tab/, screens/)
+     "features": ["inspect","maint","fuel","trips","tyres","accident","repairs","reports","drivers","budget"]  (order/selection; max 10; also "clock", "papers")
+   }]
+   Every flyer: Robotik Fix logo, 100% FREE, "From 2 vehicles to hundreds", works on all devices,
+   "Request your FREE installation code" + WhatsApp 0803 251 6258, and the download link. */
 const fs = require('fs'), path = require('path');
 let chromium; try{ ({chromium} = require('playwright')); }catch(e){ ({chromium} = require('/home/claude/test/node_modules/playwright')); }
-const KIT = __dirname, WA = '0803 251 6258', URL_TXT = 'robotikfix.github.io/robotik-fix-app/fleet';
-const G = {
-  check:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>',
-  fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h5v4H7z"/>',
-  tyre:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
-  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
-  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
-  people:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 8 0"/>',
-  truck:'<rect x="1" y="6" width="14" height="10" rx="1.5"/><path d="M15 9h4l3 3.5V16h-7z"/><circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="17.5" r="2"/>',
-  alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
-  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',
-  money:'<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/>',
-  shield:'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>',
-  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>',
-  phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
-  gauge:'<path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.5"/>',
-  wa:'<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/>'
-};
-const PAL = {orange:['#ffc56b','#ff6a2b'], blue:['#7cb4ff','#2f5bea'], green:['#58e6a9','#0a9a64'], purple:['#c4a2ff','#7c3aed'], pink:['#ff9fcf','#e0337d'], amber:['#ffe07a','#f08c00'], cyan:['#7eeefc','#0891b2'], red:['#ff8f8f','#e11d48'], teal:['#5eead4','#0f766e'], indigo:['#a5b4ff','#4f46e5'], violet:['#e0a8ff','#9333ea']};
-const THEMES = {ocean:'linear-gradient(140deg,#0b4f6c 0%,#1f4fd1 55%,#5b2fd6 100%)', sunset:'linear-gradient(140deg,#ff7a2f 0%,#f0466b 50%,#7b3fe4 100%)', grape:'linear-gradient(140deg,#4c1d95 0%,#7c3aed 55%,#db2777 100%)',
-  forest:'linear-gradient(140deg,#064e3b 0%,#0f766e 50%,#2563eb 100%)', navy:'linear-gradient(140deg,#1F3864 0%,#2d3fa3 50%,#6d2bd9 100%)', cherry:'linear-gradient(140deg,#9f1239 0%,#E30613 50%,#f97316 100%)',
-  teal:'linear-gradient(140deg,#0e7490 0%,#0d9488 50%,#65a30d 100%)', indigo:'linear-gradient(140deg,#312e81 0%,#4338ca 50%,#0891b2 100%)'};
+const KIT = __dirname, WA = '0803 251 6258', LINK = 'robotikfix.github.io/robotik-fix-app/fleet';
+const fu = p => 'file://' + path.join(KIT, p);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fileUrl = p => 'file://' + path.join(KIT, p);
-function badge(icon, pal, s){ const [a, b] = PAL[pal] || PAL.blue;
-  return `<span class="b3" style="width:${s}px;height:${s}px;border-radius:${Math.round(s*.3)}px;background:radial-gradient(120% 90% at 30% 18%,rgba(255,255,255,.6) 0,rgba(255,255,255,0) 46%),linear-gradient(150deg,${a},${b});box-shadow:inset 0 3px 2px rgba(255,255,255,.5),inset 0 -5px 4px rgba(0,0,0,.2),0 8px 16px -6px ${b}"><svg viewBox="0 0 24 24" width="${Math.round(s*.58)}" height="${Math.round(s*.58)}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${G[icon] || G.truck}</svg></span>`; }
+const I = {
+  inspect:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>',
+  maint:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h5v4H7z"/>',
+  trips:'<path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
+  tyres:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+  accident:'<path d="M3 16v-4l2-5h9l2 5v4z"/><circle cx="6.5" cy="16.5" r="1.5"/><circle cx="12.5" cy="16.5" r="1.5"/><path d="M19 4l2 4h-4zM19 10v.01"/>',
+  repairs:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  drivers:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 8 0"/>',
+  budget:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  papers:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', tablet:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/>',
+  laptop:'<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>', desktop:'<rect x="2" y="3" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 16v5"/>',
+  wa:'<path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3 20.3l1.4-4.6A8.5 8.5 0 1 1 20.5 11.6z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.6-2.1-1-1 1c-1.2-.6-2.2-1.6-2.8-2.8l1-1-1-2.1z" fill="currentColor" stroke="none"/>'
+};
+const FEAT = {inspect:['inspect','Daily Vehicle Inspections'], maint:['maint','Preventive Maintenance & Reminders'], fuel:['fuel','Fuel Consumption & Expenses'], trips:['trips','Trip & Mileage Records'],
+  tyres:['tyres','Tyre Management & Life Cycle'], accident:['accident','Breakdown & Accident Reports'], repairs:['repairs','Repair History & Service Costs'], reports:['reports','Fleet Performance Reports'],
+  drivers:['drivers','Driver Management & Performance'], budget:['budget','Cost Control & Budgeting'], clock:['clock','Driver Time Clock & Fatigue Alerts'], papers:['papers','Vehicle Papers & Expiry Alerts']};
+const ACC = {lime:['#b6f22e', '#0a1f52'], orange:['#ffb020', '#0a1f52'], cyan:['#3ee6ff', '#0a1f52']};
+const svg = (k, s, col) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${col || 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;color:${col || 'currentColor'}">${I[k] || ''}</svg>`;
+function devices(p, sc){
+  const lap = fu('desk/' + (p.laptop || 'dashboard') + '.png'), tab = fu('tab/' + (p.tablet || 'reports') + '.png'), ph = fu('screens/' + (p.phone || 'vehicles') + '.png');
+  const L = Math.round(470 * sc), T = Math.round(205 * sc), P = Math.round(122 * sc);
+  return `<div class="dev" style="width:${L}px">
+    <div class="lap"><div class="scr" style="height:${Math.round(L * .6)}px"><img src="${lap}"></div><div class="base"></div></div>
+    <div class="tab" style="width:${T}px;height:${Math.round(T * 1.35)}px;right:${-Math.round(T * .55)}px;bottom:${Math.round(-10 * sc)}px"><img src="${tab}"></div>
+    <div class="ph" style="width:${P}px;height:${Math.round(P * 2.1)}px;left:${-Math.round(P * .6)}px;bottom:${Math.round(-18 * sc)}px"><img src="${ph}"></div></div>`;
+}
 function html(p){
-  const F = {portrait:[1080,1350], story:[1080,1920], square:[1080,1080]}[p.format || 'portrait'];
-  const story = p.format === 'story', [W, H] = F;
-  const bullets = (p.bullets || []).slice(0, 3).map(([i, c, t]) => `<div class="bl">${badge(i, c, 58)}<span>${esc(t)}</span></div>`).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:Pop;src:url('${fileUrl('fonts/Poppins-Bold.ttf')}');font-weight:700}
-@font-face{font-family:Int;src:url('${fileUrl('fonts/Inter-Medium.otf')}');font-weight:500}
-@font-face{font-family:Int;src:url('${fileUrl('fonts/Inter-SemiBold.otf')}');font-weight:600}
-@font-face{font-family:Int;src:url('${fileUrl('fonts/Inter-Bold.otf')}');font-weight:700}
+  const fmt = p.format || 'portrait', [W, H] = {portrait:[1080, 1350], square:[1080, 1080], story:[1080, 1920]}[fmt];
+  const [A, N] = ACC[p.accent] || ACC.lime, story = fmt === 'story', sq = fmt === 'square';
+  const title = p.title || ['FLEET', 'MANAGER'];
+  const feats = (p.features || ['inspect', 'maint', 'fuel', 'trips', 'tyres', 'accident', 'repairs', 'reports', 'drivers', 'budget']).map(k => FEAT[k]).filter(Boolean).slice(0, sq ? 5 : 10);
+  const cars = fu('cars/' + (p.cars || 'A') + '.png');
+  const featHtml = `<div class="feat">${feats.map(([ic, t]) => `<div class="f">${svg(ic, story ? 50 : sq ? 42 : 44, N)}<span>${esc(t)}</span></div>`).join('')}</div>`;
+  const devRow = `<div class="devrow"><div class="pill">WORKS ON ALL YOUR DEVICES</div>${[['phone', 'Android'], ['phone', 'iPhone'], ['tablet', 'Tablet'], ['laptop', 'Laptop'], ['desktop', 'Desktop']].map(([i, t]) => `<div class="di">${svg(i, story ? 44 : 36, '#fff')}<span>${t}</span></div>`).join('')}</div>`;
+  const foot = `<div class="foot"><div class="wa">${svg('wa', story ? 64 : 54, '#fff')}</div><div class="req">Request your <b>FREE</b><br>installation code today!</div><div class="num"><small>WhatsApp:</small>${WA}</div></div><div class="link">Download &amp; use: ${LINK} &nbsp;·&nbsp; Questions? WhatsApp ${WA}</div>`;
+  const band = p.band ? `<div class="band"><div class="bt">${esc(p.band)}</div>${p.bandSide && !sq ? `<div class="bs">${esc(p.bandSide)}</div>` : ''}</div>` : '';
+  const avail = story ? 1000 : sq ? 606 : 594, longest = story ? (title[0] + ' ' + (title[1] || '')).length : Math.max(...title.map(t => t.length));
+  const T1 = Math.min(story ? 112 : sq ? 88 : 108, Math.floor(avail / (longest * .6)));
+  const css = `
+@font-face{font-family:Pop;src:url('${fu('fonts/Poppins-Bold.ttf')}');font-weight:700}
+@font-face{font-family:Pop;src:url('${fu('fonts/Poppins-BoldItalic.ttf')}');font-weight:700;font-style:italic}
+@font-face{font-family:Int;src:url('${fu('fonts/Inter-SemiBold.otf')}');font-weight:600}
+@font-face{font-family:Int;src:url('${fu('fonts/Inter-Bold.otf')}');font-weight:700}
 *{box-sizing:border-box}body{margin:0}
-#r{--s:1;width:${W}px;height:${H}px;position:relative;overflow:hidden;background:${THEMES[p.theme] || THEMES.ocean};padding:${story ? '130px 72px 240px' : '60px 64px'};display:flex;flex-direction:column;gap:calc(var(--s)*24px);color:#fff;font-family:Int,sans-serif}
-.blob{position:absolute;border-radius:50%;background:rgba(255,255,255,.08)}
-.top{display:flex;align-items:center;gap:20px;position:relative}
-.logo{width:84px;height:84px;border-radius:22px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px -8px rgba(0,0,0,.5);flex:none}
-.logo img{width:86%;height:86%;object-fit:contain}
-.nm{font-family:Pop;font-size:30px;line-height:1.1}.by{font-size:18px;font-weight:600;opacity:.88}
-.free{margin-left:auto;flex:none;width:150px;height:150px;border-radius:50%;transform:rotate(-10deg);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#7a2e00;background:radial-gradient(120% 90% at 30% 20%,rgba(255,255,255,.7) 0,rgba(255,255,255,0) 45%),linear-gradient(150deg,#ffe066,#ff9f1a);box-shadow:inset 0 4px 3px rgba(255,255,255,.6),inset 0 -6px 5px rgba(0,0,0,.18),0 14px 26px -10px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.9)}
-.free b{font-family:Pop;font-size:50px;line-height:1;letter-spacing:1.5px;text-shadow:0 2px 0 rgba(255,255,255,.5)}.free i{font-style:normal;font-size:16px;font-weight:700;margin-top:3px}
-.kick{align-self:${story ? 'center' : 'flex-start'};position:relative;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);border-radius:40px;padding:10px 22px;font-weight:700;font-size:calc(var(--s)*26px)}
-h1{margin:0;font-family:Pop;font-size:calc(var(--s)*${story ? 84 : 68}px);line-height:1.05;letter-spacing:-1px;position:relative;${story ? 'text-align:center' : ''}}
-.sub{margin:0;font-size:calc(var(--s)*${story ? 31 : 27}px);line-height:1.35;font-weight:500;opacity:.94;position:relative;${story ? 'text-align:center' : ''}}
-.body{display:flex;${story ? 'flex-direction:column;align-items:center' : 'align-items:center'};gap:calc(var(--s)*34px);flex:1;min-height:0;position:relative}
-.bls{display:flex;flex-direction:column;gap:calc(var(--s)*18px);flex:1;min-width:0;${story ? 'width:100%' : ''}}
-.bl{display:flex;align-items:center;gap:18px;font-weight:600;font-size:calc(var(--s)*${story ? 28 : 26}px);line-height:1.25}
-.b3{display:inline-flex;align-items:center;justify-content:center;flex:none}
-.ph{flex:none;width:calc(var(--s)*${story ? 300 : 300}px);height:calc(var(--s)*${story ? 600 : 600}px);border-radius:40px;background:#111;padding:9px;transform:rotate(${story ? -3 : 4}deg);box-shadow:0 40px 60px -24px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.25)}
-.ph img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:32px;display:block;background:#fff}
-.cta{position:relative;display:flex;align-items:center;gap:20px;background:#fff;border-radius:30px;padding:20px 26px;box-shadow:0 20px 40px -20px rgba(0,0,0,.6);color:#1F3864}
-.cta .t{font-family:Pop;font-size:30px;line-height:1.1}.cta .t b{color:#E30613;font-size:36px;letter-spacing:.5px}.cta .u{font-size:21px;font-weight:700;color:#3b3f75;margin-top:6px}.cta .w{font-size:21px;font-weight:700;color:#0a6b46;margin-top:3px}
-</style></head><body><div id="r">
-<div class="blob" style="width:600px;height:600px;right:-130px;top:-170px"></div><div class="blob" style="width:320px;height:320px;left:-110px;bottom:24%"></div>
-<div class="top"><div class="logo"><img src="${fileUrl('logo.png')}"></div><div><div class="nm">Robotik Fleet Manager</div><div class="by">by Robotik Fix Automobile Services</div></div><div class="free"><b>FREE</b><i>100% free app</i></div></div>
-${p.kicker ? `<div class="kick">${esc(p.kicker)}</div>` : ''}
-<h1>${esc(p.headline)}</h1>${p.sub ? `<p class="sub">${esc(p.sub)}</p>` : ''}
-<div class="body">${story ? `<div class="ph"><img src="${fileUrl('screens/' + (p.screen || 'dashboard') + '.png')}"></div><div class="bls">${bullets}</div>` : `<div class="bls">${bullets}</div><div class="ph"><img src="${fileUrl('screens/' + (p.screen || 'dashboard') + '.png')}"></div>`}</div>
-<div class="cta">${badge('send', 'orange', 64)}<div style="flex:1;min-width:0"><div class="t"><b>100% FREE</b> · download and use today</div><div class="u">Download &amp; use: ${URL_TXT}</div><div class="w">Questions or more info? WhatsApp ${WA}</div></div></div>
+#r{width:${W}px;height:${H}px;position:relative;overflow:hidden;font-family:Int,sans-serif;color:#fff;background:radial-gradient(120% 60% at 80% 0%,#173c8f 0,#0a1f52 55%,#071640 100%);display:flex;flex-direction:column}
+.hero{position:relative;height:${story ? 985 : sq ? 560 : 742}px;flex:none}
+.wp{position:absolute;left:0;top:0;width:${story ? W : sq ? 430 : 440}px;height:${story ? 290 : sq ? 250 : 300}px;background:#fff;${story ? 'border-radius:0 0 50% 50% / 0 0 30% 30%' : 'clip-path:polygon(0 0,100% 0,80% 100%,0 100%)'}}
+.redline{position:absolute;${story ? 'display:none' : `left:${sq ? 438 : 448}px;top:0;width:12px;height:${sq ? 250 : 300}px;background:#E30613;transform-origin:top;transform:skewX(-${sq ? 19 : 16}deg)`}}
+.logo{position:absolute;${story ? 'left:50%;margin-left:-125px;top:12px;width:250px' : sq ? 'left:24px;top:14px;width:290px' : 'left:26px;top:16px;width:320px'}}
+.head{position:absolute;${story ? 'left:40px;right:40px;top:300px;text-align:center' : sq ? 'left:450px;right:24px;top:20px' : 'left:460px;right:26px;top:24px'};z-index:3}
+.ttl{font-family:Pop;font-style:italic;font-weight:700;line-height:.92;letter-spacing:-2px;text-shadow:0 4px 14px rgba(0,0,0,.35)}
+.ttl span{font-size:${T1}px;white-space:nowrap;display:${story ? 'inline' : 'block'}}.ttl .b{color:${A}}${story ? '.ttl .b{margin-left:20px}' : ''}
+.tag{margin-top:${story ? 16 : 12}px;font-family:Pop;font-style:italic;font-size:${story ? 34 : sq ? 24 : 28}px;line-height:1.3;text-transform:uppercase}
+.tag b{display:inline-block;background:${A};color:${N};border-radius:40px;padding:2px 20px;margin-top:6px;font-size:1.2em}
+.stk{position:absolute;${story ? 'display:none' : sq ? 'left:22px;top:272px;width:290px' : 'left:24px;top:318px;width:320px'};background:${A};color:${N};font-family:Pop;font-style:italic;font-size:${sq ? 32 : 37}px;line-height:1;padding:16px 20px;border-radius:14px;transform:rotate(-6deg);box-shadow:0 18px 30px -14px rgba(0,0,0,.7);text-transform:uppercase;z-index:3}
+.cars{position:absolute;left:0;right:0;${story ? 'top:515px;height:230px' : sq ? 'top:236px;height:200px' : 'top:330px;height:230px'};background:url('${cars}') center/cover;-webkit-mask-image:linear-gradient(transparent 0,#000 15%,#000 82%,transparent 100%)}
+.from{position:absolute;${story ? 'display:none' : sq ? 'left:22px;top:455px;width:360px' : 'left:26px;top:590px;width:360px'};font-family:Pop;font-style:italic;font-size:${sq ? 33 : 40}px;line-height:1.05;text-shadow:0 3px 10px rgba(0,0,0,.45);z-index:3}
+.from em{font-style:inherit;color:${A}}
+.devwrap{position:absolute;${story ? 'left:300px;top:650px' : sq ? 'left:500px;top:330px' : 'left:470px;top:430px'};z-index:2}
+.dev{position:relative}
+.lap .scr{border:10px solid #121418;border-bottom-width:12px;border-radius:14px 14px 4px 4px;overflow:hidden;background:#fff;box-shadow:0 30px 50px -24px rgba(0,0,0,.8)}
+.lap img,.tab img,.ph img{width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+.lap .base{height:16px;margin:0 -9%;background:linear-gradient(#eef1f6,#9aa3b2);border-radius:0 0 18px 18px}
+.tab{position:absolute;background:#121418;padding:8px;border-radius:22px;transform:rotate(4deg);box-shadow:0 30px 50px -20px rgba(0,0,0,.8)}
+.tab img{border-radius:14px}
+.ph{position:absolute;background:#121418;padding:6px;border-radius:22px;transform:rotate(-4deg);box-shadow:0 30px 50px -20px rgba(0,0,0,.8)}
+.ph img{border-radius:16px}
+.low{flex:1;min-height:0;display:flex;flex-direction:column;gap:${story ? 18 : sq ? 14 : 12}px;padding:${story ? '0 40px 30px' : '0 30px 20px'};position:relative}
+.band{display:flex;align-items:center;gap:24px;background:${A};color:${N};margin:0 -30px;padding:${story ? '22px 50px' : '14px 46px'};clip-path:polygon(1.5% 0,100% 8%,98.5% 100%,0 90%)}
+.bt{font-family:Pop;font-style:italic;font-size:${story ? 48 : sq ? 34 : 40}px;line-height:1.02;text-transform:uppercase;flex:1.35}
+.bs{font-family:Pop;font-style:italic;font-size:${story ? 28 : 24}px;line-height:1.15;flex:1;border-left:3px solid ${N};padding-left:22px}
+.feat{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#fff;color:${N};border-radius:22px;padding:${story ? '16px 12px' : '10px'};box-shadow:0 18px 30px -18px rgba(0,0,0,.7)}
+.f{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:${story ? '10px 6px' : '6px 5px'};font-weight:700;font-size:${story ? 21 : sq ? 16 : 17}px;line-height:1.15;border-right:1px solid #dde3ee}
+.f:nth-child(5n){border-right:0}.f:nth-child(n+6){border-top:1px solid #dde3ee}
+.devrow{display:flex;align-items:center;gap:${story ? 18 : 12}px}
+.pill{background:${A};color:${N};font-family:Pop;font-style:italic;font-size:${story ? 27 : 22}px;padding:9px 20px;border-radius:40px;line-height:1.05;flex:none;max-width:${story ? 330 : 260}px}
+.di{display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:700;font-size:${story ? 20 : 16}px;flex:1}
+.foot{display:flex;align-items:center;gap:20px;background:#061236;margin:auto -${story ? 40 : 30}px 0;padding:${story ? '22px 40px' : '14px 30px'}}
+.wa{width:${story ? 100 : 82}px;height:${story ? 100 : 82}px;border-radius:50%;background:#25D366;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 0 0 5px rgba(255,255,255,.9)}
+.req{font-family:Pop;font-style:italic;font-size:${story ? 34 : sq ? 25 : 29}px;line-height:1.12;flex:1}.req b{color:${A}}
+.num{background:${A};color:${N};border-radius:24px;padding:10px 22px;font-family:Pop;font-style:italic;font-size:${story ? 50 : sq ? 38 : 42}px;line-height:1;flex:none}
+.num small{display:block;font-size:.5em;margin-bottom:3px}
+.link{text-align:center;white-space:nowrap;font-weight:700;font-size:${story ? 20 : 17}px;opacity:.92;margin-top:-${story ? 12 : 8}px}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div id="r">
+<div class="hero"><div class="cars"></div><div class="wp"></div><div class="redline"></div><img class="logo" src="${fu('logo.png')}">
+<div class="head"><div class="ttl"><span class="a">${esc(title[0])}</span> <span class="b">${esc(title[1] || '')}</span></div>
+<div class="tag">${esc(p.tagline || 'Manage your entire vehicle fleet digitally')}<br><b>100% FREE!</b></div></div>
+${p.sticker ? `<div class="stk">${esc(p.sticker)}</div>` : ''}
+<div class="from">From <em>2 Vehicles</em> to <em>Hundreds</em> of Vehicles</div>
+<div class="devwrap">${devices(p, story ? 1.05 : sq ? .72 : .92)}</div></div>
+<div class="low">${band}${story ? `<div style="text-align:center;font-family:Pop;font-style:italic;font-size:42px;line-height:1.05">From <span style="color:${A}">2 vehicles</span> to <span style="color:${A}">hundreds</span> of vehicles</div>` : ''}${featHtml}${devRow}${foot}</div>
 </div></body></html>`;
 }
 (async () => {
   const [, , specFile, out = 'out'] = process.argv; const posts = JSON.parse(fs.readFileSync(specFile, 'utf8')); fs.mkdirSync(out, {recursive:true});
   const browser = await chromium.launch(fs.existsSync('/usr/bin/google-chrome') ? {executablePath:'/usr/bin/google-chrome', args:['--no-sandbox', '--allow-file-access-from-files']} : {args:['--allow-file-access-from-files']});
   for(const p of posts){
-    const [W, H] = {portrait:[1080,1350], story:[1080,1920], square:[1080,1080]}[p.format || 'portrait'];
+    const [W, H] = {portrait:[1080, 1350], square:[1080, 1080], story:[1080, 1920]}[p.format || 'portrait'];
     const page = await browser.newPage({viewport:{width:W, height:H}});
     const tmp = path.join(KIT, '.tmp-' + p.id + '.html'); fs.writeFileSync(tmp, html(p));
-    await page.goto('file://' + tmp); await page.evaluate(() => document.fonts.ready);
-    // shrink type and phone until everything fits the frame
-    const fit = await page.evaluate(() => { const r = document.getElementById('r'); let s = 1; const over = () => { const b = r.querySelector('.body').getBoundingClientRect(); return r.scrollHeight > r.clientHeight + 1 || [...r.querySelectorAll('.body > *')].some(c => { const k = c.getBoundingClientRect(); return k.bottom > b.bottom + 30 || k.top < b.top - 30; }); };
-      while(over() && s > .6){ s -= .03; r.style.setProperty('--s', s); } return {s:+s.toFixed(2), over:over()}; });
-    await page.waitForTimeout(150);
+    await page.goto('file://' + tmp); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(250);
+    const over = await page.evaluate(() => { const l = document.querySelector('.low'); return l.scrollHeight - l.clientHeight; });
     const file = path.join(out, p.id + '.png'); await page.screenshot({path:file}); fs.unlinkSync(tmp); await page.close();
-    console.log(file, JSON.stringify(fit));
+    console.log(file, over > 2 ? 'TOO TALL by ' + over + 'px: shorten the band text or use fewer features' : 'ok');
   }
   await browser.close();
 })();

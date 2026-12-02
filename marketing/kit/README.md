@@ -3,17 +3,18 @@
 Only the **Robotik Fleet Manager** is promoted.
 
 **Audience:** corporate organisations with company cars and SUVs (staff and pool cars, executive SUVs, vans: banks, oil & gas, telecoms, NGOs, schools, hospitals, manufacturers, embassies) and fleet operators (logistics, haulage, buses, car hire, ride-hailing). Speak to fleet/admin/transport managers and business owners: control, safety, cost, accountability, staff safety, duty of care. Say "vehicles", "company cars", "pool cars", "SUVs" and "trucks" — never trucks alone. All apps are **free**. Contact on every flyer: **WhatsApp 0803 251 6258**.
-Link: robotikfix.github.io/robotik-fix-app/fleet — "download and use" (open it in Chrome, then Add to Home screen). Never mention a test drive or trial. Always say the app is 100% FREE (in bold on the flyer) and invite questions on WhatsApp 0803 251 6258.
+Link: robotikfix.github.io/robotik-fix-app/fleet — "download and use" (open it in Chrome, then Add to Home screen). Never mention a test drive or trial. Always say the app is 100% FREE and invite people to **request their FREE installation code** on WhatsApp 0803 251 6258.
 
-## Make a day's flyers
-1. Write `posts.json` (see the example at the top of `render.js`): 3 posts a day —
-   two `portrait` (1080×1350: Facebook, Instagram feed, LinkedIn) and one `story` (1080×1920: Instagram/Facebook Stories, WhatsApp Status).
-2. `node marketing/kit/render.js posts.json out/` → one PNG per post. It shrinks the text if anything would not fit.
-3. Add the day to `posted.json` (date, ids, kicker, headline) so later days do not repeat an angle.
+## Make a day's flyers (v2 look: navy + lime "FLEET MANAGER", like the owner's reference flyers)
+1. Write `posts.json` (fields at the top of `render.js`): 3 posts a day — two `portrait` (1080×1350: Facebook, Instagram feed, LinkedIn) or one portrait + one `square` (1080×1080), and one `story` (1080×1920: Stories, WhatsApp Status).
+   The day's message goes in `band` (short, CAPS-style, max ~5 words) + `bandSide` (one short line), plus `tagline`, `sticker` (portrait/square), `title` (["FLEET","MANAGER"] or ["FLEET MANAGEMENT","SOFTWARE"]), `cars` (A/B/C), `laptop`/`tablet`/`phone` screens and optionally `features` (pick and order; square shows 5) and `accent` (lime/orange/cyan).
+   Fixed on every flyer: logo, 100% FREE, "From 2 vehicles to hundreds", KEY FEATURES grid, works on all devices, "Request your FREE installation code today!" + WhatsApp 0803 251 6258, download link.
+2. `node marketing/kit/render.js posts.json out/` → one PNG per post. If it prints TOO TALL, shorten band/bandSide. Then look at every PNG.
+3. Add the day to `posted.json` (date, ids, band) so later days do not repeat an angle.
 
-Screens in `screens/`: dashboard, attention, vehicles, checks, fuel, service, drivers, reports (real app screens, demo fleet).
-Icons: check fuel tyre clock chart doc send people truck alert wrench money shield bell phone gauge wa.
-Colours: orange blue green purple pink amber cyan red teal indigo violet. Themes: ocean sunset grape forest navy cherry teal indigo.
+Laptop screens `desk/` and tablet screens `tab/`: dashboard, vehicles, fuel, reports, checks. Phone screens `screens/`: dashboard, attention, vehicles, checks, fuel, service, drivers, reports.
+Features: inspect maint fuel trips tyres accident repairs reports drivers budget clock papers.
+The old colourful v1 renderer is retired.
 
 ## Angles to rotate (true features only)
 - Fuel: fill-ups over the tank size, km per litre per truck, repeat fills, partial fills counted right, receipt photos.

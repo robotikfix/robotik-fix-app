@@ -3,19 +3,16 @@
   "date": "2026-12-03",
   "posts": [
    {
-    "id": "2026-12-03-a-fuel",
-    "kicker": "Company cars using too much fuel?",
-    "headline": "See where every litre goes."
+    "id": "2026-12-03-a-logbook",
+    "band": "NO MORE MANUAL DRIVER LOGBOOKS!"
    },
    {
-    "id": "2026-12-03-b-checks",
-    "kicker": "Is every staff car safe today?",
-    "headline": "Daily checks that stop unsafe vehicles."
+    "id": "2026-12-03-b-fuel",
+    "band": "TRACK EVERY LITRE OF FUEL"
    },
    {
     "id": "2026-12-03-c-story",
-    "kicker": "For companies and fleet operators",
-    "headline": "All your company vehicles, one app."
+    "band": "SERVICE REMINDERS BEFORE BREAKDOWNS"
    }
   ]
  }
