@@ -3,9 +3,9 @@
    posts.json: [{ "id":"d01-fuel", "theme":"ocean|sunset|grape|forest|navy|cherry|teal|indigo",
      "kicker":"Fuel going missing?", "headline":"See every litre, every truck.",
      "sub":"One short line.", "bullets":[["fuel","amber","Flags suspicious fill-ups"], ...up to 3],
-     "screen":"fuel" (a file in screens/), "cta":"Free app · 4-day test drive",
+     "screen":"fuel" (a file in screens/),
      "format":"portrait" (1080×1350, Facebook/Instagram/LinkedIn) | "story" (1080×1920) | "square" (1080×1080) }]
-   Every flyer carries the logo, the FREE badge, the link and WhatsApp 0803 251 6258.
+   Every flyer carries the logo, a big FREE badge, "100% FREE · download and use today", the download link and "Questions or more info? WhatsApp 0803 251 6258".
    Needs Playwright (node) and Chrome; fonts and pictures come from this folder, no internet needed. */
 const fs = require('fs'), path = require('path');
 let chromium; try{ ({chromium} = require('playwright')); }catch(e){ ({chromium} = require('/home/claude/test/node_modules/playwright')); }
@@ -53,8 +53,8 @@ function html(p){
 .logo{width:84px;height:84px;border-radius:22px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px -8px rgba(0,0,0,.5);flex:none}
 .logo img{width:86%;height:86%;object-fit:contain}
 .nm{font-family:Pop;font-size:30px;line-height:1.1}.by{font-size:18px;font-weight:600;opacity:.88}
-.free{margin-left:auto;flex:none;width:122px;height:122px;border-radius:50%;transform:rotate(-10deg);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#7a2e00;background:radial-gradient(120% 90% at 30% 20%,rgba(255,255,255,.7) 0,rgba(255,255,255,0) 45%),linear-gradient(150deg,#ffe066,#ff9f1a);box-shadow:inset 0 4px 3px rgba(255,255,255,.6),inset 0 -6px 5px rgba(0,0,0,.18),0 14px 26px -10px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.9)}
-.free b{font-family:Pop;font-size:38px;line-height:1;letter-spacing:1px}.free i{font-style:normal;font-size:14px;font-weight:700;margin-top:3px}
+.free{margin-left:auto;flex:none;width:150px;height:150px;border-radius:50%;transform:rotate(-10deg);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#7a2e00;background:radial-gradient(120% 90% at 30% 20%,rgba(255,255,255,.7) 0,rgba(255,255,255,0) 45%),linear-gradient(150deg,#ffe066,#ff9f1a);box-shadow:inset 0 4px 3px rgba(255,255,255,.6),inset 0 -6px 5px rgba(0,0,0,.18),0 14px 26px -10px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.9)}
+.free b{font-family:Pop;font-size:50px;line-height:1;letter-spacing:1.5px;text-shadow:0 2px 0 rgba(255,255,255,.5)}.free i{font-style:normal;font-size:16px;font-weight:700;margin-top:3px}
 .kick{align-self:${story ? 'center' : 'flex-start'};position:relative;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);border-radius:40px;padding:10px 22px;font-weight:700;font-size:calc(var(--s)*26px)}
 h1{margin:0;font-family:Pop;font-size:calc(var(--s)*${story ? 84 : 68}px);line-height:1.05;letter-spacing:-1px;position:relative;${story ? 'text-align:center' : ''}}
 .sub{margin:0;font-size:calc(var(--s)*${story ? 31 : 27}px);line-height:1.35;font-weight:500;opacity:.94;position:relative;${story ? 'text-align:center' : ''}}
@@ -65,14 +65,14 @@ h1{margin:0;font-family:Pop;font-size:calc(var(--s)*${story ? 84 : 68}px);line-h
 .ph{flex:none;width:calc(var(--s)*${story ? 300 : 300}px);height:calc(var(--s)*${story ? 600 : 600}px);border-radius:40px;background:#111;padding:9px;transform:rotate(${story ? -3 : 4}deg);box-shadow:0 40px 60px -24px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.25)}
 .ph img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:32px;display:block;background:#fff}
 .cta{position:relative;display:flex;align-items:center;gap:20px;background:#fff;border-radius:30px;padding:20px 26px;box-shadow:0 20px 40px -20px rgba(0,0,0,.6);color:#1F3864}
-.cta .t{font-family:Pop;font-size:30px;line-height:1.1}.cta .u{font-size:21px;font-weight:700;color:#3b3f75;margin-top:4px}.cta .w{font-size:21px;font-weight:700;color:#0a6b46;margin-top:2px}
+.cta .t{font-family:Pop;font-size:30px;line-height:1.1}.cta .t b{color:#E30613;font-size:36px;letter-spacing:.5px}.cta .u{font-size:21px;font-weight:700;color:#3b3f75;margin-top:6px}.cta .w{font-size:21px;font-weight:700;color:#0a6b46;margin-top:3px}
 </style></head><body><div id="r">
 <div class="blob" style="width:600px;height:600px;right:-130px;top:-170px"></div><div class="blob" style="width:320px;height:320px;left:-110px;bottom:24%"></div>
 <div class="top"><div class="logo"><img src="${fileUrl('logo.png')}"></div><div><div class="nm">Robotik Fleet Manager</div><div class="by">by Robotik Fix Automobile Services</div></div><div class="free"><b>FREE</b><i>100% free app</i></div></div>
 ${p.kicker ? `<div class="kick">${esc(p.kicker)}</div>` : ''}
 <h1>${esc(p.headline)}</h1>${p.sub ? `<p class="sub">${esc(p.sub)}</p>` : ''}
 <div class="body">${story ? `<div class="ph"><img src="${fileUrl('screens/' + (p.screen || 'dashboard') + '.png')}"></div><div class="bls">${bullets}</div>` : `<div class="bls">${bullets}</div><div class="ph"><img src="${fileUrl('screens/' + (p.screen || 'dashboard') + '.png')}"></div>`}</div>
-<div class="cta">${badge('send', 'orange', 64)}<div style="flex:1;min-width:0"><div class="t">${esc(p.cta || 'Free app · 4-day test drive')}</div><div class="u">${URL_TXT}</div><div class="w">WhatsApp ${WA}</div></div></div>
+<div class="cta">${badge('send', 'orange', 64)}<div style="flex:1;min-width:0"><div class="t"><b>100% FREE</b> · download and use today</div><div class="u">Download &amp; use: ${URL_TXT}</div><div class="w">Questions or more info? WhatsApp ${WA}</div></div></div>
 </div></body></html>`;
 }
 (async () => {
