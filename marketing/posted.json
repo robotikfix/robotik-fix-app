@@ -4,18 +4,18 @@
   "posts": [
    {
     "id": "2026-12-03-a-fuel",
-    "kicker": "Is fuel going missing?",
+    "kicker": "Company cars using too much fuel?",
     "headline": "See where every litre goes."
    },
    {
     "id": "2026-12-03-b-checks",
-    "kicker": "Before the truck leaves the yard",
-    "headline": "Daily checks that stop unsafe trucks."
+    "kicker": "Is every staff car safe today?",
+    "headline": "Daily checks that stop unsafe vehicles."
    },
    {
     "id": "2026-12-03-c-story",
-    "kicker": "Free for fleet owners",
-    "headline": "Your whole fleet on your phone."
+    "kicker": "For companies and fleet operators",
+    "headline": "All your company vehicles, one app."
    }
   ]
  }

@@ -1,6 +1,8 @@
 # Robotik Fleet Manager — daily social flyers (Dec 2026 campaign)
 
-Only the **Robotik Fleet Manager** is promoted. All apps are **free**. Contact on every flyer: **WhatsApp 0803 251 6258**.
+Only the **Robotik Fleet Manager** is promoted.
+
+**Audience:** corporate organisations with company cars and SUVs (staff and pool cars, executive SUVs, vans: banks, oil & gas, telecoms, NGOs, schools, hospitals, manufacturers, embassies) and fleet operators (logistics, haulage, buses, car hire, ride-hailing). Speak to fleet/admin/transport managers and business owners: control, safety, cost, accountability, staff safety, duty of care. Say "vehicles", "company cars", "pool cars", "SUVs" and "trucks" — never trucks alone. All apps are **free**. Contact on every flyer: **WhatsApp 0803 251 6258**.
 Link: robotikfix.github.io/robotik-fix-app/fleet (free 4-day test drive, no code needed).
 
 ## Make a day's flyers
