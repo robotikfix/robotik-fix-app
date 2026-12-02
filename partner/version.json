@@ -1,1 +1,1 @@
-{"version": "8.5", "notes": "v8.5: Driver time clock (on/off duty, breaks, odometer) and driver hours report with fatigue alerts in the fleet app Team tab"}
+{"version": "8.7", "notes": "v8.7: AC Gauge Doctor (Home → AC Gauge Doctor): AC gauge diagnosis with live refrigerant circuit; sends results to a diagnostic report, quotation or job card"}

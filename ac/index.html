@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AC Gauge Doctor</title>
+<meta name="theme-color" content="#1f6fe0">
+<meta name="description" content="AC manifold gauge diagnosis for Robotik Fix technicians">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AC Doctor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+@font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2')}
+/* VOICE: workshop instrument, plain and direct, for technicians at the car
+   IDEA: a job card that ends at the manifold gauge set and the AC circuit
+   PICTURE: live blue/red dials, then a full refrigerant circuit that marks where to look
+   COLOUR and TYPE: graphite bands, gauge blue and red, status green/amber/red/purple; Barlow + Barlow Condensed
+   LAYOUT: inputs first; results (gauges, diagnosis, circuit) appear after Diagnose; charge guide last */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1215);--ink:light-dark(#15181c,#e8ebee);--mut:light-dark(#59616a,#9aa3ad);--line:light-dark(#d9dde2,#2b3138);--card:light-dark(#f5f6f7,#181c21);--blue:#1f7ae0;--red:#e23b2e;--ok:#2fa84f;--lo:#f0b400;--vac:#8a5cf6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,36px)}
+.wrap{max-width:1240px;margin:auto;padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.top{background:linear-gradient(180deg,#262c34,#14181c);color:#eef1f4}
+.top .wrap{padding-block:18px 20px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:end;justify-content:space-between}
+.brand{font-size:14px;color:#a4afba}
+h1{font-size:clamp(32px,5vw,48px)}
+.top p{margin:0;color:#b9c3cc;max-width:46ch;font-size:15px}
+fieldset{border:0;border-top:2px solid var(--line);margin:0 0 22px;padding:12px 0 0}
+legend{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:24px;padding:0 10px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:14px 12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:600}
+label.f small{font-weight:400;color:var(--mut);font-size:13px;line-height:1.3}
+.wide{grid-column:1/-1}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:84px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.chip:has(input:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.zb{display:flex;gap:4px;margin-top:6px}.zb button{flex:1;min-height:40px;padding:4px 6px;font-size:14px}
+.lowin{border-left:7px solid var(--blue)}.hiin{border-left:7px solid var(--red)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px;background:var(--card);line-height:1.25}
+.chip input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
+.chip:has(input:checked){border-color:var(--blue);background:light-dark(#e7f0fc,#15263a)}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-size:19px;padding:12px 34px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{font-size:13px;color:var(--mut)}
+.hint{font-size:14px;color:var(--mut);margin:8px 0 0}
+.gband{background:linear-gradient(180deg,#262c34,#14181c);color:#eef1f4}
+.gband h2{margin-bottom:14px}
+.dials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(12px,4vw,56px);max-width:660px;margin:auto}
+.dial{text-align:center}
+.dial svg{width:100%;max-width:260px;aspect-ratio:1;display:block;margin:auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.read{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:clamp(26px,4.4vw,36px);font-weight:700;white-space:nowrap;margin-top:6px}
+.sub{font-size:14px;color:#b3bdc7}
+.tag{display:inline-block;margin-top:6px;padding:2px 12px;border-radius:99px;font-size:13px;font-weight:700;color:#fff;background:#5f6974}
+.manifold svg{display:block;width:100%;max-width:660px;height:auto;margin:10px auto 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3.5vw,48px);align-items:start}
+@media(max-width:960px){.two{grid-template-columns:minmax(0,1fr)}}
+.cmpl{background:var(--card);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:15px}
+.cmpl b{display:block;font-size:13px;color:var(--mut);font-weight:600}
+.calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 18px}
+.calc div{background:var(--card);border-radius:10px;padding:9px 12px}
+.calc b{display:block;font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:25px;white-space:nowrap}
+.calc span{font-size:13px;color:var(--mut)}
+.calc em{font-style:normal;font-size:13px;font-weight:700;margin-left:6px}
+.dx{border:2px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.dx.first{border-color:var(--ink)}
+.dx h3{font-size:27px;margin:6px 0 4px;display:flex;gap:10px;align-items:baseline}
+.num{flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#fff;font-size:17px;font-family:Barlow;font-weight:700;transform:translateY(-3px)}
+.conf{font-size:13px;font-weight:700;color:var(--mut)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 10px}.bar i{display:block;height:100%}
+.dx ol{margin:6px 0 0;padding-left:22px}.dx li{margin:4px 0}
+.why{font-size:14px;color:var(--mut);margin:0 0 4px}
+.where{font-size:14px;margin:8px 0 0}
+.also{border-left:5px solid var(--lo);background:var(--card);border-radius:0 12px 12px 0;padding:10px 14px;margin-bottom:14px}
+.also ul{margin:4px 0 0;padding-left:20px}
+.empty{color:var(--mut);padding:18px;border:2px dashed var(--line);border-radius:14px;margin-bottom:14px}
+#ta{min-height:170px;font:13px/1.4 ui-monospace,Menlo,monospace;margin-top:8px;background:var(--card)}
+.circ{background:#f4f5f2;border-radius:14px;padding:8px;margin-top:12px;border:1px solid var(--line)}
+.circ svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:22px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.pulse{animation:pl 1.6s ease-in-out infinite}
+.cbar{margin-top:12px}.cbar button{min-height:40px;font-size:14px}
+#flowb[aria-pressed=true]{background:#1f6fe0;color:#fff;border-color:#1f6fe0}
+.circ{overflow-x:auto}
+.flow path{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;opacity:.95}
+.flow.dn path{stroke-dasharray:1 12;animation:fln var(--sp) linear infinite}.flow.ds path{stroke-dasharray:1 24;animation:fls var(--sp) linear infinite}.flow.dd path{stroke-dasharray:1 7;animation:fld var(--sp) linear infinite}
+@keyframes fln{to{stroke-dashoffset:-26}}@keyframes fls{to{stroke-dashoffset:-50}}@keyframes fld{to{stroke-dashoffset:-16}}
+.flow.stop path{animation-play-state:paused;opacity:.4}
+.spin{animation:rot var(--rs,1s) linear infinite;transform-box:view-box}.spin.off{animation:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+.heat{animation:heat 1.8s ease-in-out infinite}.heat:nth-of-type(2){animation-delay:.6s}.heat:nth-of-type(3){animation-delay:1.2s}
+@keyframes heat{0%{transform:translateY(6px);opacity:0}50%{opacity:1}100%{transform:translateY(-8px);opacity:0}}
+.air{animation:air 1.4s linear infinite}.air:nth-of-type(2){animation-delay:.45s}.air:nth-of-type(3){animation-delay:.9s}
+@keyframes air{0%{transform:translateX(-8px);opacity:0}40%{opacity:1}100%{transform:translateX(14px);opacity:0}}
+.bubl{animation:pl .7s ease-in-out infinite}
+.hit{fill:transparent;cursor:pointer;stroke:transparent;stroke-width:3}
+.hit:hover,.hit:focus-visible{stroke:#1f6fe0;stroke-dasharray:6 4;outline:none}
+.hit.sel{stroke:#1f6fe0;fill:rgba(31,111,224,.10)}
+.noanim .flow path,.noanim .spin,.noanim .heat,.noanim .air,.noanim .bubl,.noanim .pulse{animation:none!important}
+.cinfo{margin-top:12px;border-radius:16px;padding:14px 16px;background:light-dark(#eef5ff,#14202d);border-left:6px solid #1f6fe0}
+.cinfo h3{font-size:26px;margin:0}
+.cinfo p{margin:8px 0}
+.ci-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.flag{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-size:13px;font-weight:700}
+.live{font-weight:600}
+.mk button[aria-pressed=true][data-m=ok]{background:#2fa84f;color:#fff;border-color:#2fa84f}
+.mk button[aria-pressed=true][data-m=bad]{background:#e23b2e;color:#fff;border-color:#e23b2e}
+.mk button[aria-pressed=true][data-m=""]{background:#5f6974;color:#fff}
+#cwrap.full{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:max(12px,env(safe-area-inset-top)) 12px 24px}
+#cwrap.full .circ svg{min-width:860px}
+@keyframes pl{50%{opacity:.35}}
+.needle{transition:transform .7s cubic-bezier(.3,1.35,.5,1)}
+@media(prefers-reduced-motion:reduce){.needle{transition:none}.pulse,.flow path,.spin,.heat,.air,.bubl{animation:none!important}}
+.ref{border-top:2px solid var(--line)}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+th,td{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{white-space:nowrap;font-weight:700}
+.yes{display:inline-block;padding:1px 10px;border-radius:99px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+/* colourful skin */
+body{padding-bottom:env(safe-area-inset-bottom)}
+.top .wrap{padding-top:max(18px,env(safe-area-inset-top))}
+.top{background:radial-gradient(circle at 85% 20%,#ff7a45 0,transparent 38%),linear-gradient(120deg,#0a2f7a 0%,#1f6fe0 48%,#00b4d8 100%);position:relative;overflow:hidden}
+.top .wrap{align-items:center}
+.top .brand{color:#cfe8ff;font-weight:600}
+.top p{color:#e4f1ff;margin-top:6px}
+.cold{color:#7fe3ff}.hot{color:#ffb35c}
+.gband .cold{color:#5cc8ff}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pills span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:99px;padding:3px 12px;font-size:13px;font-weight:600}
+.instb{margin-top:12px;background:#ffd23f;color:#111;border:0;border-radius:99px;font-weight:700}
+.hero{width:clamp(130px,22vw,220px);height:auto;flex:none}
+@media(max-width:600px){.hero{display:none}}
+.prog{position:sticky;top:0;z-index:5;background:light-dark(rgba(255,255,255,.92),rgba(15,18,21,.92));backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.prog .wrap{padding-block:8px;display:flex;gap:6px;align-items:center}
+.pg{flex:1;display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--mut);text-decoration:none;min-width:0}
+.pg i{height:7px;border-radius:99px;background:var(--line);transition:background .3s}
+.pg.done i{background:var(--c)}.pg.done{color:var(--ink)}
+.pg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pgn{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:18px;white-space:nowrap;padding-left:6px}
+@media(max-width:600px){.pg span{display:none}}
+.s-pre{--c:#00a6a6}.s-cmp{--c:#7b3fe4}.s-veh{--c:#2f55d4}.s-gauge{--c:#1f7ae0}.s-clutch{--c:#ff7a1a}.s-noise{--c:#e0368c}.s-sym{--c:#1e9e4a}
+fieldset[class^=s-]{border:0;border-top:6px solid var(--c);border-radius:18px;padding:14px clamp(14px,2.5vw,22px) 18px;background:light-dark(color-mix(in srgb,var(--c) 7%,#fff),color-mix(in srgb,var(--c) 13%,#0f1215));box-shadow:0 6px 18px light-dark(rgba(20,40,80,.08),rgba(0,0,0,.35))}
+fieldset[class^=s-] legend{float:left;width:100%;display:flex;align-items:center;gap:10px;margin-bottom:12px;color:var(--c);font-size:25px}
+fieldset[class^=s-] legend+*{clear:both}
+.ic{flex:none;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--c);color:#fff;box-shadow:0 4px 10px color-mix(in srgb,var(--c) 40%,transparent)}
+.ic svg{width:22px;height:22px}
+fieldset[class^=s-] .chip{background:var(--bg);border-color:color-mix(in srgb,var(--c) 30%,var(--line))}
+fieldset[class^=s-] .chip:has(input:checked){background:var(--c);border-color:var(--c);color:#fff;font-weight:600;box-shadow:0 3px 10px color-mix(in srgb,var(--c) 35%,transparent)}
+fieldset[class^=s-] .chip input{accent-color:var(--c)}
+fieldset[class^=s-] .chip:has(input:checked) input{accent-color:#fff}
+fieldset[class^=s-] input:not([type=checkbox]):not([type=radio]),fieldset[class^=s-] select,fieldset[class^=s-] textarea{border-color:color-mix(in srgb,var(--c) 25%,var(--line))}
+.sg{margin-bottom:14px}.sg>b{display:block;font-size:14px;color:var(--c);margin-bottom:6px}
+.lowin{background:light-dark(#eaf3ff,#13243a)!important;border-color:#1f7ae0!important;font-weight:700}
+.hiin{background:light-dark(#fff0ee,#3a1716)!important;border-color:#e23b2e!important;font-weight:700}
+.zb button{color:#fff;border:0;font-weight:700}
+.zb [data-z=vac]{background:#8a5cf6}.zb [data-z=low]{background:#f0b400;color:#111}.zb [data-z=norm]{background:#2fa84f}.zb [data-z=high]{background:#e23b2e}
+.row button{border-radius:99px}
+#f>.row button[data-s]{background:light-dark(#eef4ff,#16243a);border-color:#9cc0f5}
+button.pri{background:linear-gradient(110deg,#1f6fe0,#00b4d8);border:0;border-radius:99px;font-size:21px;padding:14px 40px;box-shadow:0 8px 22px rgba(31,111,224,.4)}
+button.pri:hover{filter:brightness(1.08)}
+#copy{background:linear-gradient(110deg,#1e9e4a,#2fc46a);color:#fff;border:0}
+.gband{background:radial-gradient(circle at 15% 0,rgba(31,122,224,.45),transparent 45%),radial-gradient(circle at 90% 10%,rgba(226,59,46,.35),transparent 40%),linear-gradient(180deg,#1c222a,#101418)}
+.hd{display:inline-block;border-bottom:6px solid var(--c);padding-bottom:4px}
+.cmpl{background:light-dark(#f2ecff,#211a33);border-left:6px solid #7b3fe4}
+.calc div{border-top:4px solid #1f7ae0;background:light-dark(#eef5ff,#15202d)}
+.calc div:nth-child(2){border-color:#e23b2e;background:light-dark(#fff1ef,#2a1715)}
+.calc div:nth-child(3){border-color:#00a6a6;background:light-dark(#e8f8f7,#132625)}
+.calc div:nth-child(4){border-color:#ff7a1a;background:light-dark(#fff3e8,#2a1d12)}
+.calc div:nth-child(5),.calc div:nth-child(6){border-color:#2fa84f;background:light-dark(#ecf8ef,#14251a)}
+.dx{border-width:0 0 0 8px;border-style:solid;box-shadow:0 8px 22px light-dark(rgba(20,40,80,.1),rgba(0,0,0,.4));background:var(--bg)}
+.dx.first{border-color:#e23b2e;background:light-dark(#fff8f7,#1d1514)}
+.dx:not(.first){border-color:#e08a00;background:light-dark(#fffaf0,#1d1912)}
+.also{background:light-dark(#fff8e0,#2a2410)}
+.circ{background:linear-gradient(180deg,#f7fbff,#eef3f7);box-shadow:inset 0 0 0 2px #d6e6f5}
+.pz{display:inline-block;padding:2px 12px;border-radius:99px;color:#fff;font-size:13px}
+.pz.hi{background:#e23b2e}.pz.lo{background:#f0b400;color:#111}.pz.ok{background:#2fa84f}
+.ref:nth-of-type(odd){background:light-dark(#f6f2ff,#151220)}
+.ref{border-top:0}
+#paper{border-top:2px solid var(--line)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.tabs button{border-radius:99px;font-size:16px;padding:8px 18px}
+.tabs button[aria-selected=true]{background:#1e9e4a;border-color:#1e9e4a;color:#fff}
+.ppgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(16px,3vw,36px);align-items:start}
+@media(max-width:960px){.ppgrid{grid-template-columns:minmax(0,1fr)}}
+.biz{background:var(--card);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.biz summary{font-weight:700;cursor:pointer;min-height:32px}
+.biz .grid{margin-top:10px}
+.ih{font-size:22px;margin:16px 0 8px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 36px;gap:6px;align-items:center;margin-bottom:6px}
+.it .amt{grid-column:1/-1;font-size:13px;color:var(--mut);margin:-2px 0 4px 4px}
+.it button{min-height:44px;padding:0;font-size:20px;color:#e23b2e}
+@media(max-width:600px){.it{grid-template-columns:minmax(0,1fr) 56px 92px 36px}}
+.pri2{background:linear-gradient(110deg,#1e9e4a,#2fc46a);color:#fff;border:0}
+.sheetwrap{overflow-x:auto}
+.sheet{background:#fff;color:#16191d;border-radius:6px;box-shadow:0 10px 30px rgba(20,40,80,.18);padding:28px 26px;min-width:320px;font-size:14px;line-height:1.45}
+.sheet .lh{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:4px solid #1f6fe0;padding-bottom:12px}
+.sheet .bn{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:26px;font-weight:700;color:#0a2f7a;line-height:1.05}
+.sheet .dt{text-align:right;margin-left:auto}
+.sheet .dt b{display:block;font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:24px;color:#1e9e4a;letter-spacing:.02em}
+.sheet h4{font-size:15px;margin:16px 0 6px;color:#0a2f7a}
+.sheet .two2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sheet table{margin-top:6px;font-size:13.5px}
+.sheet th{color:#555;background:#f1f5fb;font-size:12.5px}
+.sheet td,.sheet th{padding:7px 8px;border-bottom:1px solid #e3e7ec}
+.sheet td.r,.sheet th.r{text-align:right;white-space:nowrap}
+.sheet .tot{margin-left:auto;width:min(100%,280px);margin-top:10px}
+.sheet .tot div{display:flex;justify-content:space-between;padding:3px 0}
+.sheet .tot .g{font-weight:700;font-size:17px;border-top:2px solid #16191d;margin-top:4px;padding-top:6px}
+.sheet .st{display:inline-block;padding:1px 9px;border-radius:99px;color:#fff;font-size:12px;font-weight:700}
+.sheet .sig{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:34px;font-size:12.5px;color:#555}
+.sheet .sig div{border-top:1px solid #999;padding-top:4px}
+.sheet .ft{margin-top:18px;font-size:11.5px;color:#666}
+.sheet ol,.sheet ul{margin:4px 0;padding-left:20px}
+#printArea{display:none}
+.sendbox{display:none;margin:18px 0;padding:14px 16px;border-radius:16px;background:light-dark(#ecf8ef,#14251a);border-left:6px solid #1e9e4a}
+.sendbox h3{font-size:24px;margin:0 0 4px}
+.emb .top,.emb #paper,.emb .instb,.emb .hero{display:none!important}
+.emb .sendbox{display:block}
+@media print{body>:not(#printArea){display:none!important}#printArea{display:block}#printArea .sheet{box-shadow:none;border-radius:0;padding:0;min-width:0}body{background:#fff}@page{margin:12mm}}
+.yes{background:linear-gradient(110deg,#1f6fe0,#00b4d8)}
+td.n{color:#d25a00}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div><div class="brand">Free tool for AC technicians · powered by Robotik Fix</div><h1>AC <span class="cold">Gauge</span> <span class="hot">Doctor</span></h1>
+  <p>Record the customer's complaint, the vehicle and every check, then run the diagnosis.</p>
+  <button type="button" id="inst" class="instb" hidden>Install app on this phone</button>
+  <div class="pills"><span>25 faults</span><span>Works offline</span><span>TXV and orifice tube</span><span>Digital or needle gauge</span><span>Job card report</span></div></div>
+  <svg class="hero" viewBox="0 0 220 160" aria-hidden="true">
+    <circle cx="70" cy="80" r="62" fill="#ffffff" fill-opacity=".14"/><circle cx="160" cy="80" r="50" fill="#ff7a45" fill-opacity=".35"/>
+    <g stroke="#ffffff" stroke-width="7" stroke-linecap="round"><path d="M70 36v88M32 58l76 44M32 102l76-44"/><path d="M58 40l12 10 12-10M58 120l12-10 12 10"/></g>
+    <circle cx="160" cy="80" r="22" fill="#ffd23f"/><g stroke="#ffd23f" stroke-width="6" stroke-linecap="round"><path d="M160 38v10M160 112v10M118 80h10M192 80h10M131 51l7 7M182 102l7 7M131 109l7-7M182 58l7-7"/></g>
+  </svg>
+</div></header>
+<nav class="prog" aria-label="Progress"><div class="wrap" id="prog"></div></nav>
+
+<form id="f" class="wrap" autocomplete="off" onsubmit="return false">
+  <div class="row" style="margin-bottom:14px"><span class="note">Load a sample case:</span>
+    <button type="button" data-s="under">Low charge</button><button type="button" data-s="over">Overcharge</button>
+    <button type="button" data-s="weak">Weak compressor</button><button type="button" data-s="fan">Fan failure</button>
+    <button type="button" data-s="block">Blocked orifice</button><button type="button" data-s="rear">Rear AC weak</button><button type="button" data-s="evleak">Evaporator leak</button><button type="button" data-s="mechot">Mechanical gauge, orifice car</button><button type="button" id="clr">Clear all</button></div>
+  <p class="note" id="snote" hidden>Sample readings loaded. Replace them with your own.</p>
+
+  <fieldset class="s-pre" id="sec-pre"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>Before testing</legend><div class="seg" id="pres"></div>
+    <p class="note" style="margin-bottom:0">From the Sanden chart: readings are only reliable when all five are done.</p></fieldset>
+
+  <fieldset class="s-cmp" id="sec-cmp"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/></svg></span>Customer complaint</legend>
+    <div class="seg" id="cmps"></div>
+    <div class="grid" style="margin-top:14px"><label class="f wide">In the customer's words<small>Key words such as "smell", "traffic" or "back seat" are also picked up</small><textarea id="ctext" placeholder="e.g. AC cools in the morning but blows hot air in Lekki traffic"></textarea></label></div>
+  </fieldset>
+
+  <fieldset class="s-veh" id="sec-veh"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5.2A2 2 0 0 1 8.4 9.3h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="16" width="18" height="4" rx="1.5"/><circle cx="7.5" cy="20" r="1.5"/><circle cx="16.5" cy="20" r="1.5"/></svg></span>Vehicle and system</legend><div class="grid">
+    <label class="f">Vehicle / plate<input id="veh" type="text" placeholder="e.g. Sienna 2010, LND 123 AB"></label>
+    <label class="f">Vehicle class<select id="vcls"></select><small id="chint">Choose to see the typical charge</small></label>
+    <label class="f">Refrigerant<select id="ref"><option>R134a</option><option>R1234yf</option></select></label>
+    <label class="f">Metering device<select id="sys"><option value="txv">Expansion valve + receiver-drier</option><option value="ot">Orifice tube + accumulator</option></select></label>
+    <label class="f">Compressor type<select id="comp"><option value="fix">Fixed (clutch cycles)</option><option value="var">Variable displacement</option></select></label>
+    <label class="f">Rear evaporator<select id="rear"><option value="no">Not fitted</option><option value="yes">Fitted (rear AC)</option></select></label>
+    <label class="f">Gauge set<select id="gmode"><option value="dig">Digital, with temperature clamps</option><option value="mech">Mechanical (needle) gauge</option></select></label>
+    <label class="f">Pressure unit<select id="unit"><option value="psi">psi</option><option value="bar">bar</option></select></label>
+    <label class="f">Ambient temperature °C<input id="amb" type="number" inputmode="decimal" step="any"></label>
+  </div></fieldset>
+
+  <fieldset class="s-gauge" id="sec-gauge"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4"/><path d="M7 17h10"/></svg></span>Gauge readings</legend>
+    <p class="note" style="margin-top:0">Engine at 1,500–2,000 rpm, AC on max cold, recirculation on, blower on high, doors open, after 5 minutes.</p>
+    <p class="note mech">No temperature clamps? Use the touch tests below. The app works out saturation temperatures from your needle readings. If the needle sits between numbers, tap the zone it points to.</p>
+    <div class="grid">
+      <label class="f">Static pressure, <span class="u">psi</span><small id="sthint">Engine off, both sides equal. Optional</small><input id="stat" type="number" inputmode="decimal" step="any"></label>
+      <div><label class="f">Low side (blue), <span class="u">psi</span><small>Running pressure</small><input id="low" class="lowin" type="number" inputmode="decimal" step="any"></label>
+        <div class="zb" data-t="low"><button type="button" data-z="vac">Vac</button><button type="button" data-z="low">Low</button><button type="button" data-z="norm">Normal</button><button type="button" data-z="high">High</button></div></div>
+      <div><label class="f">High side (red), <span class="u">psi</span><small>Running pressure</small><input id="high" class="hiin" type="number" inputmode="decimal" step="any"></label>
+        <div class="zb" data-t="high"><button type="button" data-z="low">Low</button><button type="button" data-z="norm">Normal</button><button type="button" data-z="high">High</button></div></div>
+      <label class="f dig">Suction line temp °C<small id="sthint2">Clamp on low-side pipe</small><input id="st" type="number" inputmode="decimal" step="any"></label>
+      <label class="f dig">Liquid line temp °C<small>Clamp on high-side pipe</small><input id="lt" type="number" inputmode="decimal" step="any"></label>
+      <label class="f mech">Suction pipe at compressor, by hand<small>Low-side pipe</small><select id="sfeel"><option value="">Not checked</option><option value="ice">Ice cold and sweating heavily</option><option value="cool">Cool and slightly sweating</option><option value="warm">Warm, near air temperature</option></select></label>
+      <label class="f mech">Liquid pipe after condenser, by hand<small>High-side pipe</small><select id="lfeel"><option value="">Not checked</option><option value="warm">Warm (normal)</option><option value="hot">Very hot, as hot as condenser inlet</option><option value="cool">Cool, or a cold spot on it</option></select></label>
+      <label class="f otonly">Orifice touch test<small>Pipe just after orifice vs accumulator</small><select id="otfeel"><option value="">Not checked</option><option value="same">Both equally cold</option><option value="inlet">Pipe after orifice colder, accumulator warmer</option><option value="acc">Accumulator frosted, icy back to compressor</option></select></label>
+      <label class="f">Centre vent temp °C<small>Thermometer in front vent</small><input id="vent" type="number" inputmode="decimal" step="any"></label>
+      <label class="f" id="rvl" hidden>Rear vent temp °C<small>Thermometer in rear vent</small><input id="rvent" type="number" inputmode="decimal" step="any"></label>
+    </div></fieldset>
+
+  <fieldset class="s-clutch" id="sec-clutch"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2"/></svg></span>Compressor clutch</legend><div class="seg">
+    <label class="chip"><input type="radio" name="cl" value="on">Engaged, steady</label>
+    <label class="chip"><input type="radio" name="cl" value="ncyc">Cycling at a steady, slow rate</label>
+    <label class="chip"><input type="radio" name="cl" value="cyc">Cycling on/off rapidly</label>
+    <label class="chip"><input type="radio" name="cl" value="off">Not engaging</label>
+  </div></fieldset>
+  <fieldset class="s-noise" id="sec-noise"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span>Compressor noise</legend><div class="seg">
+    <label class="chip"><input type="radio" name="nz" value="none">No unusual noise</label>
+    <label class="chip"><input type="radio" name="nz" value="eng">Noise with clutch engaged</label>
+    <label class="chip"><input type="radio" name="nz" value="dis">Noise with clutch off, or clutch chattering</label>
+  </div></fieldset>
+  <fieldset class="s-sym" id="sec-sym"><legend><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>What you see and hear</legend><div id="syms"></div></fieldset>
+  <button type="button" class="pri" id="go">Run diagnosis</button>
+  <p class="hint">The gauges, diagnosis and circuit diagram appear below once you run it.</p>
+</form>
+
+<section id="results" hidden aria-live="polite">
+  <div class="gband"><div class="wrap">
+    <h2>Manifold <span class="cold">gauge</span></h2>
+    <div class="dials">
+      <div class="dial"><svg id="gL" viewBox="0 0 200 200" role="img" aria-label="Low side gauge"></svg>
+        <div class="read" id="rL">—</div><div class="sub" id="sL">Low side · suction</div><span class="tag" id="tL">Waiting</span></div>
+      <div class="dial"><svg id="gH" viewBox="0 0 200 200" role="img" aria-label="High side gauge"></svg>
+        <div class="read" id="rH">—</div><div class="sub" id="sH">High side · discharge</div><span class="tag" id="tH">Waiting</span></div>
+    </div>
+    <div class="manifold"><svg viewBox="0 0 660 74" aria-hidden="true">
+      <defs><linearGradient id="mb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9ced3"/><stop offset=".5" stop-color="#8d959d"/><stop offset="1" stop-color="#5d656d"/></linearGradient></defs>
+      <path d="M230 36 C230 58 210 64 200 74" stroke="#1f7ae0" stroke-width="11" fill="none"/>
+      <path d="M330 36 V74" stroke="#f0b400" stroke-width="11" fill="none"/>
+      <path d="M430 36 C430 58 450 64 460 74" stroke="#e23b2e" stroke-width="11" fill="none"/>
+      <rect x="130" y="6" width="400" height="32" rx="9" fill="url(#mb)"/>
+      <rect x="130" y="6" width="400" height="5" rx="2.5" fill="#fff" opacity=".35"/>
+      <circle cx="330" cy="22" r="11" fill="#bfe3f6" stroke="#3b434b" stroke-width="3"/>
+      <rect x="76" y="8" width="56" height="28" rx="7" fill="#1f7ae0"/><rect x="528" y="8" width="56" height="28" rx="7" fill="#e23b2e"/>
+    </svg></div>
+  </div></div>
+
+  <div class="wrap two">
+    <div>
+      <h2 class="hd" style="--c:#e23b2e">Diagnosis</h2>
+      <div class="cmpl" id="cmpl"></div>
+      <div class="calc" id="calc"></div>
+      <div id="out"></div>
+      <div id="also"></div>
+      <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#25d366,#128c7e);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><span class="note" id="cs"></span></div>
+      <textarea id="ta" hidden readonly></textarea>
+      <div class="sendbox" id="sendbox"><h3>Send to the workshop app</h3>
+        <p class="note">Opens a new document with the complaint, gauge readings, findings and recommended work filled in. The quotation gets the suggested parts and labour.</p>
+        <div class="row"><button type="button" class="pri2" data-send="DIAGNOSTIC REPORT">Diagnostic report</button><button type="button" data-send="QUOTATION">Quotation</button><button type="button" data-send="JOB CARD">Job card</button></div>
+        <p class="note" id="sendnote"></p></div>
+      <p class="note">This is a guide only. Always confirm the charge weight and specs on the vehicle's underbonnet label or in the service manual.</p>
+    </div>
+    <div>
+      <h2 class="hd" style="--c:#00a6a6">Where to look</h2>
+      <div id="cwrap">
+      <div class="row cbar"><button type="button" id="flowb" aria-pressed="true">Flow animation: on</button><button type="button" id="fullb">Full screen</button><span class="note">Tap any part for details</span></div>
+      <div class="circ"><svg id="circ" viewBox="0 0 860 440" role="group" aria-label="Interactive AC refrigerant circuit. Tap a part for details."></svg></div>
+      <div class="legend"><span><i style="background:#e23b2e"></i>High-pressure gas</span><span><i style="background:#f08a24"></i>High-pressure liquid</span><span><i style="background:#7cc4f0"></i>Low-pressure liquid (after valve)</span><span><i style="background:#1f7ae0"></i>Low-pressure gas</span></div>
+      <p class="where" id="wl"></p>
+      <div class="cinfo" id="cinfo" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+  <div class="wrap" id="paper">
+    <h2 class="hd" style="--c:#1e9e4a">Paperwork</h2>
+    <p class="hint">Fill in the details once, then switch between the diagnosis report, quotation and invoice. Prices you type are remembered for next time.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-doc="DR" aria-selected="true">Diagnosis report</button>
+      <button type="button" role="tab" data-doc="Q" aria-selected="false">Quotation</button>
+      <button type="button" role="tab" data-doc="INV" aria-selected="false">Invoice</button>
+    </div>
+    <div class="ppgrid">
+      <div class="pform" id="pform">
+        <details class="biz"><summary>Your business details</summary><div class="grid">
+          <label class="f wide">Business name<input data-b="name"></label>
+          <label class="f wide">Address<input data-b="addr"></label>
+          <label class="f">Phone / WhatsApp<input data-b="phone" inputmode="tel"></label>
+          <label class="f">Email<input data-b="email" inputmode="email"></label>
+          <label class="f">Bank name<input data-b="bank"></label>
+          <label class="f">Account name<input data-b="acname"></label>
+          <label class="f">Account number<input data-b="acno" inputmode="numeric"></label>
+        </div></details>
+        <div class="grid">
+          <label class="f">Customer name<input data-c="name"></label>
+          <label class="f">Customer phone<input data-c="phone" inputmode="tel"></label>
+          <label class="f">Plate number<input data-c="plate"></label>
+          <label class="f">Mileage (km)<input data-c="km" inputmode="numeric"></label>
+          <label class="f">Technician<input data-c="tech"></label>
+        </div>
+        <div id="itemsBox">
+          <h3 class="ih">Items and prices</h3>
+          <div id="items"></div>
+          <div class="row" style="margin:8px 0 14px"><button type="button" id="addSug">Add items from diagnosis</button><button type="button" id="addLine">Add a line</button></div>
+          <div class="grid">
+            <label class="f">Discount (₦)<input data-t="disc" type="number" inputmode="decimal" min="0"></label>
+            <label class="f">VAT %<small><input type="checkbox" data-t="vatOn" style="width:20px;height:20px;min-height:0;vertical-align:middle"> Add VAT</small><input data-t="vat" type="number" inputmode="decimal" min="0"></label>
+            <label class="f qonly">Quote valid for (days)<input data-t="valid" type="number" inputmode="numeric" min="1"></label>
+            <label class="f invonly">Amount paid (₦)<input data-t="paid" type="number" inputmode="decimal" min="0"></label>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px"><button type="button" class="pri2" id="printDoc">Print / save as PDF</button><button type="button" id="shareDoc">Share as message</button><button type="button" id="newJob">Start next job</button></div>
+        <p class="note" id="pnote"></p>
+        <textarea id="dta" hidden readonly></textarea>
+      </div>
+      <div class="sheetwrap"><div class="sheet" id="doc"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="ref"><div class="wrap">
+  <h2 class="hd" style="--c:#7b3fe4">Gauge pattern guide</h2>
+  <p class="hint">A quick wall reference for R134a systems with an expansion valve, based on the Sanden A/C System Diagnosis chart plus standard workshop rules.</p>
+  <table class="stack"><thead><tr><th>High side</th><th>Low side</th><th>Likely causes</th></tr></thead><tbody>
+    <tr><td class="n"><span class="pz lo">Low</span></td><td class="n"><span class="pz lo">Low</span></td><td>Bubbles in sight glass: low charge or small leak. Clear sight glass: very low charge or serious leak, blocked expansion valve screen, or valve stuck closed.</td></tr>
+    <tr><td class="n"><span class="pz hi">High</span></td><td class="n"><span class="pz hi">High</span></td><td>Overcharge (the sight glass may still show bubbles), engine cooling problem, or condenser blocked or short of airflow.</td></tr>
+    <tr><td class="n"><span class="pz hi">High</span></td><td class="n"><span class="pz ok">Normal</span></td><td>Air in the system. The low side stays steady and won't drop.</td></tr>
+    <tr><td class="n"><span class="pz hi">High</span></td><td class="n"><span class="pz lo">Low</span></td><td>Restriction in the liquid line or receiver-drier. Look for heavy sweating or frost just after the blocked point.</td></tr>
+    <tr><td class="n"><span class="pz ok">Normal</span></td><td class="n"><span class="pz ok">Normal</span></td><td>Moisture in the system if cooling cuts out (the low side may drop to vacuum during the test). Otherwise check the air side.</td></tr>
+    <tr><td class="n"><span class="pz ok">Normal</span></td><td class="n"><span class="pz ok">Normal to high</span></td><td>Thermostatic switch or evaporator sensor faulty or set wrong. The clutch cycles too rapidly.</td></tr>
+    <tr><td class="n"><span class="pz lo">Low</span></td><td class="n"><span class="pz hi">High</span></td><td>Weak compressor, slipping clutch or belt, or expansion valve stuck open.</td></tr>
+  </tbody></table>
+  <p class="hint"><b>Orifice tube systems:</b> there is no sight glass. A clutch cycling at a steady rate is normal; rapid cycling with low pressures means low charge. Use the touch test: the pipe just after the orifice tube and the accumulator should feel equally cold. If the accumulator is warmer, the system is low or blocked. If it is frosted back to the compressor, the system is overcharged or the orifice is wrong.</p>
+  <p class="hint"><b>Mechanical gauges:</b> check both needles sit on zero before connecting, and use the zero screw if they don't. Read the black psi scale, not the temperature scale.</p>
+</div></section>
+<section class="ref"><div class="wrap">
+  <h2 class="hd" style="--c:#ff7a1a">Refrigerant charge guide</h2>
+  <p class="hint">These are typical R134a charges by vehicle class. Use them only when the label is missing, and always charge by weight. R1234yf systems usually take 5–10% less. A rear evaporator adds about 300–500 g compared with the same vehicle without one.</p>
+  <table class="stack"><thead><tr><th>Vehicle class</th><th>Common examples</th><th>Typical charge</th><th>Rear evaporator</th></tr></thead><tbody id="ctab"></tbody></table>
+  <p class="hint"><b>Vehicles often fitted with a rear evaporator:</b> Toyota Sienna, Highlander (3-row), Prado, Land Cruiser, Sequoia, Hiace and Coaster; Lexus GX and LX; Honda Odyssey and Pilot; Kia Sedona/Carnival; Nissan Pathfinder, Armada and Patrol; Ford Explorer and Expedition; Chevrolet Tahoe and Suburban; GMC Yukon; Mercedes Sprinter. This depends on the trim level, so check for rear vents and the extra pipes under the floor.</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const EMB=(()=>{try{const e=new URLSearchParams(location.search).get('embed')||'';return /^(robotik|partner|global)$/.test(e)?e:''}catch(x){return ''}})(),KP=EMB?EMB+':':'';
+if(EMB)document.documentElement.classList.add('emb');
+const TT=[-30,-20,-10,0,10,20,30,40,50,60,70,80];
+const PT={R134a:[84.4,132.7,200.6,292.8,414.6,571.7,770.2,1016.6,1318.1,1681.8,2116.8,2633],R1234yf:[99.1,150.9,221.7,315.9,437.7,591.7,782.6,1016.6,1299.5,1640.6,2045,2512]};
+const BAR=14.5038;
+const k2p=k=>(k-101.325)*0.145038, p2k=p=>p/0.145038+101.325;
+function satP(ref,t){const a=PT[ref];t=Math.max(-30,Math.min(80,t));const i=Math.min(10,Math.floor((t+30)/10)),f=(t-TT[i])/10;return k2p(Math.exp(Math.log(a[i])+f*(Math.log(a[i+1])-Math.log(a[i]))))}
+function satT(ref,p){const k=p2k(p),a=PT[ref];if(k<=a[0])return -30;if(k>=a[11])return 80;let i=0;while(k>a[i+1])i++;return TT[i]+10*(Math.log(k)-Math.log(a[i]))/(Math.log(a[i+1])-Math.log(a[i]))}
+
+/* vehicle classes: id, name, typical R134a grams, rear evaporator usual, examples */
+const CL=[['small','Small saloon / hatchback',[400,550],0,'Corolla, Yaris, Civic, Elantra'],['saloon','Mid / large saloon',[450,650],0,'Camry, Accord, Altima, Lexus ES'],
+ ['wagon','Station wagon',[500,700],0,'Avensis wagon, Venza, Passat wagon'],['minisuv','Mini / compact SUV',[500,700],0,'RAV4, CR-V, Tucson, Sportage, Lexus RX'],
+ ['suv','Full-size SUV, front AC only',[650,900],0,'4Runner, Fortuner, Pajero (front only)'],['suvr','Full-size SUV with rear AC',[900,1300],2,'Land Cruiser, Prado, Lexus GX/LX, Highlander, Pilot, Explorer, Tahoe'],
+ ['minivan','Minivan with rear AC',[850,1150],2,'Sienna, Odyssey, Sedona'],['minibus','Minibus / van',[1000,1600],1,'Hiace, Sprinter, Transit'],['bus','Bus / Coaster (roof or rear unit)',[1500,3500],2,'Coaster, Rosa, 18–30 seaters']];
+$('vcls').innerHTML='<option value="">Select class</option>'+CL.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
+$('ctab').innerHTML=CL.map(c=>`<tr><td><b>${c[1]}</b></td><td>${c[4]}</td><td class="n">${c[2][0].toLocaleString()}–${c[2][1].toLocaleString()} g</td><td>${c[3]===2?'<span class="yes">Usually fitted</span>':c[3]===1?'Often on high-roof / passenger models':'Not usually'}</td></tr>`).join('');
+
+const CP=[['nocool','Not cooling at all'],['weakcool','Cools a little, not cold enough'],['warmafter','Cools at first, then blows warm'],['traffic','Poor in traffic or at idle, better when moving'],['airflow','Weak airflow from vents'],['noise','Noise when AC is switched on'],['smell','Bad smell from vents'],['water','Water dripping inside the car'],['oneside','One side cold, other side warm'],['rear','Rear AC weak or not cooling'],['onoff','Cooling comes and goes']];
+const CPW=Object.fromEntries(CP.map(([k,t])=>[k,t.toLowerCase()]));
+const KW=[['nocool',/not cool|no cool|hot air|not cold|no cold/],['smell',/smell|odou?r|stink/],['water',/water|drip|wet|leak.*inside/],['noise',/noise|sound|knock|whine|rattl/],['traffic',/traffic|idle|go.?slow|hold.?up|standing/],['rear',/rear|back ?seat|behind/],['airflow',/air ?flow|weak air|not blowing|no air/],['warmafter',/after (some|a) ?(time|while|minutes)|later|then (hot|warm)/],['oneside',/one side|driver side|passenger side/],['onoff',/on and off|comes and goes|sometimes|intermittent/]];
+$('cmps').innerHTML=CP.map(([k,t])=>`<label class="chip"><input type="checkbox" name="cmp" value="${k}">${t}</label>`).join('');
+const SY=[
+ ['bub','Bubbles or foam in sight glass','txv','g'],['clearsg','Sight glass clear, but both gauges low','txv','g'],['accfrost','Accumulator frosted, suction pipe icy to compressor','ot','g'],['fluc','High-side needle shaking','','g'],['vacint','Low side drops to vacuum, then recovers','','g'],['frostv','Frost at expansion valve or orifice','','g'],['frostd','Sweating or frost on drier / liquid line','','g'],['sweat','Evaporator and suction line sweating heavily','','g'],['sfrost','Suction line frosting back to compressor','','g'],['kink','Kinked hose or cold spot on suction hose','','g'],['norpm','Pressures barely change when rpm is raised','','g'],['rumble','Rumbling or vibration in high-pressure line','','g'],['hiss','Hissing at expansion valve or evaporator case','','g'],
+ ['weak','Weak airflow from vents','','a'],['blow','Blower slow or noisy','','a'],['blowlow','Blower works only on some speeds','','a'],['ice','Evaporator icing, airflow drops over time','','a'],['fan','Condenser fan not running or condenser dirty','','a'],['fanslow','Cooling fan runs slowly, never reaches high speed with AC on','','a'],['hot','Engine temperature high / overheating','','a'],['water','High side drops when condenser is sprayed with water','','a'],['inter','Cooling cuts in and out','','a'],
+ ['slip','Belt or clutch slipping or squealing','','e'],['noreq','No 12 V at clutch: AC request not getting through','','e'],['codes','Fault codes stored (AC, climate or engine ECU)','','e'],['acflash','AC button light flashing or climate panel not responding','','e'],['ecvduty','Scan tool: compressor solenoid command changes, pressures don\'t','','e'],
+ ['oilspot','Oily spots on hoses, fittings or condenser','','l'],['evdrain','Oil or dye at the evaporator drain tube','','l'],['cabsmell','Refrigerant or oily smell inside the cabin','','l'],['detvent','Leak detector alarms at vents or drain','','l'],['extok','No leak found on engine-bay parts','','l']];
+const SG=[['g','Gauges and pipes'],['a','Fans, airflow and engine'],['e','Electrical and scan tool'],['l','Leak signs']];
+const PRE=[['con','Gauges connected correctly'],['pur','Gauge hoses purged'],['stab','System stabilised (5 min running)'],['perf','Performance test conditions set'],['doc','Readings written down'],['zero','Needles read zero before connecting','mech']];
+$('pres').innerHTML=PRE.map(([k,t,m])=>`<label class="chip"${m?` data-mode="${m}"`:''}><input type="checkbox" name="pre" value="${k}">${t}</label>`).join('');
+const SYW=Object.fromEntries(SY.map(([k,t])=>[k,t.toLowerCase()]));SYW.noise='noise with clutch engaged';
+$('syms').innerHTML=SG.map(([g,h])=>`<div class="sg"><b>${h}</b><div class="seg">${SY.filter(x=>x[3]===g).map(([k,t,y])=>`<label class="chip"${y?` data-sys="${y}"`:''}><input type="checkbox" name="sym" value="${k}">${t}</label>`).join('')}</div></div>`).join('');
+
+/* faults; area = circuit components to mark */
+const F=[
+{ok:1,n:'System working normally',low:['norm'],high:['norm'],sh:['norm'],sc:['norm'],dt:['norm'],vent:['cold'],rv:['cold'],cl:['on'],area:[],fix:['The refrigerant circuit has no fault. Record these readings on the job card as the baseline.','If the customer still complains, check the cabin filter, drain tube and blower speeds.']},
+{n:'Low refrigerant charge (leak)',low:['low'],high:['low','norm'],sh:['high'],sc:['low'],cl:['cyc','on'],dt:['high'],sym:['bub','inter','hiss','oilspot'],cmp:['weakcool','onoff','nocool'],area:['cond','comp','evap','sight','acc'],chg:1,ot:{fix:['Touch test: the pipe just after the orifice tube and the accumulator should be equally cold. A warmer accumulator confirms low charge.','Leak-test with UV dye or an electronic detector: hose crimps, O-rings, condenser, compressor shaft seal, evaporator drain.','Repair the leak, vacuum for at least 30 minutes, hold-test, then charge by weight.']},fix:['Leak-test with UV dye or an electronic detector: hose crimps, O-rings, condenser, compressor shaft seal, evaporator drain.','Repair the leak and replace the O-rings on every joint you open.','Vacuum for at least 30 minutes, hold-test, then charge by weight.']},
+{n:'System empty or major leak',low:['vac','low'],high:['low'],cl:['off'],st:['low'],sym:['clearsg'],cmp:['nocool'],area:['cond','comp','evap','port_l','port_h'],chg:1,fix:['Pressurise with dry nitrogen (about 150 psi / 10 bar) and find the leak with soapy water.','Repair the leak. Replace the drier or accumulator if the system has been open for days.','Vacuum for 45+ minutes, hold-test, then charge by weight.']},
+{need:1,n:'Evaporator leak',low:['low'],high:['low','norm'],sh:['high'],sc:['low','norm'],sym:['evdrain','cabsmell','detvent','extok'],cmp:['weakcool','smell'],area:['evap'],chg:1,fix:['With the blower off for 10 minutes, put the electronic leak detector probe into the evaporator drain tube and the centre vent.','Look for UV dye or oil at the drain outlet under the car.','Once confirmed, replace the evaporator (usually a dashboard job), fit a new drier or accumulator, vacuum, and charge by weight.']},
+{n:'Overcharged with refrigerant',low:['high'],high:['high'],sh:['low'],sc:['high'],sym:['bub','rumble','accfrost'],cmp:['weakcool','traffic'],area:['port_l','port_h'],chg:1,fix:['Recover all the refrigerant with the machine and note the weight recovered. The sight glass can show bubbles even when overcharged, so never add gas because of bubbles alone.','Recharge to the exact weight on the label. Do not charge by gauge.','Check the oil quantity if the system has been topped up repeatedly.']},
+{n:'Air (non-condensables) in the system',low:['norm','high'],high:['high'],sc:['low','norm'],st:['high'],sym:['fluc','bub'],cmp:['weakcool','traffic'],area:['cond','port_h'],chg:1,fix:['Recover the refrigerant.','Pull a deep vacuum (below 500 microns / −30 inHg) for at least 45 minutes and hold-test.','Recharge with clean refrigerant by weight, purging the hoses before connecting.']},
+{n:'Moisture in the system',low:['vac','low','norm'],high:['low','norm','high'],sym:['vacint','inter'],cmp:['warmafter','onoff'],area:['drier','acc','txv'],chg:1,fix:['Recover the refrigerant and replace the receiver-drier or accumulator.','Vacuum for at least 60 minutes so the moisture boils off, then hold-test.','Recharge by weight and re-test for intermittent vacuum.']},
+{n:'Expansion valve stuck closed or orifice tube blocked',low:['low','vac'],high:['norm','low'],sh:['high'],sc:['high'],dt:['high'],sym:['frostv','clearsg'],ot:{n:'Orifice tube blocked (debris on its screen)',fix:['Remove the orifice tube from the evaporator inlet pipe and inspect its screen.','Aluminium or brass flakes on the screen mean compressor wear: flush the system and check the compressor.','Fit a new orifice tube of the correct size and colour and a new accumulator, vacuum, then charge by weight.']},cmp:['weakcool','nocool'],area:['txv'],fix:['Remove and inspect the orifice tube, or test and replace the TXV.','Metal flakes on the orifice screen mean compressor wear: flush the system.','Replace the drier or accumulator, vacuum, then charge by weight.']},
+{n:'Restriction on the high side (drier, condenser or liquid line)',low:['low','vac'],high:['low','norm','high'],sh:['high'],sc:['high'],dt:['high'],ot:{n:'Restriction on the high side (condenser or liquid line)',fix:['Feel or measure along the condenser and liquid line. A sudden cold spot or frost marks the blockage.','Flush or replace the blocked condenser or line, and fit a new orifice tube and accumulator.','Look for metal debris. It means the compressor is wearing.']},sym:['frostd','clearsg'],cmp:['weakcool','nocool'],area:['drier','cond','pLiq'],fix:['Clamp the temperature probe before and after the drier and along the liquid line. A drop of more than 3 °C marks the blockage.','Replace the drier. Flush or replace a blocked condenser or line.','Look for metal debris. It means the compressor is wearing.']},
+{n:'Expansion valve stuck open or sensing bulb fault',low:['high'],high:['low','norm'],sh:['low'],sc:['low','norm'],sym:['sfrost','sweat','accfrost'],ot:{n:'Orifice tube missing, wrong size or leaking past its O-ring',fix:['Check the orifice tube is fitted, is the size and colour the vehicle needs, and its O-ring is not cut.','Replace the orifice tube and the accumulator.','A frosted suction pipe back to the compressor means liquid is reaching it. Fix this quickly before the compressor is damaged.']},cmp:['weakcool','noise'],area:['txv','evap'],fix:['Check that the TXV sensing bulb is tight on the suction line and insulated.','Replace the TXV if superheat stays near 0 °C.','Liquid returning to the compressor can damage it, so listen for knocking.']},
+{n:'Weak compressor (worn reed valves or internal leak)',low:['high'],high:['low'],sh:['norm','high'],sc:['low','norm'],cl:['on'],sym:['noise','norpm'],cmp:['weakcool','noise'],area:['comp','clutch'],fix:['First rule out clutch slip: the air gap should be about 0.3–0.6 mm, with at least 12 V at the coil.','Raise the rpm. If the needles hardly move, the compressor is not pumping.','Replace or overhaul the compressor, flush the system, and fit a new drier with the correct oil.']},
+{n:'Compressor not engaging',low:['high','norm'],high:['low','norm'],cl:['off'],st:['norm'],sym:['noreq'],cmp:['nocool'],area:['clutch','hps','lps','module'],fix:['Check the AC fuse, relay and drive belt tension. Look for 12 V at the clutch connector with the AC on, and a good earth.','Measure the clutch coil resistance (typically 3–5 Ω) and the clutch air gap.','Check the pressure switches, thermostat or evaporator sensor and the ECU AC request. Look for burst hoses or oily, leaking fittings.']},
+{need:1,n:'Cooling fan running too slowly (motor, resistor, relay or fan module)',low:['norm','high'],high:['high'],sc:['norm','high'],sym:['fanslow','water'],cmp:['traffic','weakcool'],area:['fan'],fix:['With the AC on and the engine warm, check the fan reaches high speed. Many cars switch to high speed as AC pressure rises.','Check the fan fuse, relays, resistor or fan control module, and the AC pressure sensor signal to the ECU.','Check the fan motor current draw and bearings, and replace a weak motor.']},
+{need:1,n:'Engine overheating affecting the AC',low:['norm','high'],high:['high','norm'],sym:['hot'],cmp:['traffic','warmafter','onoff'],area:['cond','fan'],fix:['Fix the cooling system first: coolant level and mix, radiator cap, thermostat, water pump, radiator blockage and fans.','Many ECUs switch the compressor off when coolant gets too hot, so the AC goes warm in traffic.','Clean between the condenser and radiator. A hot radiator raises the AC high-side pressure.']},
+{n:'Poor condenser cooling (fan, dirty fins or overheating)',low:['norm','high'],high:['high'],sc:['norm','high'],sym:['fan','water'],cmp:['traffic','weakcool'],area:['cond','fan'],fix:['Check that the condenser and radiator fans run when the AC is on, including relays and fan speed.','Wash the condenser fins from the engine side, clear debris, and check the gap between the radiator and condenser is as designed.','If the engine runs hot, check the belt tension, radiator cap, thermostat, coolant mix, hoses and heater water valve.']},
+{need:1,n:'Blower speed control fault (resistor or blower module)',low:['low','norm'],high:['low','norm'],sh:['low','norm'],sym:['blowlow','blow'],cmp:['airflow'],area:['blower'],fix:['Test every blower speed. Losing the low speeds usually means the blower resistor; losing high speed often means the high-speed relay or blower module.','Check the blower motor current and the connector for burning.','Replace the resistor or module, and make sure the motor is not dragging.']},
+{n:'Low airflow over the evaporator',low:['low'],high:['low','norm'],sh:['low'],sym:['weak','ice','blow'],cmp:['airflow','warmafter'],area:['blower','evap'],fix:['Replace the cabin filter and check the blower motor speeds and resistor.','Clean a dirty evaporator, and check the recirculation and blend doors.','Re-test. The low side should rise back to normal once airflow is full.']},
+{n:'Faulty evaporator temperature sensor or thermostat',low:['vac','low'],high:['low','norm'],sh:['low'],cl:['on'],sym:['ice'],ot:{n:'Cycling switch not cutting out (evaporator freezing)',fix:['Watch the low side. The clutch should cut out at about 25 psi (1.7 bar). If the low side keeps falling and the evaporator ices, the cycling switch is faulty.','Test or replace the cycling switch on the accumulator. Many sit on a Schrader valve, but confirm before removing.','Let the evaporator thaw fully before re-testing.']},cmp:['warmafter','airflow'],area:['sensor','evap'],fix:['Measure the evaporator sensor resistance against spec, or read it live with a scan tool.','Replace the sensor or thermostat switch. The clutch should cut out at an evaporator temperature near 0 °C.','Let the evaporator thaw fully before re-testing.']},
+{n:'Thermostatic switch or evaporator sensor cutting out too early',low:['norm','high'],high:['norm','low'],cl:['cyc'],cmp:['weakcool','onoff'],area:['sensor','lps'],ot:{n:'Cycling pressure switch faulty or set wrong',fix:['On orifice systems the clutch normally cycles. Typically it cuts out at about 25 psi (1.7 bar) and back in at about 45 psi (3.1 bar) on the low side.','If it cycles every few seconds with normal pressures, test and replace the cycling switch on the accumulator.','If it cycles rapidly with low pressures, the system is undercharged: leak-test first.']},fix:['Watch the clutch. With normal pressures it should not cycle on and off every few seconds.','Check the thermostatic switch or evaporator sensor against spec, and make sure its probe sits in the evaporator fins.','Replace the switch or sensor if its cut-out point is wrong.']},
+{n:'Compressor clutch or drive belt slipping',low:['high','norm'],high:['low','norm'],cl:['on','cyc'],sym:['slip','norpm'],cmp:['weakcool','onoff','noise'],area:['clutch'],fix:['Check belt tension and condition. Replace a glazed or cracked belt.','Check the clutch air gap and the voltage at the clutch coil with the AC on (at least 12 V), and a good earth.','Check the clutch bearing and the idler and tensioner pulleys.']},
+{n:'Compressor control solenoid (ECV) faulty',low:['high'],high:['low','norm'],cl:['on'],comp:'var',sym:['norpm','ecvduty','codes'],cmp:['weakcool'],area:['ecv','comp'],fix:['Read the solenoid command (duty %) with a scan tool and watch the low side. Raising the command should pull the low side down.','Measure the solenoid resistance against the service manual value and check its wiring and connector.','Replace the control solenoid. On many compressors it can be changed without removing the compressor. If the readings still don\'t change, the compressor itself is worn.']},
+{n:'Restriction on the suction side',low:['low','vac'],high:['low'],sh:['high'],sc:['norm'],sym:['kink'],cmp:['weakcool'],area:['pSuc','acc'],fix:['Inspect the suction hose for kinks or a collapsed inner lining.','Measure the temperature along the suction line and across the accumulator.','Replace the damaged hose or accumulator.']},
+{n:'Rear evaporator circuit fault',req:'rear',low:['norm','low'],high:['norm','low'],sh:['norm','high'],sc:['norm','low'],rv:['warm'],cmp:['rear'],area:['rtxv','revap'],chg:1,fix:['Check that the rear blower runs on all speeds and the rear filter and ducts are clear.','Check the rear expansion valve. If a rear solenoid valve is fitted, check it gets 12 V and opens.','Inspect the long underfloor rear pipes for corrosion and leaks. Dual systems need the full, higher charge.']},
+{need:1,n:'AC control module or climate panel fault',low:['norm','high'],high:['norm','low'],cl:['off','on'],sym:['codes','acflash','noreq'],cmp:['nocool','oneside','onoff'],area:['module'],fix:['Scan the climate control and engine ECUs for codes and read live data: AC request, pressure sensor, evaporator temperature and compressor command.','Check the AC request reaches the engine ECU and that the ECU switches the AC relay.','Check the module power, earth and connectors before replacing it. Some modules need coding after replacement.']},
+{n:'Refrigerant circuit OK, fault on the air side',low:['norm'],high:['norm'],sh:['norm'],sc:['norm'],vent:['warm'],cmp:['oneside','weakcool','nocool'],area:['heater'],fix:['Check that the blend door actuator moves fully to cold. Recalibrate it with a scan tool.','Check that the heater control valve closes and hot coolant is not reaching the heater core.','Check the cabin airflow doors and ducting.']}
+];
+function alsoList(d){const a=['smell','water'].filter(k=>d.cmp.includes(k)).map(k=>ALSO[k]);
+  if(d.nz==='eng'||d.nz==='dis')a.push(ALSO[d.nz]);else if(d.cmp.includes('noise'))a.push(ALSO.noise);
+  if(d.cmp.includes('nocool')&&d.cl==='off')a.push(ALSO.elec);if(d.cmp.includes('onoff')||d.sym.includes('inter'))a.push(ALSO.inter);return a}
+const ALSO={eng:'Noise with clutch engaged: check the compressor mounting bolts, nearby engine components, an intermittent or slipping clutch, the clutch bearing, how smoothly the shaft turns, and the compressor oil level.',dis:'Noise with clutch off, or clutch chattering: check the fuse and electrical supply to the clutch, the clutch air gap, the idler pulley and the belt.',elec:'No cooling with the clutch off: check the fuse, wiring and earth, clutch coil, thermostat or sensor contacts, ignition and relay feed, and the blower motor.',inter:'Intermittent cooling: check the circuit breaker, blower switch and motor, the clutch earth and connections, clutch slip, icing at the expansion valve (moisture), and an evaporator thermostat probe that has slipped out of the fins.',smell:'Bad smell: foam-clean the evaporator, replace the cabin filter and check the drain is not blocked.',water:'Water inside the car: clear the evaporator drain hose and check it is connected.',noise:'Noise: also check the compressor belt, tensioner and clutch bearing with the AC off.'};
+const AREA={module:'AC control module',cond:'Condenser',fan:'Condenser fan',comp:'Compressor',clutch:'Compressor clutch',ecv:'Compressor control valve',drier:'Receiver-drier',sight:'Sight glass',hps:'High-pressure switch',port_h:'High-side service port',pLiq:'Liquid line',txv:'Expansion valve / orifice tube',evap:'Front evaporator',sensor:'Evaporator sensor',blower:'Blower & cabin filter',heater:'Heater core & blend door',acc:'Accumulator',port_l:'Low-side service port',lps:'Low-pressure switch',pSuc:'Suction line',rtxv:'Rear expansion valve',revap:'Rear evaporator'};
+
+const nm=(f,d)=>d.sys==='ot'&&f.ot&&f.ot.n?f.ot.n:f.n,fxs=(f,d)=>d.sys==='ot'&&f.ot&&f.ot.fix?f.ot.fix:f.fix;
+const W={vac:'in vacuum',low:'low',norm:'normal',high:'high'};
+const CLW={ncyc:'clutch cycling at a steady rate',on:'clutch engaged',off:'clutch not engaging',cyc:'clutch cycling rapidly'};
+const TAGC={vac:['VACUUM','#8a5cf6','#fff'],low:['LOW','#f0b400','#111'],norm:['NORMAL','#2fa84f','#fff'],high:['HIGH','#e23b2e','#fff']};
+const MK=['#e23b2e','#e08a00'];
+const num=id=>{const v=$(id).value.trim();if(v==='')return null;const n=+v;return isFinite(n)?n:null};
+const U=()=>$('unit').value, toPsi=v=>v==null?null:(U()==='bar'?v*BAR:v), toDisp=p=>U()==='bar'?+(p/BAR).toFixed(2):Math.round(p);
+const fmtP=p=>U()==='bar'?(p/BAR).toFixed(1)+' bar':Math.round(p)+' psi';
+const fmtT=t=>t==null?'—':(Math.round(t*10)/10)+' °C';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function charge(d){const c=CL.find(x=>x[0]===d.vcls);if(!c)return null;let[a,b]=c[2];if(d.ref==='R1234yf'){a=Math.round(a*.9/10)*10;b=Math.round(b*.95/10)*10}return`${a.toLocaleString()}–${b.toLocaleString()} g ${d.ref}`}
+
+function read(){
+  const ref=$('ref').value,amb=num('amb'),A=amb??32,ctext=$('ctext').value.trim();
+  const ticked=[...document.querySelectorAll('input[name=cmp]:checked')].map(e=>e.value),lc=ctext.toLowerCase();
+  const picked=KW.filter(([k,re])=>re.test(lc)&&!ticked.includes(k)).map(([k])=>k);
+  const mech=$('gmode').value==='mech';const d={mode:mech?'mech':'dig',sfeel:$('sfeel').value,lfeel:$('lfeel').value,otfeel:$('otfeel').value,ref,amb,A,ctext,ticked,picked,cmp:[...ticked,...picked],comp:$('comp').value,sys:$('sys').value,rear:$('rear').value==='yes',vcls:$('vcls').value,veh:$('veh').value.trim(),
+    stat:toPsi(num('stat')),low:toPsi(num('low')),high:toPsi(num('high')),st:mech?null:num('st'),lt:mech?null:num('lt'),vent:num('vent'),rvent:num('rvent'),
+    cl:(document.querySelector('input[name=cl]:checked')||{}).value||null,nz:(document.querySelector('input[name=nz]:checked')||{}).value||null,sym:[...document.querySelectorAll('input[name=sym]:checked')].map(e=>e.value),pre:[...document.querySelectorAll('input[name=pre]:checked')].map(e=>e.value)};
+  d.symIn=[...d.sym];if(d.nz==='eng')d.sym.push('noise');
+  d.lo=satP(ref,-3);d.hi=satP(ref,9);d.hlo=satP(ref,A+10);d.hhi=satP(ref,A+28);d.sExp=satP(ref,A);
+  d.lowC=d.low==null?null:d.low<0?'vac':d.low<d.lo?'low':d.low>d.hi?'high':'norm';
+  d.highC=d.high==null?null:d.high<d.hlo?'low':d.high>d.hhi?'high':'norm';
+  d.evT=d.low==null?null:satT(ref,d.low);d.cdT=d.high==null?null:satT(ref,d.high);
+  d.sh=d.st!=null&&d.evT!=null?d.st-d.evT:null;d.sc=d.lt!=null&&d.cdT!=null?d.cdT-d.lt:null;
+  const ot=d.sys==='ot';
+  if(mech){d.shC={ice:'low',cool:'norm',warm:'high'}[d.sfeel]||null;d.scC={warm:'norm',hot:'low',cool:'high'}[d.lfeel]||null}
+  else{d.shC=d.sh==null?null:ot?(d.sh>10?'high':'norm'):(d.sh<3?'low':d.sh>15?'high':'norm');d.scC=d.sc==null?null:d.sc<(ot?1:3)?'low':d.sc>(ot?12:15)?'high':'norm'}
+  d.dtC=ot?({same:'norm',inlet:'high'}[d.otfeel]||null):null;if(ot&&d.otfeel==='acc'&&!d.sym.includes('accfrost'))d.sym.push('accfrost');
+  d.clM=d.cl==='ncyc'?'on':d.cl;
+  d.ventC=d.vent==null?null:d.vent<=11?'cold':'warm';
+  d.rvC=!d.rear||d.rvent==null?null:(d.rvent>13||(d.vent!=null&&d.rvent-d.vent>5))?'warm':'cold';
+  d.stC=d.stat==null||amb==null?null:(r=>r<0.85?'low':r>1.1?'high':'norm')(d.stat/d.sExp);
+  return d;
+}
+
+function score(f,d){let s=0,m=0;const hits=[];
+  const dim=(k,v,w,pen,lab)=>{if(!f[k]||v==null)return;m+=w;if(f[k].includes(v)){s+=w;hits.push(lab)}else s-=pen};
+  dim('low',d.lowC,3,2.5,'low side '+W[d.lowC]);dim('high',d.highC,3,2.5,'high side '+W[d.highC]);
+  dim('sh',d.shC,2,1.5,'superheat '+W[d.shC]);dim('sc',d.scC,2,1.5,'subcooling '+W[d.scC]);
+  dim('cl',d.clM,2.5,3,CLW[d.cl]);dim('dt',d.dtC,2,1.5,d.dtC==='high'?'pipe after orifice colder than accumulator':'orifice touch test normal');dim('st',d.stC,3,2,'static pressure '+W[d.stC]);dim('vent',d.ventC,2,2,d.ventC+' front vent air');
+  dim('rv',d.rvC,3,3,'rear vent '+(d.rvC==='warm'?'warmer than front':'cold'));
+  if(f.comp){m+=3;if(d.comp===f.comp){s+=3;hits.push('variable-displacement compressor')}else s-=4}
+  (f.sym||[]).forEach(k=>{if(d.sym.includes(k)){s+=2;m+=2;hits.push(SYW[k])}});
+  (f.cmp||[]).forEach(k=>{if(d.cmp.includes(k)){s+=1.5;m+=1.5;hits.push('customer: '+CPW[k])}});
+  (f.area||[]).forEach(a=>{const k=MARKS[a];if(k==='bad'){s+=4;m+=4;hits.push(AREA[a]+' found faulty')}else if(k==='ok')s-=2.5});
+  if(f.ok)s-=2*(d.sym.length+d.cmp.length)+3*Object.values(MARKS).filter(v=>v==='bad').length;
+  return{f,s,m,hits}}
+
+/* gauges */
+const ang=f=>135+270*f,pt=(a,r)=>[100+r*Math.cos(a*Math.PI/180),100+r*Math.sin(a*Math.PI/180)];
+function arc(f1,f2,r){const a1=ang(f1),a2=ang(f2),[x1,y1]=pt(a1,r),[x2,y2]=pt(a2,r);return`M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${a2-a1>180?1:0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`}
+for(const id of['gL','gH'])$(id).innerHTML='<g class="fc"></g><g class="needle" style="transform-origin:100px 100px"><path d="M82 97 L172 99.3 L172 100.7 L82 103 Z" fill="#d42a1e"/></g><circle cx="100" cy="100" r="8" fill="#2a2f36"/><circle cx="100" cy="100" r="3" fill="#8d959d"/>';
+function dial(id,min,max,step,zones,col,label,val){
+  const svg=$(id),fr=v=>(Math.min(max,Math.max(min,v))-min)/(max-min);
+  let h=`<circle cx="100" cy="100" r="97" fill="${col}"/><circle cx="100" cy="100" r="89" fill="#f4f5f2"/>`;
+  zones.forEach(([a,b,c])=>{if(b>a)h+=`<path d="${arc(fr(a),fr(b),78)}" stroke="${c}" stroke-width="9" fill="none"/>`});
+  const ms=step/5;for(let v=Math.ceil(min/ms-1e-9)*ms;v<=max+1e-9;v+=ms){const maj=Math.abs(v/step-Math.round(v/step))<1e-6,a=ang(fr(v)),[x1,y1]=pt(a,72),[x2,y2]=pt(a,maj?62:67);
+    h+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#22272d" stroke-width="${maj?2:1}"/>`;
+    if(maj){const[tx,ty]=pt(a,51);h+=`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="12" fill="#22272d" text-anchor="middle" dominant-baseline="middle">${+v.toFixed(1)}</text>`}}
+  h+=`<text x="100" y="140" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="14" fill="${col}">${label}</text><text x="100" y="155" text-anchor="middle" font-family="Barlow,sans-serif" font-size="11" fill="#555">${U()}</text>`;
+  svg.querySelector('.fc').innerHTML=h;
+  const n=svg.querySelector('.needle');n.style.transform=`rotate(${ang(val==null?0:fr(val))}deg)`;n.style.opacity=val==null?.35:1;
+}
+function gauges(d){
+  const b=U()==='bar',c=p=>b?p/BAR:p,Z={vac:'#8a5cf6',lo:'#f0b400',ok:'#2fa84f',hi:'#e23b2e'};
+  const lmin=b?-1:-15,lmax=b?10:150,hmax=b?35:500;
+  dial('gL',lmin,lmax,b?2:30,[[lmin,0,Z.vac],[0,c(d.lo),Z.lo],[c(d.lo),c(d.hi),Z.ok],[c(d.hi),lmax,Z.hi]],'#1f7ae0','LOW',d.low==null?null:c(d.low));
+  dial('gH',0,hmax,b?5:100,[[0,c(d.hlo),Z.lo],[c(d.hlo),c(d.hhi),Z.ok],[c(d.hhi),hmax,Z.hi]],'#e23b2e','HIGH',d.high==null?null:c(d.high));
+  const side=(v,cls,T,r,s,t,base)=>{$(r).textContent=v==null?'—':fmtP(v);$(s).textContent=v==null?base:'Saturation '+fmtT(T);const g=TAGC[cls];$(t).textContent=g?g[0]:'Waiting';$(t).style.background=g?g[1]:'#5f6974';$(t).style.color=g?g[2]:'#fff'};
+  side(d.low,d.lowC,d.evT,'rL','sL','tL','Low side · suction');side(d.high,d.highC,d.cdT,'rH','sH','tH','High side · discharge');
+}
+
+/* circuit diagram */
+const BOX={module:[234,390,166,42],cond:[34,34,262,92],fan:[136,136,58,58],comp:[96,294,120,92],clutch:[62,310,60,60],ecv:[180,360,32,32],drier:[344,54,46,92],sight:[411,86,28,28],hps:[462,64,36,44],port_h:[520,72,30,34],pLiq:[386,90,244,20],
+  txv:[617,132,46,38],evap:[584,164,162,92],sensor:[716,228,24,24],blower:[756,184,52,52],heater:[594,276,152,46],acc:[424,299,48,82],port_l:[356,314,28,30],lps:[292,310,36,36],pSuc:[218,330,316,20],rtxv:[784,369,32,32],revap:[634,344,152,82]};
+const INFO={
+ cond:['Turns hot high-pressure gas into liquid by giving its heat to the outside air.','Fins should be clean and straight with air pulled through. The inlet pipe feels hot and the outlet warm. A sudden cold spot means an internal blockage.'],
+ fan:['Pulls air through the condenser and radiator. This is essential at idle and in traffic.','With the AC on, the fan must run. Many cars switch it to high speed as pressure rises. Check the fuse, relay, resistor or fan module, and the motor current.'],
+ comp:['Pumps the refrigerant, raising the gas pressure and temperature.','Pressures should split clearly when it engages and change with rpm. Listen for knocking and check the oil.'],
+ clutch:['Connects the compressor to the engine belt when the AC is switched on.','Check for 12 V at the coil with the AC on, coil resistance of about 3–5 Ω, an air gap of about 0.3–0.6 mm, and no slip or bearing noise.'],
+ ecv:['Changes the compressor output on variable-displacement compressors.','Read the command (duty %) with a scan tool: changing it should move the low side. Check its resistance against the manual.'],
+ drier:['Stores liquid refrigerant, filters out debris and soaks up moisture.','Feel the inlet and outlet. A temperature drop across it means it is blocked. Replace it whenever the system has been open for long.'],
+ sight:['A window into the liquid line.','Clear means full, or completely empty. Steady bubbles mean low charge. Oily streaks suggest a leak.'],
+ hps:['Cuts the compressor if pressure gets dangerously high. On many cars it also tells the ECU to speed up the fan.','Check continuity, or compare the sensor voltage with the gauge pressure on a scan tool.'],
+ port_h:['Connection point for the red gauge hose.','Check the cap is fitted and the valve core does not leak (use soapy water).'],
+ pLiq:['Carries warm liquid from the condenser to the expansion valve or orifice.','It should feel warm along its length. A cold or frosty spot marks a restriction.'],
+ txv:['Meters liquid into the evaporator, controlled by suction temperature (superheat).','Frost at the inlet means a blockage. Liquid flooding back to the compressor means it is stuck open. Check the sensing bulb is clamped and insulated.'],
+ txvO:['A fixed restriction that meters refrigerant into the evaporator.','Remove it and check the screen for debris. Confirm it is the right colour and size, and that its O-ring is intact.'],
+ evap:['Takes heat out of the cabin air. This is where the cooling happens.','Check the drain for dye or oil, use a leak detector at the vents, and check the fins are clean and airflow is good.'],
+ sensor:['Stops the compressor before the evaporator freezes.','Compare its resistance or live reading with spec. The probe must sit in the fins.'],
+ blower:['Pushes cabin air through the evaporator.','Test every speed, check the resistor or module, and replace a dirty cabin filter.'],
+ heater:['Mixes heat into the airflow. A stuck door gives warm air even when the gauges are good.','Check the actuator moves fully to cold and the heater valve shuts.'],
+ acc:['On orifice systems, stores liquid, stops liquid reaching the compressor, and soaks up moisture.','It should feel as cold as the pipe just after the orifice. Replace it whenever the system is opened.'],
+ port_l:['Connection point for the blue gauge hose.','Check the cap is fitted and the valve core does not leak.'],
+ pSuc:['Carries cool gas back to the compressor.','It should feel cool and sweaty. Frost all the way back to the compressor means flooding. A kink or a cold spot means a restriction.'],
+ lps:['Protects the compressor when the charge is low. On orifice systems it also cycles the clutch.','Check the cut-out and cut-in pressures and continuity.'],
+ rtxv:['Meters refrigerant into the rear evaporator. Some vehicles also have a rear solenoid valve.','Check the rear lines get cold and the solenoid gets 12 V.'],
+ revap:['Cools the rear cabin.','Check the rear vent temperature, the rear blower, and the long underfloor pipes for leaks.'],
+ module:['Reads the switches and sensors and decides when the compressor and fans run.','Scan for codes, check live data, and check its power and earth.']};
+const MARKS={};let SEL=null,FLOW=true;
+const isVis=(k,d)=>{const orf=d.sys==='ot';return!(((k==='drier'||k==='sight')&&orf)||(k==='acc'&&!orf)||(k==='ecv'&&d.comp!=='var')||((k==='rtxv'||k==='revap')&&!d.rear))};
+function circuit(d){
+  const orf=d.sys==='ot',T=(x,y,t,o='')=>`<text x="${x}" y="${y}" font-family="Barlow,sans-serif" font-size="13" font-weight="600" fill="#22272d" ${o.includes('text-anchor')?'':'text-anchor="middle"'} ${o}>${t}</text>`;
+  const run=d.cl?d.cl!=='off':(d.low!=null&&d.high!=null&&d.high-d.low>40);
+  const sp=d.low!=null&&d.high!=null?Math.max(.7,Math.min(3,2.6-(d.high-d.low)/150)):1.6;
+  const lowChg=(d.lowC==='low'||d.lowC==='vac')&&d.highC==='low',dense=d.highC==='high'&&d.lowC==='high';
+  const P=[['M130 300 V210 H20 V60 H40','#e23b2e'],['M290 100 H640 V140','#f08a24'],['M640 162 V170','#7cc4f0'],['M590 230 H540 V340 H210','#1f7ae0']];
+  if(d.rear)P.push(['M700 100 H820 V385 H810','#f08a24'],['M790 385 H780','#7cc4f0'],['M640 400 H540 V340','#1f7ae0']);
+  let h='<defs><g id="flk" stroke="#2b8fe0" stroke-width="2.4" stroke-linecap="round"><path d="M0 -7V7M-6 -3.5L6 3.5M-6 3.5L6 -3.5"/></g></defs>';
+  h+=P.map(([p,c])=>`<path d="${p}" stroke="${c}" stroke-width="8" fill="none" stroke-linejoin="round"/>`).join('');
+  h+=`<g class="flow ${lowChg?'ds':dense?'dd':'dn'}${run&&FLOW?'':' stop'}" style="--sp:${sp.toFixed(2)}s">${P.map(([p])=>`<path d="${p}"/>`).join('')}</g>`;
+  /* condenser, heat, fan */
+  h+='<rect x="40" y="40" width="250" height="80" rx="4" fill="#cfd5da" stroke="#59636d" stroke-width="2"/>';
+  for(let x=50;x<290;x+=10)h+=`<line x1="${x}" y1="44" x2="${x}" y2="116" stroke="#9aa3ab" stroke-width="1.2"/>`;
+  h+=T(165,28,'Condenser');
+  if(run){const hc=d.highC==='high'?'#e23b2e':'#ff9a3c';h+=`<g stroke="${hc}" stroke-width="2.5" fill="none" stroke-linecap="round">`+[70,95,235,260].map((x,i)=>`<path class="heat" style="animation-delay:${(i*.45).toFixed(2)}s" d="M${x} 36 q4 -5 0 -10 q-4 -5 0 -10"/>`).join('')+'</g>'}
+  const fanSt=d.sym.includes('fan')?0:d.sym.includes('fanslow')?2.4:.5;
+  h+='<circle cx="165" cy="165" r="24" fill="#dfe3e6" stroke="#59636d" stroke-width="2"/>';
+  h+=`<g class="spin${fanSt?'':' off'}" style="--rs:${fanSt||1}s;transform-origin:165px 165px">`;for(let a=0;a<360;a+=120)h+=`<ellipse cx="165" cy="153" rx="6" ry="12" fill="#59636d" transform="rotate(${a} 165 165)"/>`;h+='</g>';
+  h+=T(196,170,fanSt?'Condenser fan':'Condenser fan (stopped)','text-anchor="start"');
+  /* compressor + clutch */
+  h+='<rect x="100" y="300" width="110" height="80" rx="12" fill="#59636d"/><rect x="100" y="300" width="110" height="10" rx="5" fill="#fff" opacity=".2"/>'+T(158,345,'Compressor','fill="#fff"');
+  h+='<circle cx="92" cy="340" r="26" fill="#3a4149" stroke="#8d959d" stroke-width="4"/>';
+  h+=`<g class="spin${run?'':' off'}${d.cl==='cyc'?' pulse':''}" style="--rs:.6s;transform-origin:92px 340px"><circle cx="92" cy="340" r="14" fill="#8d959d"/><rect x="89" y="326" width="6" height="28" rx="2" fill="#3a4149"/></g>`;
+  h+=T(80,388,run?(d.cl==='cyc'?'Clutch (cycling)':'Clutch (engaged)'):'Clutch (off)');
+  if(d.comp==='var')h+='<rect x="188" y="368" width="16" height="16" rx="3" fill="#f0b400" stroke="#22272d"/>'+T(200,404,'Control valve');
+  /* high side parts */
+  if(!orf)h+='<rect x="350" y="60" width="34" height="80" rx="9" fill="#8d959d" stroke="#3b434b" stroke-width="2"/><rect x="350" y="60" width="10" height="80" rx="5" fill="#fff" opacity=".25"/>'+T(367,160,'Receiver-drier');
+  if(!orf){h+='<circle cx="425" cy="100" r="9" fill="#bfe3f6" stroke="#3b434b" stroke-width="3"/>'+T(425,130,'Sight glass');
+    if(run&&(d.sym.includes('bub')||lowChg))h+='<g class="bubl" fill="#fff"><circle cx="422" cy="97" r="2.2"/><circle cx="428" cy="101" r="1.6"/><circle cx="423" cy="103" r="1.4"/></g>'}
+  h+='<line x1="480" y1="92" x2="480" y2="100" stroke="#3b434b" stroke-width="4"/><rect x="470" y="70" width="20" height="22" rx="3" fill="#3b434b"/>'+T(480,58,'High-pressure switch');
+  h+='<line x1="535" y1="88" x2="535" y2="100" stroke="#3b434b" stroke-width="4"/><rect x="527" y="76" width="16" height="14" rx="3" fill="#e23b2e"/>'+T(535,130,'H port');
+  h+=`<rect x="625" y="140" width="30" height="22" rx="4" fill="#c7a14a" stroke="#3b434b" stroke-width="2"/>`+T(612,156,orf?'Orifice tube':'Expansion valve (TXV)','text-anchor="end"');
+  /* evaporator side */
+  h+='<rect x="590" y="170" width="150" height="80" rx="4" fill="#dfe8ef" stroke="#59636d" stroke-width="2"/>';
+  for(let x=600;x<740;x+=10)h+=`<line x1="${x}" y1="174" x2="${x}" y2="246" stroke="#b5c4cf" stroke-width="1.2"/>`;
+  h+=T(665,214,'Front evaporator','stroke="#dfe8ef" stroke-width="5" paint-order="stroke"');
+  h+='<circle cx="728" cy="240" r="6" fill="#f0b400" stroke="#22272d"/>'+T(718,268,'Evap sensor');
+  const blw=d.sym.includes('blowlow')||d.sym.includes('blow')?2:.45;
+  h+=`<circle cx="782" cy="210" r="20" fill="#dfe3e6" stroke="#59636d" stroke-width="2"/><g class="spin" style="--rs:${blw}s;transform-origin:782px 210px"><circle cx="782" cy="210" r="11" fill="none" stroke="#59636d" stroke-width="3" stroke-dasharray="4 3"/></g>`+T(782,246,'Blower &')+T(782,260,'cabin filter');
+  h+='<rect x="600" y="282" width="140" height="34" rx="4" fill="#f4d6c8" stroke="#a5644a" stroke-width="2"/>'+T(670,304,'Heater core & blend door');
+  const ac=d.ventC==='cold'?'#1f9be0':d.ventC==='warm'?'#ff7a1a':'#9aa3ab';
+  h+=`<g stroke="${ac}" stroke-width="3" fill="none" stroke-linecap="round">`+[284,296,308].map((y,i)=>`<path class="air" style="animation-delay:${(i*.45).toFixed(2)}s" d="M752 ${y} h26 m-6 -4 l6 4 l-6 4"/>`).join('')+'</g>';
+  h+=T(778,336,d.vent!=null?`To cabin ${Math.round(d.vent)} °C`:'To cabin',`fill="${ac}"`);
+  /* low side parts */
+  if(orf)h+='<rect x="430" y="305" width="36" height="70" rx="11" fill="#8d959d" stroke="#3b434b" stroke-width="2"/><rect x="430" y="305" width="10" height="70" rx="5" fill="#fff" opacity=".25"/>'+T(448,394,'Accumulator');
+  h+='<line x1="370" y1="328" x2="370" y2="340" stroke="#3b434b" stroke-width="4"/><rect x="362" y="316" width="16" height="14" rx="3" fill="#1f7ae0"/>'+T(370,306,'L port');
+  h+='<line x1="310" y1="338" x2="310" y2="340" stroke="#3b434b" stroke-width="4"/><rect x="300" y="316" width="20" height="22" rx="3" fill="#3b434b"/>'+T(306,368,orf?'Cycling switch':'Low-pressure switch');
+  if(d.rear){h+='<rect x="790" y="375" width="20" height="20" rx="3" fill="#c7a14a" stroke="#3b434b" stroke-width="2"/>'+T(800,420,'Rear TXV');
+    h+='<rect x="640" y="350" width="140" height="70" rx="4" fill="#dfe8ef" stroke="#59636d" stroke-width="2"/>';for(let x=650;x<780;x+=10)h+=`<line x1="${x}" y1="354" x2="${x}" y2="416" stroke="#b5c4cf" stroke-width="1.2"/>`;
+    h+=T(710,390,'Rear evaporator','stroke="#dfe8ef" stroke-width="5" paint-order="stroke"')}
+  h+='<path d="M240 411 L212 378" stroke="#2f55d4" stroke-width="2.5" stroke-dasharray="5 4"/><rect x="240" y="396" width="154" height="30" rx="7" fill="#2f55d4"/>'+T(317,416,'AC control module','fill="#fff"');
+  /* frost */
+  const FR={frostv:[656,136],frostd:orf?[600,90]:[367,58],sfrost:[250,326],accfrost:[448,300],ice:[700,184]};
+  Object.entries(FR).forEach(([k,[x,y]])=>{if(d.sym.includes(k))h+=`<g transform="translate(${x} ${y})"><circle r="11" fill="#fff" stroke="#2b8fe0" stroke-width="1.5"/><use href="#flk"/></g>`});
+  /* live pills */
+  const pill=(x,y,txt,cls,sub)=>{const g=TAGC[cls];const w=Math.max(70,txt.length*8+18);return`<g><rect x="${x-w/2}" y="${y-13}" width="${w}" height="26" rx="13" fill="${g?g[1]:'#5f6974'}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-family="Barlow,sans-serif" font-weight="700" font-size="14" fill="${g?g[2]:'#fff'}">${txt}</text>${sub?T(x,y+28,sub,'font-size="12"'):''}</g>`};
+  if(d.high!=null)h+=pill(78,176,'HIGH '+fmtP(d.high),d.highC,d.scC&&d.mode!=='mech'&&d.sc!=null?`SC ${fmtT(d.sc)}`:'');
+  if(d.low!=null)h+=pill(468,262,'LOW '+fmtP(d.low),d.lowC,d.shC&&d.mode!=='mech'&&d.sh!=null?`SH ${fmtT(d.sh)}`:'');
+  if(!run)h+=T(155,290,'Compressor not running','fill="#e23b2e"');
+  /* diagnosis markers */
+  (d.list||[]).forEach((x,i)=>{x.f.area.forEach(a=>{const b=BOX[a];if(!b||!isVis(a,d))return;
+    const[bx,by,bw,bh]=b,c=MK[i];h+=`<rect class="pulse" x="${bx-i*4}" y="${by-i*4}" width="${bw+i*8}" height="${bh+i*8}" rx="10" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="3.5" pointer-events="none"/><circle cx="${bx+bw+i*4}" cy="${by-i*4}" r="11" fill="${c}"/><text x="${bx+bw+i*4}" y="${by-i*4+4.5}" text-anchor="middle" font-family="Barlow,sans-serif" font-weight="700" font-size="13" fill="#fff">${i+1}</text>`})});
+  /* technician marks */
+  Object.entries(MARKS).forEach(([k,m])=>{const b=BOX[k];if(!b||!isVis(k,d))return;const[x,y]=b;h+=`<g transform="translate(${x} ${y})"><circle r="11" fill="${m==='ok'?'#2fa84f':'#e23b2e'}" stroke="#fff" stroke-width="2"/><path d="${m==='ok'?'M-5 0l3.5 3.5L5 -4':'M-4 -4l8 8M4 -4l-8 8'}" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>`});
+  /* tap targets */
+  Object.entries(BOX).forEach(([k,[x,y,w,hh]])=>{if(!isVis(k,d))return;h+=`<rect class="hit${SEL===k?' sel':''}" data-c="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10" tabindex="0" role="button" aria-label="${AREA[k]}"/>`});
+  $('circ').innerHTML=h;$('circ').classList.toggle('noanim',!FLOW);
+  AREA.lps=orf?'Cycling switch':'Low-pressure switch';
+  const areas=a=>a.filter(k=>isVis(k,d)).map(k=>AREA[k]);
+  $('wl').innerHTML=(d.list||[]).length?d.list.map((x,i)=>`<span class="num" style="background:${MK[i]};width:22px;height:22px;font-size:13px;transform:none;margin-right:6px">${i+1}</span>${areas(x.f.area).join(', ')||'Whole system: record as baseline'}`).join('<br>'):'Marked areas appear here once there is a diagnosis.';
+  info(d,run);
+}
+function info(d,run){
+  const el=$('cinfo');if(!SEL||!isVis(SEL,d)){SEL=null;el.innerHTML='<b>Tap any part of the circuit</b> to see what it does and how to test it. Then mark it <b>Checked OK</b> or <b>Found faulty</b>, and the diagnosis updates.';return}
+  const key=SEL==='txv'&&d.sys==='ot'?'txvO':SEL,[does,test]=INFO[key];
+  const flags=(d.list||[]).map((x,i)=>x.f.area.includes(SEL)?`<span class="flag" style="background:${MK[i]}">Check area ${i+1}</span>`:'').join('');
+  const live={comp:run?'Running now':'Not running',clutch:d.cl?CLW[d.cl]:'',port_l:d.low!=null?`Low side ${fmtP(d.low)}, saturation ${fmtT(d.evT)}`:'',port_h:d.high!=null?`High side ${fmtP(d.high)}, condensing ${fmtT(d.cdT)}`:'',
+    fan:d.sym.includes('fan')?'Reported not running or condenser dirty':d.sym.includes('fanslow')?'Reported running slowly':'',evap:d.vent!=null?`Centre vent ${fmtT(d.vent)}`:'',pSuc:d.sh!=null?`Superheat ${fmtT(d.sh)}`:'',pLiq:d.sc!=null?`Subcooling ${fmtT(d.sc)}`:''}[SEL]||'';
+  const m=MARKS[SEL]||'';
+  el.innerHTML=`<div class="ci-h"><h3>${AREA[SEL]}</h3>${flags}</div><p><b>What it does.</b> ${does}</p><p><b>How to test.</b> ${test}</p>${live?`<p class="live">${live}</p>`:''}<div class="row mk"><button type="button" data-m="ok" aria-pressed="${m==='ok'}">Checked OK</button><button type="button" data-m="bad" aria-pressed="${m==='bad'}">Found faulty</button><button type="button" data-m="" aria-pressed="${!m}">Not checked</button></div>`;
+}
+$('circ').addEventListener('click',e=>{const t=e.target.closest('.hit');if(t){SEL=t.dataset.c;render()}});
+$('circ').addEventListener('keydown',e=>{const t=e.target.closest('.hit');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();SEL=t.dataset.c;render();const n=$('circ').querySelector(`.hit[data-c="${SEL}"]`);if(n)n.focus()}});
+$('cinfo').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||!SEL)return;if(b.dataset.m)MARKS[SEL]=b.dataset.m;else delete MARKS[SEL];render()});
+$('flowb').addEventListener('click',()=>{FLOW=!FLOW;$('flowb').setAttribute('aria-pressed',FLOW);$('flowb').textContent='Flow animation: '+(FLOW?'on':'off');render()});
+$('fullb').addEventListener('click',()=>{const f=$('cwrap').classList.toggle('full');$('fullb').textContent=f?'Close full screen':'Full screen';document.body.style.overflow=f?'hidden':''});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('cwrap').classList.contains('full'))$('fullb').click()});
+function vis(){const mech=$('gmode').value==='mech',ot=$('sys').value==='ot';
+  document.querySelectorAll('.mech').forEach(e=>e.hidden=!mech);document.querySelectorAll('.dig').forEach(e=>e.hidden=mech);document.querySelectorAll('.otonly').forEach(e=>e.hidden=!ot);
+  document.querySelectorAll('[data-sys]').forEach(e=>{const h=e.dataset.sys!==(ot?'ot':'txv');e.hidden=h;if(h)e.querySelector('input').checked=false});
+  document.querySelectorAll('[data-mode]').forEach(e=>{e.hidden=!mech;if(!mech)e.querySelector('input').checked=false});
+  $('sthint2').textContent=ot?'Clamp on accumulator outlet pipe':'Clamp on low-side pipe'}
+const PG=[['pre','Checks','#00a6a6',d=>PRE.every(([k,,m])=>(m&&m!==d.mode)||d.pre.includes(k))],['cmp','Complaint','#7b3fe4',d=>d.cmp.length>0||!!d.ctext],['veh','Vehicle','#2f55d4',d=>!!d.vcls],
+  ['gauge','Gauges','#1f7ae0',d=>d.low!=null&&d.high!=null],['clutch','Clutch','#ff7a1a',d=>!!d.cl],['noise','Noise','#e0368c',d=>!!d.nz],['sym','Symptoms','#1e9e4a',d=>d.sym.length>0]];
+function prog(d){const n=PG.filter(p=>p[3](d)).length;$('prog').innerHTML=PG.map(([k,t,c,f])=>`<a class="pg${f(d)?' done':''}" href="#sec-${k}" style="--c:${c}"><i></i><span>${t}</span></a>`).join('')+`<span class="pgn">${n}/${PG.length}</span>`}
+let last=null,ran=false;
+function render(){
+  vis();const d=read();last=d;prog(d);
+  document.querySelectorAll('.u').forEach(e=>e.textContent=U());
+  $('rvl').hidden=!d.rear;
+  $('sthint').textContent=d.amb==null?'Engine off, both sides equal. Optional':`Expect about ${fmtP(d.sExp)} at ${d.amb} °C. Optional`;
+  const ch=charge(d);$('chint').textContent=ch?`Typical charge: ${ch}. Label overrides.`:'Choose to see the typical charge';
+  save();if(!ran)return;
+  gauges(d);
+  const parts=[];if(d.ctext)parts.push(`<b>Customer says</b>“${esc(d.ctext)}”`);if(d.cmp.length)parts.push(`<b>Complaint${d.picked.length?' (incl. picked from words)':''}</b>${d.cmp.map(k=>CPW[k]).join('; ')}`);
+  $('cmpl').innerHTML=parts.join('<div style="height:8px"></div>')||'<b>Customer complaint</b>None recorded';
+  const box=(l,v,c)=>`<div><span>${l}</span><b>${v}${c?`<em style="color:${TAGC[c][1]}">${TAGC[c][0]}</em>`:''}</b></div>`;
+  $('calc').innerHTML=box('Evaporator saturation',fmtT(d.evT))+box('Condensing temperature',fmtT(d.cdT))+(d.mode==='mech'?box('Suction pipe (touch)',d.shC?{low:'Icy',norm:'Cool',high:'Warm'}[d.shC]:'—',d.shC)+box('Liquid pipe (touch)',d.scC?{low:'Very hot',norm:'Warm',high:'Cool'}[d.scC]:'—',d.scC):box('Superheat',fmtT(d.sh),d.shC)+box('Subcooling',fmtT(d.sc),d.scC))
+    +box('Normal low side',`${fmtP(d.lo).replace(/ \w+$/,'')}–${fmtP(d.hi)}`)+box(`Normal high side at ${d.A} °C`,`${fmtP(d.hlo).replace(/ \w+$/,'')}–${fmtP(d.hhi)}`);
+  let o;d.list=[];
+  if(d.low==null||d.high==null)o='<div class="empty">Enter the low and high side readings to get a diagnosis. Line temperatures, clutch state, complaint and symptoms make it sharper.</div>';
+  else{const r=F.filter(f=>(!f.req||(f.req==='rear'&&d.rear))&&(!f.need||f.sym.some(k=>d.sym.includes(k)))).map(f=>score(f,d)).sort((a,b)=>b.s-a.s),top=r[0];
+    if(top.s<=1)o='<div class="empty">These readings don\'t match a clear pattern. Check the gauge connections, let the system run 5 minutes, then add line temperatures, clutch state, complaint and symptoms.</div>';
+    else{d.list=[top];if(r[1].s>2&&r[1].s>=0.6*top.s)d.list.push(r[1]);
+      o=d.list.map((x,i)=>{const p=Math.round(100*Math.max(0,x.s)/x.m);x.lab=p>=70?'Strong match':p>=45?'Likely':'Possible';
+        const fx=x.f.chg&&ch?[...fxs(x.f,d),`Charge for this vehicle class is typically ${ch}. The underbonnet label overrides this.`]:fxs(x.f,d);x.fx=fx;
+        return`<div class="dx${i?'':' first'}"><span class="conf">${i?'Second possibility':'Most likely'} · ${x.lab}</span><h3><span class="num" style="background:${MK[i]}">${i+1}</span>${nm(x.f,d)}</h3><div class="bar"><i style="width:${p}%;background:${MK[i]}"></i></div><p class="why">Matches: ${x.hits.join(', ')}</p><ol>${fx.map(t=>`<li>${t}</li>`).join('')}</ol></div>`}).join('')}}
+  const miss=PRE.filter(([k,,m])=>(!m||m===d.mode)&&!d.pre.includes(k)).map(([,t])=>t.toLowerCase());
+  if(miss.length&&d.list.length)o=`<div class="also" style="border-color:var(--red)"><b>Pre-test checks not complete</b>Readings may be unreliable. Still to do: ${miss.join('; ')}.</div>`+o;
+  $('out').innerHTML=o;
+  const al=alsoList(d);
+  $('also').innerHTML=al.length?`<div class="also"><b>Also check, from the complaint</b><ul>${al.map(t=>`<li>${t}</li>`).join('')}</ul></div>`:'';
+  circuit(d);docRender();
+}
+
+const IDS=['veh','vcls','ref','sys','comp','rear','gmode','sfeel','lfeel','otfeel','unit','amb','stat','low','high','st','lt','vent','rvent','ctext'];
+function save(){try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.cl=last.cl;o.nz=last.nz;o.sym=last.symIn;o.tk=last.ticked;o.pre=last.pre;o.marks=MARKS;localStorage.setItem(KP+'acgd2',JSON.stringify(o))}catch(e){}}
+function setAll(o){IDS.forEach(i=>{if(o[i]!=null)$(i).value=o[i]});document.querySelectorAll('input[name=cl]').forEach(e=>e.checked=e.value===o.cl);document.querySelectorAll('input[name=nz]').forEach(e=>e.checked=e.value===o.nz);document.querySelectorAll('input[name=pre]').forEach(e=>e.checked=(o.pre||[]).includes(e.value));
+  document.querySelectorAll('input[name=sym]').forEach(e=>e.checked=(o.sym||[]).includes(e.value));document.querySelectorAll('input[name=cmp]').forEach(e=>e.checked=(o.tk||[]).includes(e.value))}
+
+const S={under:{vcls:'saloon',ctext:'AC is not cold enough, it gets worse in the afternoon',tk:['weakcool'],amb:32,low:15,high:110,st:20,lt:36,vent:16,cl:'cyc',sym:['bub']},
+  over:{vcls:'minisuv',ctext:'Was gassed at a roadside shop last week, now cooling is poor',tk:['weakcool'],amb:32,low:55,high:270,st:16,lt:48,vent:18,cl:'on',sym:[]},
+  weak:{vcls:'saloon',ctext:'AC makes noise and the air is not cold',tk:['weakcool','noise'],amb:32,low:60,high:120,st:22,lt:35,vent:20,cl:'on',nz:'eng',sym:['norpm']},
+  fan:{vcls:'suv',ctext:'Cools well on the expressway but blows warm in traffic',tk:['traffic'],amb:32,low:42,high:290,st:16,lt:60,vent:14,cl:'on',sym:['fan','water']},
+  block:{vcls:'small',ctext:'Not cooling at all',tk:['nocool'],amb:32,low:5,high:150,st:15,lt:28,vent:18,cl:'on',sym:['frostv']},
+  evleak:{vcls:'saloon',ctext:'Gas was refilled two months ago, now weak again. Funny smell inside',tk:['weakcool','smell'],amb:32,low:17,high:115,st:19,lt:35,vent:15,cl:'cyc',sym:['evdrain','extok']},
+  mechot:{vcls:'suv',sys:'ot',gmode:'mech',ctext:'Not cold enough, clutch keeps clicking on and off',tk:['weakcool','onoff'],amb:32,low:18,high:120,sfeel:'warm',lfeel:'warm',otfeel:'inlet',vent:17,cl:'cyc',sym:[]},
+  rear:{vcls:'minivan',rear:'yes',ctext:'Front is cold but the back seat passengers are complaining of heat',tk:['rear'],amb:32,low:34,high:190,st:12,lt:43,vent:7,rvent:19,cl:'on',sym:[]}};
+function sample(k){const s=S[k];Object.keys(MARKS).forEach(k=>delete MARKS[k]);SEL=null;$('gmode').value=s.gmode||'dig';$('sys').value=s.sys||'txv';vis();setAll({pre:PRE.map(p=>p[0]),nz:'none',gmode:'dig',sfeel:'',lfeel:'',otfeel:'',veh:'',ref:'R134a',sys:'txv',comp:'fix',rear:s.rear||'no',stat:'',rvent:'',...s,low:toDisp(s.low),high:toDisp(s.high)});$('snote').hidden=false;ran=true;$('results').hidden=false;render()}
+
+document.querySelectorAll('.zb button').forEach(b=>b.addEventListener('click',()=>{const d=read(),t=b.parentElement.dataset.t,z=b.dataset.z;
+  const v=t==='low'?{vac:-8,low:d.lo*0.6,norm:(d.lo+d.hi)/2,high:d.hi*1.3}[z]:{low:d.hlo*0.75,norm:(d.hlo+d.hhi)/2,high:d.hhi*1.2}[z];
+  $(t).value=toDisp(v);render()}));
+let prevU='psi';
+$('unit').addEventListener('change',()=>{const u=U();if(u!==prevU){['stat','low','high'].forEach(i=>{const v=num(i);if(v!=null)$(i).value=u==='bar'?+(v/BAR).toFixed(2):Math.round(v*BAR)});prevU=u}});
+$('vcls').addEventListener('change',()=>{const c=CL.find(x=>x[0]===$('vcls').value);if(c)$('rear').value=c[3]===2?'yes':'no'});
+$('f').addEventListener('input',render);$('f').addEventListener('change',render);
+document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>sample(b.dataset.s)));
+$('clr').addEventListener('click',()=>{['veh','vcls','amb','stat','low','high','st','lt','vent','rvent','ctext'].forEach(i=>$(i).value='');$('rear').value='no';setAll({cl:null,nz:null,sym:[],tk:[],pre:[],sfeel:'',lfeel:'',otfeel:''});Object.keys(MARKS).forEach(k=>delete MARKS[k]);SEL=null;$('snote').hidden=true;ran=false;$('results').hidden=true;render()});
+$('go').addEventListener('click',()=>{ran=true;$('results').hidden=false;render();$('results').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+function reportText(){const d=last;if(!d)return '';const cls=CL.find(x=>x[0]===d.vcls);
+  const L=[`AC GAUGE DOCTOR REPORT – ${new Date().toLocaleString()}`,`Vehicle: ${d.veh||'-'} | Class: ${cls?cls[1]:'-'} | Rear evaporator: ${d.rear?'yes':'no'}`,`Customer complaint: ${d.ctext||'-'}`,`Complaint points: ${d.cmp.map(k=>CPW[k]).join('; ')||'-'}`,
+    `Refrigerant: ${d.ref} | ${d.sys==='ot'?'Orifice tube + accumulator':'TXV + receiver-drier'} | Compressor: ${d.comp==='var'?'variable displacement':'fixed'} | Ambient: ${d.amb??'-'} °C`,
+    `Gauge set: ${d.mode==='mech'?'mechanical':'digital with clamps'}`,`Static: ${d.stat==null?'-':fmtP(d.stat)}`,`Low side: ${d.low==null?'-':fmtP(d.low)} (${d.lowC?W[d.lowC]:'-'}, sat ${fmtT(d.evT)})`,`High side: ${d.high==null?'-':fmtP(d.high)} (${d.highC?W[d.highC]:'-'}, sat ${fmtT(d.cdT)})`,
+    (d.mode==='mech'?`Suction pipe by hand: ${d.sfeel||'-'} | Liquid pipe by hand: ${d.lfeel||'-'}${d.sys==='ot'?` | Orifice touch test: ${d.otfeel||'-'}`:''} |`:`Superheat: ${fmtT(d.sh)} | Subcooling: ${fmtT(d.sc)} |`)+` Front vent: ${fmtT(d.vent)}${d.rear?` | Rear vent: ${fmtT(d.rvent)}`:''}`,`Pre-test checks: ${d.pre.length}/5 done`,`Clutch: ${d.cl?CLW[d.cl]:'-'} | Noise: ${{none:'none',eng:'with clutch engaged',dis:'with clutch off / chattering'}[d.nz]||'-'}`,`Symptoms: ${d.sym.map(k=>SYW[k]).join('; ')||'-'}`,''];
+  (d.list||[]).forEach((x,i)=>{L.push(`${i?'Second possibility':'Most likely'} (${x.lab}): ${nm(x.f,d)}`);L.push(`  Check: ${x.f.area.map(a=>AREA[a]).join(', ')||'-'}`);(x.fx||fxs(x.f,d)).forEach((t,j)=>L.push(`  ${j+1}. ${t}`))});
+  const mk=Object.entries(MARKS);if(mk.length)L.push('Technician checks: '+mk.map(([k,v])=>AREA[k]+(v==='ok'?' OK':' FAULTY')).join('; '));
+  alsoList(d).forEach(t=>L.push('Also: '+t));
+  return L.join('\n')}
+$('copy').addEventListener('click',()=>{const t=reportText();if(!t)return;const fb=()=>{$('ta').hidden=false;$('ta').value=t;$('ta').select();$('cs').textContent='Copy it from the box below.'};
+  try{navigator.clipboard.writeText(t).then(()=>{$('cs').textContent='Copied. Paste it into the job card.'},fb)}catch(e){fb()}});
+
+
+/* ===== Paperwork: diagnosis report, quotation, invoice ===== */
+const PLAIN={'System working normally':'Your AC gas pressures and cooling are within the normal range.',
+ 'Low refrigerant charge (leak)':'The AC gas is low because it is leaking somewhere. Adding gas alone will not last; the leak must be found and fixed.',
+ 'System empty or major leak':'The AC system has lost almost all its gas through a big leak, so the compressor cannot run.',
+ 'Evaporator leak':'The cooling unit behind the dashboard (evaporator) is leaking gas and needs to be replaced.',
+ 'Overcharged with refrigerant':'Too much gas was put into the system. This reduces cooling and strains the compressor.',
+ 'Air (non-condensables) in the system':'Air got into the AC system, usually from an improper refill. The gas must be removed, the system vacuumed and refilled.',
+ 'Moisture in the system':'Water has entered the AC system. It freezes inside and blocks the cooling on and off.',
+ 'Expansion valve stuck closed or orifice tube blocked':'The small valve that controls gas flow into the cooling unit is blocked.',
+ 'Restriction on the high side (drier, condenser or liquid line)':'A part or pipe in the AC system is blocked, so the gas cannot flow properly.',
+ 'Expansion valve stuck open or sensing bulb fault':'The valve that controls gas flow is stuck open. It floods the cooling unit and puts the compressor at risk.',
+ 'Weak compressor (worn reed valves or internal leak)':'The AC compressor (the pump) is worn and no longer pumps strongly.',
+ 'Compressor not engaging':'The AC compressor is not switching on, usually because of an electrical fault, fuse, relay or clutch.',
+ 'Cooling fan running too slowly (motor, resistor, relay or fan module)':'The radiator and AC fan is not spinning fast enough, so the AC cannot get rid of heat, especially in traffic.',
+ 'Engine overheating affecting the AC':'The engine is running too hot. The car\'s computer reduces or cuts the AC to protect the engine.',
+ 'Poor condenser cooling (fan, dirty fins or overheating)':'The AC radiator (condenser) at the front of the car cannot release heat because of dirt or poor airflow.',
+ 'Blower speed control fault (resistor or blower module)':'The fan that blows air into the car is not working on all speeds.',
+ 'Low airflow over the evaporator':'Not enough air is passing through the cooling unit, usually because of a dirty cabin filter or a weak blower.',
+ 'Faulty evaporator temperature sensor or thermostat':'The sensor that stops the cooling unit from freezing is faulty, so it ices up and airflow drops.',
+ 'Thermostatic switch or evaporator sensor cutting out too early':'The AC switch is turning the compressor off too often, so the cooling is weak.',
+ 'Compressor clutch or drive belt slipping':'The belt or clutch that drives the AC compressor is slipping.',
+ 'Compressor control solenoid (ECV) faulty':'The electronic valve that controls the compressor\'s output is faulty.',
+ 'Restriction on the suction side':'A return pipe of the AC is blocked or kinked.',
+ 'Rear evaporator circuit fault':'The rear AC unit is not cooling properly, while the front is working.',
+ 'AC control module or climate panel fault':'The AC control unit, or the AC buttons and panel, are not sending the right signals.',
+ 'Refrigerant circuit OK, fault on the air side':'The AC gas side is fine, but a flap or valve behind the dashboard is mixing hot air into the cabin.'};
+const PART=d=>({comp:'Compressor (replace or overhaul)',clutch:'Compressor clutch / coil service',ecv:'Compressor control solenoid',drier:'Receiver-drier',acc:'Accumulator',txv:d.sys==='ot'?'Orifice tube':'Expansion valve',
+ cond:'Condenser service (clean or replace)',fan:'Cooling fan repair (motor, relay or resistor)',evap:'Evaporator',sensor:'Evaporator temperature sensor',blower:'Blower motor / resistor',heater:'Blend door actuator repair',
+ hps:'High-pressure switch',lps:d.sys==='ot'?'Cycling switch':'Low-pressure switch',module:'AC control module repair',rtxv:'Rear expansion valve',revap:'Rear evaporator',pLiq:'Liquid line pipe repair',pSuc:'Suction hose repair'});
+const DEF={doc:'DR',seq:{DR:1,Q:1,INV:1},biz:{name:'',addr:'',phone:'',email:'',bank:'',acname:'',acno:''},
+ cust:{name:'',phone:'',plate:'',km:'',tech:''},items:[],t:{disc:'',vatOn:false,vat:7.5,valid:7,paid:''},book:{}};
+let DOC=JSON.parse(JSON.stringify(DEF));
+try{const o=JSON.parse(localStorage.getItem(KP+'acgd-docs'));if(o){DOC={...DOC,...o,biz:{...DOC.biz,...o.biz},cust:{...DOC.cust,...o.cust},t:{...DOC.t,...o.t},seq:{...DOC.seq,...o.seq}}}}catch(e){}
+const dsave=()=>{try{localStorage.setItem(KP+'acgd-docs',JSON.stringify(DOC))}catch(e){}};
+const N=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const naira=n=>'₦'+N(n).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2});
+const docNo=k=>`${k}-${String(DOC.seq[k]).padStart(4,'0')}`;
+const today=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+function totals(){const sub=DOC.items.reduce((a,i)=>a+N(i.q)*N(i.p),0),disc=Math.min(N(DOC.t.disc),sub),vat=DOC.t.vatOn?(sub-disc)*N(DOC.t.vat)/100:0,tot=sub-disc+vat,paid=N(DOC.t.paid);return{sub,disc,vat,tot,paid,bal:tot-paid}}
+function itemRows(){$('items').innerHTML=DOC.items.length?DOC.items.map((it,i)=>`<div class="it" data-i="${i}"><input data-k="d" value="${esc(it.d)}" placeholder="Description" aria-label="Description"><input data-k="q" type="number" inputmode="decimal" value="${esc(it.q)}" aria-label="Quantity"><input data-k="p" type="number" inputmode="decimal" value="${esc(it.p)}" placeholder="Price ₦" aria-label="Unit price"><button type="button" data-del aria-label="Remove line">×</button><span class="amt">${naira(N(it.q)*N(it.p))}</span></div>`).join(''):'<p class="note">No items yet. Tap “Add items from diagnosis” or “Add a line”.</p>'}
+function fillForm(){const bz=document.querySelector('.biz');if(bz)bz.open=!DOC.biz.name;document.querySelectorAll('[data-b]').forEach(e=>e.value=DOC.biz[e.dataset.b]||'');document.querySelectorAll('[data-c]').forEach(e=>e.value=DOC.cust[e.dataset.c]||'');
+ document.querySelectorAll('[data-t]').forEach(e=>{if(e.type==='checkbox')e.checked=!!DOC.t[e.dataset.t];else e.value=DOC.t[e.dataset.t]??''});itemRows()}
+function docHTML(){const d=last||{},k=DOC.doc,b=DOC.biz,c=DOC.cust,T=totals(),list=d.list||[];
+ const title={DR:'AC Diagnosis Report',Q:'Quotation',INV:'Invoice'}[k];
+ let h=`<div class="lh"><div><div class="bn">${esc(b.name)||'<span style="color:#9aa3ab">Your business name</span>'}</div><div>${esc(b.addr)}</div><div>${esc(b.phone)}${b.email?' · '+esc(b.email):''}</div></div><div class="dt"><b>${title}</b><div>No. ${docNo(k)}</div><div>Date: ${today()}</div>${k==='Q'?`<div>Valid for ${esc(DOC.t.valid||7)} days</div>`:''}</div></div>`;
+ h+=`<div class="two2"><div><h4 style="margin-top:0">Customer</h4>${esc(c.name)||'—'}<br>${esc(c.phone)}</div><div><h4 style="margin-top:0">Vehicle</h4>${esc(d.veh||'')||'—'}${c.plate?'<br>Plate: '+esc(c.plate):''}${c.km?'<br>Mileage: '+esc(c.km)+' km':''}</div></div>`;
+ if(k==='DR'){
+  const st=(cls)=>cls?`<span class="st" style="background:${TAGC[cls][1]};color:${TAGC[cls][2]}">${TAGC[cls][0]}</span>`:'';
+  h+=`<h4>What the customer told us</h4><p style="margin:0">${d.ctext?'“'+esc(d.ctext)+'”':''}${d.cmp&&d.cmp.length?(d.ctext?'<br>':'')+d.cmp.map(x=>CPW[x]).join('; '):''}${!d.ctext&&!(d.cmp&&d.cmp.length)?'Not recorded':''}</p>`;
+  h+=`<h4>What we tested</h4><table><tbody>`+[['Outside temperature',d.amb!=null?d.amb+' °C':'—',''],['AC low-side pressure',d.low!=null?fmtP(d.low):'—',st(d.lowC)],['AC high-side pressure',d.high!=null?fmtP(d.high):'—',st(d.highC)],['Air temperature at vent',d.vent!=null?d.vent+' °C':'—',d.ventC?`<span class="st" style="background:${d.ventC==='cold'?'#2fa84f':'#e23b2e'}">${d.ventC==='cold'?'COLD':'NOT COLD'}</span>`:''],['Compressor clutch',d.cl?CLW[d.cl]:'—','']].map(r=>`<tr><td>${r[0]}</td><td class="r">${r[1]}</td><td class="r">${r[2]}</td></tr>`).join('')+`</tbody></table>`;
+  const mk=Object.entries(MARKS);if(mk.length)h+=`<h4>Parts we checked</h4><ul>${mk.map(([x,v])=>`<li>${AREA[x]}: <b style="color:${v==='ok'?'#2fa84f':'#e23b2e'}">${v==='ok'?'OK':'Faulty'}</b></li>`).join('')}</ul>`;
+  h+=`<h4>What we found</h4>`+(list.length?list.map((x,i)=>`<p style="margin:4px 0"><b>${i?'Also possible':'Main finding'}: ${nm(x.f,d)}.</b> ${PLAIN[x.f.n]||''}</p>`).join(''):'<p>Diagnosis not completed yet.</p>');
+  if(list.length)h+=`<h4>What we recommend</h4><ol>${(list[0].fx||fxs(list[0].f,d)).map(t=>`<li>${t}</li>`).join('')}</ol>`;
+  const al=d.cmp?alsoList(d):[];if(al.length)h+=`<h4>Also check</h4><ul>${al.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+  h+=`<div class="sig"><div>Technician: ${esc(c.tech)}</div><div>Customer signature</div></div><p class="ft">This report is based on the tests done on the date above. A quotation for the recommended work is available on request.</p>`;
+ }else{
+  h+=`<table><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody>${DOC.items.length?DOC.items.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it.d)}</td><td class="r">${esc(it.q)}</td><td class="r">${naira(it.p)}</td><td class="r">${naira(N(it.q)*N(it.p))}</td></tr>`).join(''):'<tr><td colspan="5">No items yet</td></tr>'}</tbody></table>`;
+  h+=`<div class="tot"><div><span>Subtotal</span><span>${naira(T.sub)}</span></div>${T.disc?`<div><span>Discount</span><span>−${naira(T.disc)}</span></div>`:''}${DOC.t.vatOn?`<div><span>VAT (${N(DOC.t.vat)}%)</span><span>${naira(T.vat)}</span></div>`:''}<div class="g"><span>Total</span><span>${naira(T.tot)}</span></div>${k==='INV'?`<div><span>Amount paid</span><span>${naira(T.paid)}</span></div><div class="g" style="color:${T.bal>0?'#e23b2e':'#1e9e4a'}"><span>${T.bal>0?'Balance due':'Fully paid'}</span><span>${naira(Math.max(0,T.bal))}</span></div>`:''}</div>`;
+  if(list.length)h+=`<p class="ft" style="margin-top:12px">For: ${nm(list[0].f,d)}${d.veh?' on '+esc(d.veh):''}</p>`;
+  if(b.bank||b.acno)h+=`<h4>Payment details</h4><div>${esc(b.bank)}${b.acname?'<br>Account name: '+esc(b.acname):''}${b.acno?'<br>Account number: '+esc(b.acno):''}</div>`;
+  h+=`<div class="sig"><div>For ${esc(b.name)}</div><div>Customer ${k==='Q'?'approval':'signature'}</div></div><p class="ft">${k==='Q'?'Prices may change if more faults are found during repair. Work starts after customer approval.':'Thank you for your business.'}</p>`;
+ }
+ return h}
+function docText(){const d=last||{},k=DOC.doc,b=DOC.biz,c=DOC.cust,T=totals(),list=d.list||[];const L=[`${b.name}`,`${{DR:'AC DIAGNOSIS REPORT',Q:'QUOTATION',INV:'INVOICE'}[k]} ${docNo(k)} – ${today()}`,`Customer: ${c.name||'-'} ${c.phone||''}`,`Vehicle: ${d.veh||'-'}${c.plate?' | Plate '+c.plate:''}`,''];
+ if(k==='DR'){L.push(`Complaint: ${d.ctext||(d.cmp||[]).map(x=>CPW[x]).join('; ')||'-'}`,`Low side: ${d.low!=null?fmtP(d.low)+' ('+W[d.lowC]+')':'-'} | High side: ${d.high!=null?fmtP(d.high)+' ('+W[d.highC]+')':'-'} | Vent: ${d.vent??'-'} °C`,'');
+  list.forEach((x,i)=>L.push(`${i?'Also possible':'Main finding'}: ${nm(x.f,d)}. ${PLAIN[x.f.n]||''}`));if(list.length){L.push('','Recommended:');(list[0].fx||fxs(list[0].f,d)).forEach((t,j)=>L.push(`${j+1}. ${t}`))}}
+ else{DOC.items.forEach((it,i)=>L.push(`${i+1}. ${it.d} – ${it.q} × ${naira(it.p)} = ${naira(N(it.q)*N(it.p))}`));L.push('',`Subtotal: ${naira(T.sub)}`);if(T.disc)L.push(`Discount: −${naira(T.disc)}`);if(DOC.t.vatOn)L.push(`VAT ${N(DOC.t.vat)}%: ${naira(T.vat)}`);L.push(`TOTAL: ${naira(T.tot)}`);
+  if(k==='INV')L.push(`Paid: ${naira(T.paid)}`,`Balance due: ${naira(Math.max(0,T.bal))}`);if(b.acno)L.push('',`Pay to: ${b.bank} | ${b.acname} | ${b.acno}`)}
+ L.push('',`${b.phone}${b.email?' · '+b.email:''}`);return L.join('\n')}
+function docRender(){if(!$('doc'))return;const k=DOC.doc;document.querySelectorAll('.tabs [data-doc]').forEach(t=>t.setAttribute('aria-selected',t.dataset.doc===k));
+ $('itemsBox').hidden=k==='DR';document.querySelectorAll('.qonly').forEach(e=>e.hidden=k!=='Q');document.querySelectorAll('.invonly').forEach(e=>e.hidden=k!=='INV');
+ $('doc').innerHTML=docHTML();dsave()}
+fillForm();
+document.querySelector('.tabs').addEventListener('click',e=>{const t=e.target.closest('[data-doc]');if(!t)return;DOC.doc=t.dataset.doc;docRender()});
+$('pform').addEventListener('input',e=>{const el=e.target;
+ if(el.dataset.b)DOC.biz[el.dataset.b]=el.value;else if(el.dataset.c)DOC.cust[el.dataset.c]=el.value;else if(el.dataset.t)DOC.t[el.dataset.t]=el.type==='checkbox'?el.checked:el.value;
+ else if(el.dataset.k){const row=el.closest('.it'),it=DOC.items[+row.dataset.i];it[el.dataset.k]=el.value;if(el.dataset.k==='p'&&it.d)DOC.book[it.d]=el.value;row.querySelector('.amt').textContent=naira(N(it.q)*N(it.p))}
+ docRender()});
+$('pform').addEventListener('change',e=>{if(e.target.type==='checkbox'&&e.target.dataset.t){DOC.t[e.target.dataset.t]=e.target.checked;docRender()}});
+$('items').addEventListener('click',e=>{if(!e.target.closest('[data-del]'))return;DOC.items.splice(+e.target.closest('.it').dataset.i,1);itemRows();docRender()});
+$('addLine').addEventListener('click',()=>{DOC.items.push({d:'',q:1,p:''});itemRows();docRender();const r=$('items').querySelectorAll('.it');r[r.length-1].querySelector('input').focus()});
+function sugList(d){const top=d&&d.list&&d.list[0];const want=['AC diagnosis (gauge and system test)'];
+ if(top){const pm=PART(d),gas=['Low refrigerant charge (leak)','System empty or major leak','Overcharged with refrigerant','Air (non-condensables) in the system'].includes(top.f.n);if(!gas)top.f.area.filter(a=>isVis(a,d)&&pm[a]).forEach(a=>want.push(pm[a]));else if(top.f.n.includes('leak'))want.push('Leak repair (O-rings / seals)');if(top.f.n.startsWith('Moisture'))want.push(pm[d.sys==='ot'?'acc':'drier']);if(top.f.chg)want.push('Leak test (UV dye / electronic detector)','Vacuum and recharge (labour)',`Refrigerant gas ${d.ref}`);if(want.length>1)want.push('Fitting labour')}return want}
+$('addSug').addEventListener('click',()=>{const d=last,top=d&&d.list&&d.list[0],want=sugList(d);
+ const have=new Set(DOC.items.map(i=>i.d));want.forEach(w=>{if(!have.has(w))DOC.items.push({d:w,q:1,p:DOC.book[w]??''})});
+ $('pnote').textContent=top?'Items added from the diagnosis. Type in your prices; they are remembered for next time.':'Run the diagnosis first to get suggested items.';itemRows();docRender()});
+const fillPrint=()=>{$('printArea').innerHTML='<div class="sheet">'+docHTML()+'</div>'};addEventListener('beforeprint',fillPrint);
+$('printDoc').addEventListener('click',()=>{fillPrint();try{window.print()}catch(e){}if(window.self!==window.top)$('pnote').textContent='If nothing opened, printing is blocked in this preview. It works in the installed phone app. You can also use “Share as message”.'});
+$('shareDoc').addEventListener('click',()=>{const t=docText();if(navigator.share){navigator.share({title:$('doc').querySelector('.dt b').textContent,text:t}).catch(()=>{});return}
+ const fb=()=>{$('dta').hidden=false;$('dta').value=t;$('dta').select();$('pnote').textContent='Copy the text from the box below.'};try{navigator.clipboard.writeText(t).then(()=>{$('pnote').textContent='Copied. Paste it into WhatsApp or email.'},fb)}catch(e){fb()}});
+$('newJob').addEventListener('click',()=>{DOC.seq={DR:DOC.seq.DR+1,Q:DOC.seq.Q+1,INV:DOC.seq.INV+1};DOC.cust={...DEF.cust,tech:DOC.cust.tech};DOC.items=[];DOC.t={...DOC.t,disc:'',paid:''};fillForm();docRender();$('pnote').textContent='New job started. Document numbers moved on by one.'});
+function sendPayload(target){const d=last,list=(d&&d.list)||[];if(!list.length)return null;const top=list[0];
+ const mk=Object.entries(MARKS).map(([k,v])=>AREA[k]+(v==='ok'?' OK':' faulty')).join('; ');
+ const tests=`AC manifold gauge test (${d.ref}, ${d.sys==='ot'?'orifice tube':'expansion valve'} system, ${d.mode==='mech'?'mechanical':'digital'} gauge, outside ${d.amb??'-'} °C): low side ${d.low!=null?fmtP(d.low)+' ('+W[d.lowC]+')':'-'}, high side ${d.high!=null?fmtP(d.high)+' ('+W[d.highC]+')':'-'}`+(d.sh!=null?`, superheat ${fmtT(d.sh)}`:'')+(d.sc!=null?`, subcooling ${fmtT(d.sc)}`:'')+`, vent ${d.vent!=null?d.vent+' °C':'-'}, ${d.cl?CLW[d.cl]:'clutch not checked'}.`+(mk?' Parts checked: '+mk+'.':'');
+ return{target,complaint:[d.ctext,(d.cmp||[]).map(k=>CPW[k]).join('; ')].filter(Boolean).join(' — '),tests,
+  findings:list.map((x,i)=>`${i?'Also possible':'Main finding'}: ${nm(x.f,d)}. ${PLAIN[x.f.n]||''}`).join('\n'),cause:nm(top.f,d),
+  action:(top.fx||fxs(top.f,d)).map((t,i)=>`${i+1}. ${t}`).join('\n'),priority:'Soon',result:'Confirmed',vehicle:d.veh||'',
+  items:sugList(d).map(w=>({d:w,q:1,p:DOC.book[w]??''}))}}
+document.querySelectorAll('[data-send]').forEach(b=>b.addEventListener('click',()=>{const p=sendPayload(b.dataset.send);
+ if(!p){$('sendnote').textContent='Run the diagnosis first.';return}
+ try{parent.postMessage({type:'acdoc-send',data:p},location.origin);$('sendnote').textContent='Sent. The workshop app is opening the new '+b.dataset.send.toLowerCase()+'.'}catch(e){$('sendnote').textContent='Could not reach the workshop app.'}}));
+addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='acdoc-prefill')return;const v=e.data;
+ if(v.veh&&!$('veh').value)$('veh').value=v.veh;if(v.cust&&!DOC.cust.name)DOC.cust.name=v.cust;if(v.plate&&!DOC.cust.plate)DOC.cust.plate=v.plate;render()});
+if(EMB)try{parent.postMessage({type:'acdoc-ready'},location.origin)}catch(e){}
+if(navigator.share){$('share').hidden=false;$('share').addEventListener('click',()=>{const t=reportText();if(t)navigator.share({title:'AC Gauge Doctor report',text:t}).catch(()=>{})})}
+let dip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('inst').hidden=false});
+$('inst').addEventListener('click',()=>{if(!dip)return;dip.prompt();dip.userChoice.finally(()=>{dip=null;$('inst').hidden=true})});
+addEventListener('appinstalled',()=>{$('inst').hidden=true});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+let saved=null;try{saved=JSON.parse(localStorage.getItem(KP+'acgd2'))}catch(e){}
+if(saved){setAll(saved);Object.assign(MARKS,saved.marks||{});prevU=U()}
+render();
+}
+</script>
+<div id="printArea"></div>
+</body>
+</html>

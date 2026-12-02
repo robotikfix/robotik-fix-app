@@ -2632,7 +2632,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '8.5';
+const RF_VERSION = '8.7';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'partner';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -3463,6 +3463,7 @@ const TABS = EDITION === 'fleet'
   : [['home', '🏠 Home'], ['doc', 'Document'], ['quick', 'Quick Invoice'], ['search', 'Records'], ['crm', 'Customers', 'need-cashier'], ['stock', 'Stock'], ['book', 'Bookings'], ['workshop', 'Workshop'],
      ['money', 'Money', 'need-cashier'], ['partners', 'Partners', 'need-cashier'], ['fleet', 'Fleet'], ['team', 'Team'], ['sync', 'Setup']];
 const NEW_VIEWS = EDITION === 'fleet' ? ['home', 'fvehicles', 'fdrivers', 'fchecks', 'fhealth', 'fincidents', 'ffuel', 'fservice', 'fleet', 'freports', 'frobotik', 'system', 'team'] : GLOBAL ? ['home', 'crm', 'letters', 'sales', 'quick', 'system', 'assets', 'tech', 'stock', 'book', 'workshop', 'money', 'fleet', 'team'] : EDITION === 'partner' ? ['home', 'crm', 'letters', 'sales', 'quick', 'send', 'system', 'assets', 'tech', 'stock', 'workshop', 'money', 'team'] : ['home', 'crm', 'letters', 'sales', 'system', 'plugins', 'assets', 'tech', 'quick', 'stock', 'book', 'workshop', 'money', 'partners', 'fleet', 'team'];
+if(EDITION !== 'fleet') NEW_VIEWS.push('acdoc');   // AC Gauge Doctor (all apps except fleet)
 let curTab = 'doc';
 const segState = {partners:'orders', stock:'items', book:'day', money:'reports', fleet:'trucks', team:'clock', workshop:'jobs'};
 function buildNav(){
@@ -3495,7 +3496,7 @@ window.showTab = function(tab){
 function renderView(v){
   ensureLists();
   try{
-    if(v === 'home') renderHome(); else if(v === 'letters') renderLetters(); else if(v === 'sales') renderSales(); else if(v === 'crm') renderCrm(); else if(v === 'system') renderSystem(); else if(v === 'plugins') renderPlugins(); else if(v === 'assets') renderAssetsView(); else if(v === 'tech') renderTech(); else if(v === 'quick') renderQuick(); else if(v === 'send') renderSend(); else if(v === 'partners') renderPartners(); else if(v === 'stock') renderStock(); else if(v === 'book') renderBook(); else if(v === 'money') renderMoney();
+    if(v === 'acdoc') renderAcDoc(); else if(v === 'home') renderHome(); else if(v === 'letters') renderLetters(); else if(v === 'sales') renderSales(); else if(v === 'crm') renderCrm(); else if(v === 'system') renderSystem(); else if(v === 'plugins') renderPlugins(); else if(v === 'assets') renderAssetsView(); else if(v === 'tech') renderTech(); else if(v === 'quick') renderQuick(); else if(v === 'send') renderSend(); else if(v === 'partners') renderPartners(); else if(v === 'stock') renderStock(); else if(v === 'book') renderBook(); else if(v === 'money') renderMoney();
     else if(v === 'fleet') renderFleet(); else if(v === 'workshop') renderWorkshop(); else if(v === 'team') renderTeam();
   }catch(e){ console.error(e); const el = $('view-' + v); if(el) el.innerHTML = '<div class="card"><p>Something went wrong showing this screen: ' + esc(e.message) + '</p></div>'; }
 }
@@ -6027,6 +6028,7 @@ function homeTiles(){
     t('work', 'Invoice', 'invoice', 'red', 'doc', () => newDocType('INVOICE')),
     t('work', 'Inspection Report', 'inspect', 'cyan', 'doc', () => newDocType('INSPECTION REPORT')),
     t('work', 'Diagnostic Report', 'diag', 'pink', 'doc', () => newDocType('DIAGNOSTIC REPORT')),
+    t('work', 'AC Gauge Doctor', 'diag', 'cyan', 'acdoc', () => { showTab('acdoc'); window.scrollTo({top:0}); }),
     t('work', 'Technical Support', 'support', 'red', 'tech', () => { showTab('tech'); window.scrollTo({top:0}); }, '', Store.list('diag').filter(d => d.status !== 'Resolved').length),
     t('work', 'Repair Manuals', 'manual', 'green', 'home', () => openLink('https://lemon-manuals.la/', 'Opening LEMON Manuals: free repair & workshop manuals (about 10,000 models, 1960–2025).')),
     t('work', 'Wiring Diagrams (Carmin)', 'wiring', 'orange', 'home', () => openLink(/iphone|ipad|ipod/i.test(navigator.userAgent) ? 'https://apps.apple.com/app/id1527982107' : 'https://play.google.com/store/apps/details?id=com.min.car', 'Opening Carmin (wiring diagrams app). Install it once, then open it from your phone.')),
@@ -9630,7 +9632,7 @@ Object.assign(window.RF = window.RF || {}, {saleHtml, saveSale, newSale, openSal
    • Sync check (every user, Setup): is this phone on the team database, what is waiting to send and why, refused
      changes, records saved on this phone before it was signed in (copy them up), and a report to send the admin. */
 const ROLE_BASES = [['technician', 'Technician (job cards, workshop, time clock)'], ['cashier', 'Cashier (documents, money, customers)'], ['admin', 'Admin (everything, incl. users & settings)']];
-const ROLE_FIXED_TABS = ['home', 'sync'];          // always available (Home screen and Setup / sign out)
+const ROLE_FIXED_TABS = ['home', 'sync', 'acdoc'];          // always available (Home screen and Setup / sign out)
 function roleList(){ return Store.list('role').slice().sort((a, b) => String(a.name).localeCompare(String(b.name))); }
 function staffRoleOf(userId){ const s = userId && Store.get('staffrole', 'sr_' + userId); return (s && s.roleId && Store.get('role', s.roleId)) || null; }
 function myProfile(){ return mode === 'cloud' && me && me.userId ? staffRoleOf(me.userId) : null; }
@@ -12446,6 +12448,62 @@ if(FLEET){
   }
   Object.assign(window.RF = window.RF || {}, {dutyMin, dutyAlerts, openDuty});
 }
+
+/* ===================== AC GAUGE DOCTOR (v8.6, global edition v8.7) =====================
+   Robotik Fix, partner-garage and global (Robotik Garage Manager) apps; not the fleet app.
+   The tool itself lives in /ac/ (also a stand-alone app for AC technicians) and opens here in a frame.
+   Its "Send to the workshop app" buttons post the results back to this page, which opens a new
+   diagnostic report, quotation or job card with the complaint, readings, findings and lines filled in. */
+const AC_ON = EDITION !== 'fleet';
+function acSrc(){ return (EDITION === 'robotik' ? '' : '../') + 'ac/index.html?embed=' + EDITION; }
+function renderAcDoc(){
+  const v = $('view-acdoc'); if(!v) return;
+  if(!$('acFrame')){
+    v.innerHTML = `<div class="card no-print" style="margin-bottom:8px"><h2 style="margin:0 0 4px">AC Gauge Doctor</h2><p style="margin:0;font-size:14px;color:#555">Enter the AC gauge readings and checks, run the diagnosis, then use <b>Send to the workshop app</b> to open a diagnostic report, quotation or job card already filled in. Works offline.</p></div>
+      <iframe id="acFrame" title="AC Gauge Doctor" src="${acSrc()}" style="width:100%;border:0;border-radius:12px;background:#fff;display:block;height:80vh"></iframe>`;
+  }
+  acSize(); acPrefill();
+}
+function acSize(){ const f = $('acFrame'); if(f) f.style.height = Math.max(520, window.innerHeight - 24) + 'px'; }
+window.addEventListener('resize', () => { if(curTab === 'acdoc') acSize(); });
+function acPrefill(){
+  const f = $('acFrame'); if(!f || !f.contentWindow) return;
+  const val = id => ($(id) && $(id).value || '').trim();
+  try{ f.contentWindow.postMessage({type:'acdoc-prefill', veh:val('vehMakeModel'), plate:val('vehReg'), cust:val('custName')}, location.origin); }catch(e){}
+}
+window.addEventListener('message', async e => {
+  if(!AC_ON || e.origin !== location.origin || !e.data) return;
+  const f = $('acFrame'); if(!f || e.source !== f.contentWindow) return;
+  if(e.data.type === 'acdoc-ready'){ acPrefill(); return; }
+  if(e.data.type !== 'acdoc-send') return;
+  const d = e.data.data || {}, txt = x => String(x == null ? '' : x);
+  const target = ['DIAGNOSTIC REPORT', 'QUOTATION', 'JOB CARD'].includes(d.target) ? d.target : 'DIAGNOSTIC REPORT';
+  const keep = {}; ['custName', 'custPhone', 'custContact', 'vehReg', 'vehMakeModel', 'vehKm', 'vehVin'].forEach(id => { if($(id)) keep[id] = $(id).value; });
+  await newDocType(target);
+  if(curTab !== 'doc') return;                       // the user chose not to replace the open document
+  Object.entries(keep).forEach(([id, v]) => { if($(id) && v && !$(id).value) $(id).value = v; });
+  if(d.vehicle && $('vehMakeModel') && !$('vehMakeModel').value) $('vehMakeModel').value = txt(d.vehicle);
+  if(target === 'DIAGNOSTIC REPORT'){
+    if($('rpReason')) $('rpReason').value = 'Customer Complaint';
+    if($('rpConcern')) $('rpConcern').value = txt(d.complaint);
+    if($('rpMode')){ $('rpMode').value = 'COMPLAINT'; if(window.rpApplySections) window.rpApplySections(); }
+    if($('rpComplaintList')) $('rpComplaintList').innerHTML = '';
+    if(window.rpAddComplaint) window.rpAddComplaint({complaint:txt(d.complaint) || 'AC not cooling properly', result:txt(d.result), tests:txt(d.tests), findings:txt(d.findings), cause:txt(d.cause), action:txt(d.action), priority:txt(d.priority) || 'Soon'});
+  } else if(target === 'JOB CARD'){
+    if($('jcComplaint')) $('jcComplaint').value = txt(d.complaint) || 'AC not cooling properly';
+    if($('jcObservations')) $('jcObservations').value = [txt(d.tests), txt(d.findings), d.action ? 'Recommended work:\n' + txt(d.action) : ''].filter(Boolean).join('\n\n');
+  } else {
+    (d.items || []).forEach(it => {
+      const desc = txt(it.d); if(!desc) return;
+      const lab = /labour|test|diagnos|service|repair|recharge/i.test(desc);
+      let price = it.p !== '' && it.p != null ? it.p : '';
+      if(price === ''){ try{ const g = lab ? findLabourByName(desc) : findItemByName(desc); if(g) price = lab ? g.price : g.sellPrice; }catch(x){} }
+      addLine(lab ? 'labour' : 'parts', desc, N(it.q) || 1, price);
+    });
+    try{ calcAll(); }catch(x){}
+  }
+  toast('AC Gauge Doctor results added to a new ' + target.toLowerCase() + '. Check the details, then save.');
+});
 
 })();
 </script>
