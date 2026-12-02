@@ -1,0 +1,22 @@
+[
+ {
+  "date": "2026-12-03",
+  "posts": [
+   {
+    "id": "2026-12-03-a-fuel",
+    "kicker": "Is fuel going missing?",
+    "headline": "See where every litre goes."
+   },
+   {
+    "id": "2026-12-03-b-checks",
+    "kicker": "Before the truck leaves the yard",
+    "headline": "Daily checks that stop unsafe trucks."
+   },
+   {
+    "id": "2026-12-03-c-story",
+    "kicker": "Free for fleet owners",
+    "headline": "Your whole fleet on your phone."
+   }
+  ]
+ }
+]
