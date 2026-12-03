@@ -2718,7 +2718,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '8.9';
+const RF_VERSION = '9.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'partner';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2949,17 +2949,21 @@ const Cloud = {
   rowToData(row){ const d = Object.assign({}, row.data || {}, {id:row.id}); if(row.deleted) d._deleted = true; if(row.updated_at && row.updated_at !== 'local') d._srv = row.updated_at; return d; },
   dataToRow(kind, d){ const data = Object.assign({}, d); const del = !!data._deleted; delete data._deleted; delete data._srv; delete data._baseRev; if(data._rev != null && data._rev !== '') data._baseRev = Number(data._rev); return {id:d.id, kind, data, deleted:del}; },
   async loadCache(){
-    const [recs, out] = await Promise.all([idbAll('records'), idbAll('outbox')]);
+    const [recs, out] = await Promise.all([idbAll('records'), this.myOutbox()]);
     Object.keys(mem).forEach(k => mem[k].clear());
     recs.forEach(r => bucket(r.kind).set(r.id, this.rowToData(r)));
     out.forEach(r => { if(r.kind !== 'photo') bucket(r.kind).set(r.id, this.rowToData(r)); });
     this.pending = out.length;
   },
+  // Unsent changes belong to the account (and database) that made them: another person signing in on the same
+  // phone never sees them and never sends them into their own company's database.
+  ownerTag(){ return ((this.sess && this.sess.user && this.sess.user.id) || '') + '@' + ((this.cfg && this.cfg.url) || ''); },
+  async myOutbox(){ const me = this.ownerTag(); return (await idbAll('outbox')).filter(r => !r._owner || r._owner === me); },
   async queue(kind, d){
     const row = this.dataToRow(kind, d);
-    await idbPutMany('outbox', [row]);
+    await idbPutMany('outbox', [Object.assign({}, row, {_owner:this.ownerTag()})]);
     if(kind !== 'photo') await idbPutMany('records', [Object.assign({}, row, {updated_at:'local'})]);
-    this.pending = (await idbAll('outbox')).length; updateStatusBadge();
+    this.pending = (await this.myOutbox()).length; updateStatusBadge();
     this.flush();
   },
   // After the team database accepted a batch: take its copy (new revision number), keep newer edits made meanwhile,
@@ -2983,10 +2987,10 @@ const Cloud = {
     if(this.flushing || mode !== 'cloud') return;
     this.flushing = true;
     try{
-      let items = await idbAll('outbox');
+      let items = await this.myOutbox();
       while(items.length){
         const small = items.filter(r => r.kind !== 'photo').slice(0, 25);
-        const batch = small.length ? small : items.slice(0, 1);
+        const batch = (small.length ? small : items.slice(0, 1)).map(r => { const o = Object.assign({}, r); delete o._owner; return o; });
         try{
           const back = await this.rest('POST', 'rf_records?on_conflict=' + (this.cfg && this.cfg.fleetCloud ? 'fleet,id' : 'id') + (batch[0].kind === 'photo' ? '' : '&select=id,kind,data,deleted,updated_at,rev'), batch, 'resolution=merge-duplicates,' + (batch[0].kind === 'photo' ? 'return=minimal' : 'return=representation'));
           await this.afterWrite(batch, back);
@@ -3005,10 +3009,10 @@ const Cloud = {
             await idbDel('outbox', r.id);
           }
         }
-        items = await idbAll('outbox');
+        items = await this.myOutbox();
       }
     }catch(e){ this.lastErr = e.message; }
-    finally{ this.flushing = false; this.pending = (await idbAll('outbox')).length; updateStatusBadge(); }
+    finally{ this.flushing = false; this.pending = (await this.myOutbox()).length; updateStatusBadge(); }
   },
   async pull(){
     const out = new Set((await idbAll('outbox')).map(r => r.id));
@@ -9862,7 +9866,7 @@ loadUsers = (orig => async function(){
 async function syncFacts(){
   const f = {version:RF_VERSION, edition:EDITION, mode, online:navigator.onLine, user:me ? (me.name || me.email) + ' (' + me.role + (myProfile() ? ' · ' + myProfile().name : '') + ')' : '', db:'', waiting:[], refused:0, lastErr:Cloud.lastErr || '', lastPull:'', lastSend:'', earlier:0};
   try{ const m = /^https:\/\/([a-z0-9]+)\./.exec((Cloud.cfg || {}).url || ''); f.db = m ? m[1] : ((Cloud.cfg || {}).url || ''); }catch(e){}
-  if(mode === 'cloud'){ try{ f.waiting = (await idbAll('outbox')).map(r => ({kind:r.kind, label:(r.data && (r.data.docNo || r.data.no || r.data.ref || r.data.name || r.data.custName || r.data.subject)) || r.kind})); }catch(e){}
+  if(mode === 'cloud'){ try{ f.waiting = (await Cloud.myOutbox()).map(r => ({kind:r.kind, label:(r.data && (r.data.docNo || r.data.no || r.data.ref || r.data.name || r.data.custName || r.data.subject)) || r.kind})); }catch(e){}
     try{ f.refused = ((await idbGetMeta('rejected')) || []).length; }catch(e){}
     try{ f.lastPull = (await idbGetMeta('lastpull')) || ''; f.lastSend = (await idbGetMeta('lastsend')) || ''; }catch(e){} }
   f.earlier = earlierRecords().length;
@@ -13346,6 +13350,288 @@ if(FLEET){
           const x = id ? fv(id) : fvList(true).find(z => lc(z.plate) === lc(String(plate || '').trim().toUpperCase())); if(x && N(x.replaceCost) !== val) Store.put('truck', Object.assign({}, x, {replaceCost:val || ''})); }; } }catch(e){} return r; })(editVehicle);
 }
 Object.assign(window.RF = window.RF || {}, {driverAccess, vehAuth, escState, escCfg, critDefects, ackDefect, utilRows, replacePlan, parseCsvText, cardDate, vehForCard, cardImport, dailyCheck:v => dailyCheck(v), accessModal});
+
+/* ===================== FLEET MANAGER v9.0: an action-first dashboard =====================
+   The dashboard leads with what someone has to DO, in order of urgency, each with the button that does it:
+     1. critical defects (escalation ladder),  2. act now (safety, legal, money decisions waiting),
+     3. this week (due soon, today's missing inspections, budget forecasts), then four headline numbers.
+   Everything else (all KPIs, spending charts, low-priority notices, Robotik Fix summary) is folded away under "More".
+   Drivers signed in on their own phone see "My day" for their own vehicles instead of the management view. */
+const ACT_BTN = {veh:'Open vehicle', svc:'Open vehicle', defect:'Review defect', drv:'Open driver', check:'Start inspection', fuel:'View fuel', fuelx:'Fuel exceptions', tyre:'Tyres', budget:'Budgets', tco:'Replacement plan', req:'Review', plan:'Check plan', quote:'Approve quote', fbudget:'Budget'};
+function dashItems(){
+  const items = fleetAlerts().filter(a => !(a.icon === '🚨' && a.act[0] === 'defect'));
+  const pq = ((fleetFeed && fleetFeed.quotes) || []).filter(q => q.status === 'pending');
+  if(pq.length) items.push({sev:3, icon:'⚖', text:pq.length + ' Robotik Fix quotation(s) waiting for your approval', act:['quote', ''], head:['Robotik Fix', pq.length + ' quotation' + (pq.length > 1 ? 's' : '') + ' waiting for your approval']});
+  try{ const p = periodOf('month'), b = Store.setting().fleetBudget || {}, budget = N(b.monthly); if(budget){ const spent = costEntries(p.f, p.t).reduce((a, c) => a + c.amount, 0), dim = N(p.t.slice(8)), day = Math.min(dim, N(today().slice(8))), fc = day ? spent / day * dim : spent;
+    if(spent > budget) items.push({sev:3, icon:'💰', text:'Monthly fleet budget exceeded by ' + money(spent - budget), act:['fbudget', ''], head:['Monthly budget', 'Exceeded by ' + money(spent - budget)]});
+    else if(fc > budget * 1.02 && day >= 5) items.push({sev:2, icon:'💰', text:'At this rate the month ends about ' + money(fc - budget) + ' over budget', act:['fbudget', '']}); } }catch(e){}
+  const now = items.filter(a => a.sev >= 3 || a.head), week = items.filter(a => !now.includes(a) && (a.sev === 2 || a.act[0] === 'check')), later = items.filter(a => !now.includes(a) && !week.includes(a));
+  return {now:now.sort((a, b) => b.sev - a.sev), week, later};
+}
+function actRow(a, two){
+  const c = a.act && a.act[0] === 'defect' && a.act[1] ? Store.get('fcheck', a.act[1]) : null, esc0 = c && c.safety && !c.fixed ? escState(c) : null, l = esc0 ? esc0.level || {} : null;
+  const escLine = esc0 ? `<div class="m fl-escl">${esc0.overdue ? '<b>Repair overdue</b>' : esc0.ack ? 'Acknowledged by ' + esc(esc0.ack.by) + (esc0.ack.plan ? ': ' + esc(esc0.ack.plan) : '') : '<b>Not acknowledged</b>'} · open ${hrs(esc0.hours)} · escalated to <b>${esc(l.title || '')}${l.name ? ' (' + esc(l.name) + ')' : ''}</b>${esc0.nextIn != null ? ' · goes to ' + esc(esc0.nextTitle) + ' in ' + hrs(esc0.nextIn) : ''}
+    <div class="rf-tools" style="margin-top:4px">${esc0.ack && !esc0.overdue ? '' : `<button class="rf-btn sm green" data-esack="${esc(c.id)}">✓ Acknowledge</button>`}<button class="rf-btn sm wa" data-esn="${esc(c.id)}">💬 WhatsApp ${esc(l.title || '')}</button></div></div>` : '';
+  return `<div class="fl-act s${a.sev}"><div class="i">${a.icon}</div><div class="x">${two && a.head ? `<div class="a">${esc(a.head[0])}</div><div class="b">${esc(a.head[1])}</div>` : `<div class="b">${esc(a.text)}</div>`}${escLine}</div>${a.act && ACT_BTN[a.act[0]] ? `<button class="rf-btn sm ${a.sev >= 3 ? 'red' : ''}" data-fact="${esc(a.act[0])}" data-fid="${esc(a.act[1] || '')}">${esc(ACT_BTN[a.act[0]])}</button>` : ''}</div>`;
+}
+function hTile(label, val, sub, cls, go){ return `<button class="fl-hk ${cls || ''}" data-fgo="${esc(go)}"><span class="l">${esc(label)}</span><span class="v">${val}</span><span class="s">${esc(sub || '')}</span></button>`; }
+function myDayHtml(){
+  const d = meDriver(); const mine = d ? fvList().filter(t => t.driverId === d.id || vehAuth(t).includes(d.id)) : [];
+  const done = new Set(Store.list('fcheck').filter(c => c.date === today()).map(c => c.vehicleId));
+  return `<div class="card fl-hero fl-dash"><div class="fl-dhead"><div><div class="t1">${esc(d ? 'Good day, ' + d.name.split(' ')[0] : fleetName())}</div><div class="t2">My day · ${esc(fmtDate(today()))}</div></div><div class="ic">🚚</div></div>
+    ${mine.map(t => { const g = isGrounded(t.id), od = openDefects(t.id); return `<div class="fl-act ${g ? 's4' : done.has(t.id) ? 's0' : 's2'}"><div class="i">${g ? '⛔' : done.has(t.id) ? '✅' : '📋'}</div><div class="x"><div class="a">${esc(fvShort(t))} ${esc(t.model || '')}</div><div class="b">${g ? 'GROUNDED — do not drive' : done.has(t.id) ? 'Inspected today' + (od.length ? ' · ' + od.length + ' defect(s) reported' : '') : 'Daily inspection not done yet'}</div></div>${!g && !done.has(t.id) ? `<button class="rf-btn sm green" data-fmine="${esc(t.id)}">Inspect now</button>` : ''}</div>`; }).join('') || `<p class="rf-note">${d ? 'No vehicle is assigned to you yet — ask your fleet manager.' : 'Your login is not linked to a driver record yet — ask your fleet manager to add you under Drivers with the same name or email.'}</p>`}
+    <div class="rf-tools fl-quick"><button class="rf-btn green" data-fq="check">📋 Daily check</button><button class="rf-btn" data-fq="fuel">⛽ Fuel</button><button class="rf-btn" data-fq="trip">🛣 Trip</button><button class="rf-btn" data-fq="inc">⚠ Incident</button></div></div>`;
+}
+renderFleetHome = function(){
+  const v = $('view-home'); if(!v) return;
+  if(isDriverUser()){ v.innerHTML = myDayHtml(); bindDash(v); return; }
+  const k = dashKpis(), G = dashItems(), p = periodOf('month'), spent = k.s.cost, b = N((Store.setting().fleetBudget || {}).monthly);
+  const months = Array.from({length:6}, (_, i) => { const f = addMonths(today().slice(0, 8) + '01', i - 5); return {f, t:addDays(addMonths(f, 1), -1), label:new Date(f + 'T12:00:00').toLocaleDateString('en-GB', {month:'short'})}; });
+  const all6 = costEntries(months[0].f, months[5].t), crit = critDefects().length;
+  const nNow = G.now.length, status = nNow ? `<b>${nNow}</b> thing${nNow === 1 ? '' : 's'} to act on now` + (G.week.length ? ` · ${G.week.length} this week` : '') : (G.week.length ? `Nothing urgent · ${G.week.length} to plan this week` : 'Everything is in order');
+  let h = `<div class="card fl-hero fl-dash"><div class="fl-dhead"><div><div class="t1">${esc(fleetName())}</div><div class="t2">Fleet performance dashboard · ${esc(fmtDate(today()))}</div></div><div class="ic">🚚</div></div>
+    <div class="fl-status ${nNow ? 'bad' : G.week.length ? 'warn' : 'good'}">${nNow ? '🔴' : G.week.length ? '🟠' : '🟢'} ${status}</div>
+    <div class="fl-hgrid">${hTile('Vehicles available', k.available + ' / ' + k.total, k.grounded ? k.grounded + ' grounded' : k.repair ? k.repair + ' in repair' : 'all in service', k.grounded ? 'bad' : k.repair ? 'warn' : 'good', 'fvehicles')}
+      ${hTile('Inspections today', fPct(k.checks), 'vehicles in service', goodCls(k.checks, 0.9, 0.6), 'fchecks')}
+      ${hTile('Maintenance overdue', k.overdueV, k.overdueV ? 'vehicle' + (k.overdueV === 1 ? '' : 's') : 'none', k.overdueV ? 'bad' : 'good', 'fservice')}
+      ${hTile('Spent this month', shortMoney(spent), b ? nf(spent / b * 100) + '% of budget' : 'no budget set', b ? (spent > b ? 'bad' : spent > b * 0.9 ? 'warn' : 'good') : '', 'freports')}</div>
+    <div class="rf-tools fl-quick"><button class="rf-btn green" data-fq="check">📋 Daily check</button><button class="rf-btn" data-fq="fuel">⛽ Fuel</button><button class="rf-btn" data-fq="svc">🔧 Service</button><button class="rf-btn" data-fq="inc">⚠ Incident</button><button class="rf-btn red" data-fq="rob">📤 Job to Robotik Fix</button></div></div>`;
+  h += `<div class="card fl-urgent"><h2>ACT NOW — IMMEDIATE MANAGEMENT ATTENTION${G.now.length ? ' (' + G.now.length + ')' : ''}</h2>${G.now.map(a => actRow(a, true)).join('') || '<p class="rf-note">✅ Nothing needs immediate attention.</p>'}</div>`;
+  if(G.week.length) h += `<div class="card fl-week"><h2>THIS WEEK (${G.week.length})</h2>${G.week.slice(0, 8).map(a => actRow(a)).join('')}${G.week.length > 8 ? `<details><summary>${G.week.length - 8} more</summary>${G.week.slice(8).map(a => actRow(a)).join('')}</details>` : ''}</div>`;
+  const rob = (fleetFeed && fleetFeed.orders) || [], openJobs = rob.filter(o => !['done', 'cancelled'].includes(o.status)), pq = ((fleetFeed && fleetFeed.quotes) || []).filter(q => q.status === 'pending');
+  h += `<details class="card fl-more"><summary>📊 More — all indicators, spending, Robotik Fix${G.later.length ? ' and ' + G.later.length + ' lower-priority notice' + (G.later.length === 1 ? '' : 's') : ''}</summary>
+    <div class="fl-kgrid">${kTile('Total vehicles', k.total)}${kTile('Available', k.available, 'good')}${kTile('Under repair', k.repair, k.repair ? 'warn' : '')}
+      ${kTile('Grounded', k.grounded, k.grounded ? 'bad' : 'good')}${kTile('Availability', fPct(k.availPct), goodCls(k.availPct, 0.9, 0.8), 'this month')}${kTile('PM compliance', fPct(k.pm), goodCls(k.pm, 0.9, 0.75), 'vehicles with no overdue maintenance')}
+      ${kTile('Service overdue', k.overdueV, k.overdueV ? 'bad' : 'good')}${kTile('Checks completed', fPct(k.checks), goodCls(k.checks, 0.9, 0.6), 'today, vehicles in service')}${kTile('Documents expiring', k.docs, k.docs ? 'warn' : 'good', 'within 30 days or expired')}</div>
+    ${budgetHtml()}
+    ${G.later.length ? wrap('LOWER-PRIORITY NOTICES', G.later.map(a => actRow(a)).join('')) : ''}
+    <div class="card"><h2>SPENDING — LAST 6 MONTHS</h2>${svgStacked(months.map(m => ({label:m.label, parts:fSumBy(all6.filter(c => fInR(c.date, m.f, m.t)), 'cat')})), {title:'Fleet spending by month and category'})}
+      ${svgBars(k.s.rows.filter(r => r.cost).sort((a, b) => b.cost - a.cost).map(r => [fvShort(r.v), r.cost]), {title:'This month: spending per vehicle (top 10)'})}<p class="rf-note">Daily, weekly, monthly and annual reports are in the <b>Reports</b> tab.</p></div>
+    ${wrap('🔧 ROBOTIK FIX', !partnerCode() ? '<p class="rf-note">Enter the code Robotik Fix gave you (Robotik Fix tab) to send jobs and follow them here.</p>' :
+      `${fleetKpis([['Open jobs', openJobs.length], ['Quotes to approve', pq.length, pq.length ? 'neg' : ''], ['Owed to Robotik Fix', money((fleetFeed && fleetFeed.balance) || 0)]])}<div class="rf-tools"><button class="rf-btn" data-fq="robjobs">Open jobs & quotes</button><button class="rf-btn grey" data-fq="health">🩺 Book a health assessment</button></div>`)}</details>`;
+  v.innerHTML = h; try{ applyRoleClass(); }catch(e){}
+  bindDash(v); if(crit) bindEsc(v);
+  if($('fbSet')) $('fbSet').onclick = editBudget;
+  try{ const more = v.querySelector('.fl-more'); const open = localStorage.getItem('rf3_dash_more') === '1'; if(open) more.open = true; more.addEventListener('toggle', () => { try{ localStorage.setItem('rf3_dash_more', more.open ? '1' : '0'); }catch(e){} }); }catch(e){}
+  if(partnerCode() && Date.now() - fleetFeedAt > 60000) loadFleetFeed().then(() => { if(curTab === 'home') renderFleetHome(); });
+  try{ skinHome(); }catch(e){}
+};
+function bindDash(v){
+  bindAlertActs(v);
+  bind(v, '[data-fact="quote"]', 'click', () => { robSeg = 'jobs'; showTab('frobotik'); });
+  bind(v, '[data-fact="fbudget"]', 'click', () => editBudget());
+  bind(v, '[data-fgo]', 'click', el => showTab(el.dataset.fgo));
+  bind(v, '[data-fmine]', 'click', el => dailyCheck(el.dataset.fmine));
+  bind(v, '[data-fq]', 'click', el => { const q = el.dataset.fq; if(q === 'check') dailyCheck(); else if(q === 'fuel') editFuel(); else if(q === 'svc') editService(); else if(q === 'trip') editTrip(); else if(q === 'inc'){ iEdit = {}; iPhotos = []; showTab('fincidents'); }
+    else if(q === 'health'){ robSeg = 'send'; window.__robSvc = 'health'; showTab('frobotik'); } else { robSeg = q === 'rob' ? 'send' : 'jobs'; showTab('frobotik'); } });
+}
+if(FLEET){
+  renderHome = renderFleetHome;
+  (function(){ if($('rfDash90Css')) return; const s = document.createElement('style'); s.id = 'rfDash90Css';
+    s.textContent = `.fl-status{margin:10px 0 8px;padding:9px 12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.92);color:#0b2a6b}.fl-status.bad{border-left:5px solid #dc2626}.fl-status.warn{border-left:5px solid #d97706}.fl-status.good{border-left:5px solid #16a34a}
+    .fl-hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}@media(min-width:700px){.fl-hgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    .fl-hk{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;border-radius:12px;padding:10px 12px;background:#fff;color:#0b0b0b;cursor:pointer;border-left:5px solid #cbd5e1;font:inherit}
+    .fl-hk.good{border-left-color:#16a34a}.fl-hk.warn{border-left-color:#d97706}.fl-hk.bad{border-left-color:#dc2626}.fl-hk .l{font-size:11px;font-weight:bold;color:#52514e;text-transform:uppercase;letter-spacing:.3px}.fl-hk .v{font-size:22px;font-weight:bold;margin:2px 0}.fl-hk .s{font-size:12px;color:#52514e}
+    .fl-act{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 6px;border-top:1px solid #eef1f5}.fl-act:first-of-type{border-top:0}.fl-act .i{font-size:20px;text-align:center}.fl-act .a{font-weight:bold;color:#1F3864}.fl-act .b{font-size:14px}
+    .fl-act.s4,.fl-act.s3{background:#fff6f6}.fl-act.s2{background:#fffbf2}.fl-more>summary{cursor:pointer;font-weight:bold;color:#1F3864;padding:4px 0;font-size:15px}.fl-more[open]>summary{margin-bottom:8px}.fl-week details summary{cursor:pointer;color:#1F3864;font-weight:bold;margin-top:6px}`;
+    document.head.appendChild(s); })();
+}
+Object.assign(window.RF = window.RF || {}, {dashItems});
+
+/* ===================== PRIVACY & DATA PROTECTION (v9.0) — Nigeria Data Protection Act 2023 =====================
+   Fleet Manager and partner-garage apps:
+   • Setup → 🔒 Privacy & data: who can see the company's data, what goes to Robotik Fix (and the switch for it),
+     driver privacy notice (printable, with the date each driver received it), retention rules with a preview,
+     export of everything, a data-incident log, closing the account (all records, history, photos and logins deleted)
+     or erasing a phone that is not on a shared database.
+   • Fleet Cloud photos are private: the app shows them with short-lived signed links (needs SQL update 9.0).
+   • Unsent changes stay with the login that made them (see Cloud.myOutbox in core). */
+const TERMS_VERSION = '2026-12';
+function legalUrl(page){ return (EDITION === 'robotik' ? '' : '../') + 'legal/' + page + '.html'; }
+const RET_DEF = {keepYears:6, leftMonths:12, dutyMonths:24};
+function retCfg(){ return Object.assign({}, RET_DEF, Store.setting().retention || {}); }
+
+/* ---------- private photos in the Fleet Cloud: signed links ---------- */
+const SIGNED = new Map();
+const PUB_RX = /\/storage\/v1\/object\/public\/rf-media\/([^"'?\s)]+)/;
+function needsSigning(){ return FLEET && typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud; }
+async function signedUrl(path){
+  const c = SIGNED.get(path); if(c && c.exp > Date.now() + 60000) return c.url;
+  const r = await fetch(Cloud.cfg.url + '/storage/v1/object/sign/rf-media/' + path, {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
+  if(!r.ok) throw new Error('sign ' + r.status); const j = await r.json(), rel = j.signedURL || j.signedUrl || '';
+  const url = /^https?:/.test(rel) ? rel : Cloud.cfg.url + '/storage/v1' + (rel.startsWith('/') ? '' : '/') + rel;
+  SIGNED.set(path, {url, exp:Date.now() + 3500 * 1000}); return url;
+}
+async function signHtml(html){
+  if(!needsSigning() || !PUB_RX.test(html)) return html;
+  const paths = [...new Set([...html.matchAll(new RegExp(PUB_RX.source, 'g'))].map(m => m[1]))];
+  for(const p of paths){ try{ const u = await signedUrl(decodeURIComponent(p)); html = html.split(Cloud.cfg.url + '/storage/v1/object/public/rf-media/' + p).join(u); }catch(e){} }
+  return html;
+}
+function signImages(root){
+  if(!needsSigning()) return;
+  (root.querySelectorAll ? root.querySelectorAll('img[src*="/storage/v1/object/public/rf-media/"]') : []).forEach(img => {
+    if(img.dataset.rfsig) return; const m = PUB_RX.exec(img.getAttribute('src') || ''); if(!m) return; img.dataset.rfsig = '1';
+    signedUrl(decodeURIComponent(m[1])).then(u => { img.src = u; }).catch(() => { img.dataset.rfsig = ''; }); });
+}
+if(FLEET){
+  try{ new MutationObserver(ms => { if(!needsSigning()) return; ms.forEach(m => m.addedNodes.forEach(n => { if(n.nodeType === 1){ if(n.tagName === 'IMG') signImages(n.parentNode || n); else signImages(n); } })); }).observe(document.documentElement, {childList:true, subtree:true}); }catch(e){}
+  printHtmlDoc = (orig => function(inner, title, a5){
+    if(!needsSigning() || !PUB_RX.test(inner)) return orig.apply(this, arguments);
+    const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
+    try{ w.document.write('<p style="font-family:sans-serif;padding:20px">Preparing the report…</p>'); }catch(e){}
+    signHtml(inner).then(html => { const o = window.open; window.open = () => w; try{ w.document.open(); orig.call(this, html, title, a5); } finally { window.open = o; } });
+  })(printHtmlDoc);
+  shareHtmlPdf = (orig => async function(inner){ const a = [...arguments]; a[0] = await signHtml(inner); return orig.apply(this, a); })(shareHtmlPdf);
+}
+
+/* ---------- driver privacy notice ---------- */
+function driverNoticeHtml(){
+  const co = (mode === 'cloud' && Cloud.fleetInfo && Cloud.fleetInfo.name) || fleetName(), b = (COMPANIES[0] || {}), contact = [b.tel, b.email].filter(Boolean).join(' · ');
+  const li = a => '<ul>' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+  return `<div style="font-family:Arial,sans-serif;font-size:12.5px;line-height:1.45;color:#111;max-width:720px">
+    <h2 style="margin:0 0 2px;color:#1F3864">${esc(co)}</h2><div style="color:#555">${esc(b.address || '')}${contact ? ' · ' + esc(contact) : ''}</div>
+    <h1 style="font-size:20px;margin:14px 0 6px">Privacy notice for drivers and fleet staff</h1>
+    <p>${esc(co)} (“we”) uses Robotik Fleet Manager to run our vehicles safely and lawfully. This notice explains what we record about you, why, who can see it and your rights under the Nigeria Data Protection Act 2023.</p>
+    <h3>What we record</h3>${li(['Your name, staff number, phone number and next of kin', 'Your driving licence number, class and expiry date, licence verification result, and medical / eye-test due dates', 'Daily vehicle inspections you submit, fuel you buy, trips, odometer readings and the times you clock on and off duty, including breaks', 'Accidents, incidents and traffic offences involving the vehicles you drive, with photos and statements', 'Driver performance scores worked out from these records'])}
+    <h3>Why we use it</h3>${li(['To make sure only qualified, licensed and fit drivers use our vehicles, and that unsafe vehicles are not driven (legal obligation and your safety)', 'To manage your work: assigning vehicles, hours of duty and rest, fuel and expenses (performance of your employment or service contract)', 'To investigate incidents, deal with insurers and the authorities, and protect our property (legitimate interests and legal claims)'])}
+    <p>We do not use these records for any unrelated purpose and we do not sell them.</p>
+    <h3>Who can see it</h3>${li(['People in our company that we give a login to, according to their role (for example fleet managers and administrators)', 'Robotik Fix Automobile Services Ltd, which provides the software and keeps the records for us on secure servers. Robotik Fix may only use them to provide the service to us and must keep them confidential.', 'When we send a vehicle to a workshop, the workshop receives the vehicle details and the problem — not your personal records', 'Insurers, the police or courts when the law requires it or to deal with a claim'])}
+    <h3>How long we keep it</h3><p>Operating records (inspections, fuel, trips, maintenance, incidents) are kept for ${esc(String(retCfg().keepYears))} years. Clock-on/clock-off records are kept for ${esc(String(retCfg().dutyMonths))} months. When you leave, your personal details are removed from the system ${esc(String(retCfg().leftMonths))} months after your last day, unless we need them for an open claim or legal case.</p>
+    <h3>Your rights</h3><p>You can ask to see the information we hold about you, have mistakes corrected, object to a use you disagree with, or ask for it to be deleted when we no longer need it. You can also complain to the Nigeria Data Protection Commission (ndpc.gov.ng). To make a request, contact ${esc(Store.setting().privacyContact || 'our fleet manager')}.</p>
+    <p style="margin-top:28px">I have received and read this notice.</p><p>Name: ______________________ &nbsp; Signature: ______________ &nbsp; Date: __________</p></div>`;
+}
+/* ---------- retention ---------- */
+function retentionPlan(){
+  const c = retCfg(), cut = addMonths(today(), -12 * N(c.keepYears)), dutyCut = addMonths(today(), -N(c.dutyMonths)), leftCut = addMonths(today(), -N(c.leftMonths));
+  const old = []; ['ffuel', 'ftrip', 'fcheck', 'fservice', 'fcost', 'fincident', 'fhealth', 'fdown', 'tyreevent', 'freq', 'fassign'].forEach(k => Store.list(k).forEach(x => { const d = String(x.date || x.when || x.from || x.at || x.createdAt || '').slice(0, 10); if(d && d < cut && !(k === 'fcheck' && x.defects && !x.fixed) && !(k === 'fincident' && x.status !== 'closed')) old.push([k, x.id]); }));
+  Store.list('fduty').forEach(x => { if(x.end && String(x.end).slice(0, 10) < dutyCut) old.push(['fduty', x.id]); });
+  const left = Store.list('fdriver').filter(d => d.status === 'left' && !d.anonymised && (d.leftOn || String(d._at || '').slice(0, 10) || '9999') < leftCut);
+  return {c, cut, old, left};
+}
+async function applyRetention(){
+  if(!can('admin')){ toast('Only an admin can apply the retention rules.', true); return; }
+  const P = retentionPlan(); if(!P.old.length && !P.left.length){ toast('Nothing is due for deletion.'); return; }
+  if(!(await askConfirm(`Delete ${P.old.length} record(s) older than the retention period and remove the personal details of ${P.left.length} former driver(s)? This cannot be undone. Download a full export first if you may need them.`))) return;
+  const cloud = mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud;
+  P.left.forEach(d => { const nm = 'Former driver ' + String(d.id).slice(-4).toUpperCase();
+    Store.put('fdriver', {id:d.id, name:nm, status:'left', anonymised:today(), leftOn:d.leftOn || ''});
+    ['fcheck', 'fduty', 'ffuel', 'ftrip'].forEach(k => Store.list(k).filter(x => x.driverId === d.id && x.driverName && x.driverName !== nm).forEach(x => Store.put(k, Object.assign({}, x, {driverName:nm})))); });
+  const ids = P.old.map(x => x[1]);
+  if(cloud){ try{ await Cloud.flush(); for(let i = 0; i < ids.length; i += 1000) await Cloud.rest('POST', 'rpc/fc_erase_records', {p_ids:ids.slice(i, i + 1000)});
+      const anon = P.left.map(d => d.id); if(anon.length){ await Cloud.flush(); await Cloud.rest('POST', 'rpc/fc_erase_history', {p_ids:anon}); }
+      for(const [k, id] of P.old){ bucket(k).delete(id); try{ await idbDel('records', id); }catch(e){} }
+      emit(['*']); }catch(e){ toast('Not finished: ' + e.message + (/fc_erase|function/i.test(e.message) ? ' — run the database update 9.0 first.' : ''), true); return; } }
+  else if(mode === 'cloud') P.old.forEach(([k, id]) => Store.remove(k, id));
+  else { const ks = new Set(); P.old.forEach(([k, id]) => { bucket(k).delete(id); ks.add(k); }); ks.forEach(k => saveLocal(k)); emit([...ks]); }
+  Store.saveSetting({retentionRun:{at:nowIso(), by:myName() || 'admin', deleted:ids.length, anonymised:P.left.length}});
+  toast('Retention applied: ' + ids.length + ' record(s) deleted, ' + P.left.length + ' former driver(s) anonymised.'); renderSetup();
+}
+/* ---------- close the account / erase this phone ---------- */
+async function listMedia(prefix){
+  const out = []; const go = async p => { const r = await fetch(Cloud.cfg.url + '/storage/v1/object/list/rf-media', {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':'application/json'}, body:JSON.stringify({prefix:p, limit:1000, offset:0})});
+    if(!r.ok) return; const items = await r.json(); for(const it of items){ if(it.id) out.push(p + it.name); else if(out.length < 20000) await go(p + it.name + '/'); } };
+  await go(prefix); return out;
+}
+async function closeAccount(){
+  if(!can('admin')){ toast('Only an admin can close the account.', true); return; }
+  const cloud = mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud, name = cloud ? ((Cloud.fleetInfo && Cloud.fleetInfo.name) || fleetName()) : fleetName();
+  const typed = await promptText(cloud ? `Close the account: ALL records, history, photos and logins of “${name}” will be permanently deleted for everyone. Download the export first. Type the company name to confirm:` : 'Erase ALL records on this phone? Type ERASE to confirm:', '');
+  if(typed === null) return;
+  if(!cloud){ if(typed.trim().toUpperCase() !== 'ERASE'){ toast('Not erased — type ERASE to confirm.', true); return; }
+    LOCAL_KINDS.forEach(k => { bucket(k).clear(); saveLocal(k); }); try{ setDocsLocal([]); }catch(e){} try{ ['rf3_trial_lead', PCODE_KEY].forEach(k => localStorage.removeItem(k)); }catch(e){}
+    emit(['*']); toast('All records were erased from this phone.'); renderSetup(); return; }
+  if(lc(typed.trim()) !== lc(String(name).trim()) && typed.trim().toUpperCase() !== String((Cloud.fleetInfo || {}).code || '#').toUpperCase()){ toast('Not closed — the name did not match.', true); return; }
+  try{
+    toast('Deleting photos…'); const files = Cloud.fleetId ? await listMedia(Cloud.fleetId + '/') : [];
+    for(let i = 0; i < files.length; i += 100) await fetch(Cloud.cfg.url + '/storage/v1/object/rf-media', {method:'DELETE', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':'application/json'}, body:JSON.stringify({prefixes:files.slice(i, i + 100)})});
+    const r = await Cloud.rest('POST', 'rpc/fc_close_account', {p_confirm:typed.trim()});
+    try{ await idbClear('outbox'); }catch(e){}
+    await clearDeviceData(); try{ localStorage.removeItem(CFG_KEY); localStorage.removeItem(PCODE_KEY); }catch(e){}
+    Cloud.stopPolling(); Cloud.saveSess(null); Cloud.cfg = null; mode = 'local'; me = null;
+    toast('Account closed: ' + ((r && r.records) || 0) + ' records, ' + files.length + ' photos and ' + ((r && r.users) || 0) + ' logins deleted.'); setTimeout(() => location.reload(), 2500);
+  }catch(e){ toast('Not closed: ' + e.message + (/fc_close_account|function/i.test(e.message) ? ' — run the database update 9.0 first.' : ''), true); }
+}
+/* ---------- data incident log ---------- */
+function editDataIncident(id){
+  const x = id ? Store.get('fdatainc', id) : {found:nowIso().slice(0, 16), status:'open'};
+  formModal(id ? 'Data incident' : 'Record a data incident', [
+    {k:'found', label:'When it was discovered', type:'datetime-local', half:true}, {k:'status', label:'Status', type:'select', opts:[['open', 'Open'], ['contained', 'Contained'], ['closed', 'Closed']], half:true},
+    {k:'what', label:'What happened', type:'textarea', rows:2, req:true, ph:'e.g. phone with the app lost; wrong person given a login; file sent to the wrong email'},
+    {k:'data', label:'What information and whose', type:'textarea', rows:2, ph:'e.g. drivers\' names and phone numbers, 12 people'},
+    {k:'risk', label:'Risk to the people affected', type:'select', opts:['Low — unlikely to harm anyone', 'Medium', 'High — could cause harm (identity, safety, money)'], half:true},
+    {k:'actions', label:'What we did to contain it', type:'textarea', rows:2, ph:'e.g. signed the phone out of every device, changed passwords'},
+    {k:'ndpc', label:'Reported to NDPC (date, reference)', half:true}, {k:'told', label:'People affected told (date / how)', half:true},
+    {k:'robotik', label:'Robotik Fix informed (date)', half:true}, {k:'by', label:'Recorded by', half:true, def:myName() || ''}
+  ], x, v => { Store.put('fdatainc', Object.assign({}, x, v)); toast('Data incident saved.'); renderSetup(); });
+}
+/* ---------- the Setup card ---------- */
+function privacyCardHtml(){
+  const s = Store.setting(), cloud = mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud, adm = can('admin'), mgr = can('cashier'), P = FLEET ? retentionPlan() : null, c = retCfg();
+  const ds = FLEET ? fdList() : [], noticed = ds.filter(d => d.noticeDate).length, inc = Store.list('fdatainc').sort((a, b) => String(b.found).localeCompare(String(a.found)));
+  const acc = s.termsAccepted;
+  return `<div class="card" id="rfPriv"><h2>🔒 PRIVACY &amp; DATA</h2>
+    <div class="fl-privwho"><b>Who can see your ${FLEET ? 'fleet' : 'garage'} records</b><ul>
+      <li>Only people you add to your account, by role. ${cloud ? 'Other companies in the ' + esc(TC.name) + ' can never see them — the database itself keeps each company apart.' : 'They are kept on this phone' + (mode === 'cloud' ? ' and your own team database.' : '.')}</li>
+      ${FLEET ? `<li><b>Robotik Fix</b> receives only what you send: jobs (vehicles, the problem, your contact) and quote approvals${s.fleetShareDue ? ', and the list of vehicles due for service (switched on below)' : ''}. ${cloud ? 'As the operator of the Fleet Cloud it sees only your company name, number of users and vehicles and the date of last use — not your records — and its staff open your records only with your written permission to fix a problem.' : ''}</li>` : ''}</ul>
+      <div class="rf-tools"><a class="rf-btn grey sm" href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a><a class="rf-btn grey sm" href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a></div>
+      ${acc ? `<p class="rf-note">Terms accepted on ${esc(fmtDate(String(acc.at).slice(0, 10)))} by ${esc(acc.by || '')}.</p>` : ''}</div>
+    ${FLEET ? `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="pvShare"${s.fleetShareDue ? ' checked' : ''}${mgr ? '' : ' disabled'} style="width:20px;height:20px;flex:none"> <span>Share our list of vehicles due for service, worn tyres and open defects with Robotik Fix so they can offer the work (plates, models, km and the fault — no driver details).</span></label>
+    <div class="field"><label for="pvContact">Who drivers contact about their data</label><input id="pvContact" value="${esc(s.privacyContact || '')}" placeholder="e.g. HR manager, hr@company.com, 0803…"${adm ? '' : ' disabled'}></div>
+    <h3 class="fl-h3">Drivers' privacy notice</h3><p class="rf-note">Give every driver the notice (print it, or send it on WhatsApp) and record the date in Drivers → Edit. ${ds.length ? `<b>${noticed} of ${ds.length}</b> drivers have a date recorded.` : ''}</p>
+    <div class="rf-tools"><button class="rf-btn grey" id="pvNotice">📄 Driver privacy notice</button></div>
+    <h3 class="fl-h3">Keeping and deleting records</h3>
+    <div class="grid2"><div class="field"><label for="pvKeep">Keep operating records (years)</label><input id="pvKeep" type="number" min="1" value="${esc(String(c.keepYears))}"${adm ? '' : ' disabled'}></div><div class="field"><label for="pvDuty">Keep clock-on/off records (months)</label><input id="pvDuty" type="number" min="1" value="${esc(String(c.dutyMonths))}"${adm ? '' : ' disabled'}></div></div>
+    <div class="field"><label for="pvLeft">Remove a former driver's personal details after (months)</label><input id="pvLeft" type="number" min="0" value="${esc(String(c.leftMonths))}"${adm ? '' : ' disabled'}></div>
+    <p class="rf-note">Due now: <b>${P.old.length}</b> old record(s) and <b>${P.left.length}</b> former driver(s). Open defects and open incidents are never deleted. ${s.retentionRun ? 'Last applied ' + esc(fmtDate(String(s.retentionRun.at).slice(0, 10))) + ' by ' + esc(s.retentionRun.by) + '.' : ''} Check the periods with your lawyer and tax adviser.</p>
+    ${adm ? `<div class="rf-tools"><button class="rf-btn grey" id="pvSave">Save periods</button><button class="rf-btn" id="pvApply"${P.old.length || P.left.length ? '' : ' disabled'}>Apply now</button></div>` : ''}` : ''}
+    <h3 class="fl-h3">Your data</h3>
+    <div class="rf-tools">${mgr ? '<button class="rf-btn grey" id="pvExport">⬇ Download everything (JSON)</button>' : ''}${adm ? `<button class="rf-btn red" id="pvClose">${cloud ? '🗑 Close our account' : '🗑 Erase all records on this phone'}</button>` : ''}</div>
+    <p class="rf-note">The export holds every record — keep it safe. ${cloud ? 'Closing the account deletes all records, history, photos and logins for everyone in your company, permanently.' : ''}</p>
+    <h3 class="fl-h3">Data incidents</h3><p class="rf-note">A lost phone, a login given to the wrong person, records sent to the wrong place: record it here at once, contain it, and tell Robotik Fix. Where people could be harmed, the law expects the Nigeria Data Protection Commission to be told within 72 hours.</p>
+    ${inc.slice(0, 5).map(x => `<div class="rf-row" data-pvinc="${esc(x.id)}" style="cursor:pointer"><div class="t"><span>${esc(String(x.found || '').replace('T', ' '))}</span><span class="rf-badge ${x.status === 'closed' ? 'green' : 'red'}">${esc(x.status || '')}</span></div><div class="m">${esc(x.what || '')}</div></div>`).join('')}
+    <div class="rf-tools">${mgr ? '<button class="rf-btn grey" id="pvInc">＋ Record a data incident</button>' : ''}<button class="rf-btn wa" id="pvWa">💬 Tell Robotik Fix</button></div></div>`;
+}
+function bindPrivacy(){
+  const q = id => $(id);
+  if(q('pvShare')) q('pvShare').onchange = async e => { Store.saveSetting({fleetShareDue:e.target.checked}); if(e.target.checked){ try{ await shareDueNow(true); }catch(x){} } toast(e.target.checked ? 'Sharing switched on.' : 'Sharing switched off — Robotik Fix no longer receives the due list.'); renderSetup(); };
+  if(q('pvContact')) q('pvContact').onchange = e => Store.saveSetting({privacyContact:e.target.value.trim()});
+  if(q('pvNotice')) q('pvNotice').onclick = () => printHtmlDoc(driverNoticeHtml(), 'Privacy notice for drivers');
+  if(q('pvSave')) q('pvSave').onclick = () => { const r = {keepYears:Math.max(1, N(q('pvKeep').value) || 6), dutyMonths:Math.max(1, N(q('pvDuty').value) || 24), leftMonths:Math.max(0, N(q('pvLeft').value))}; Store.saveSetting({retention:r}); toast('Retention periods saved.'); renderSetup(); };
+  if(q('pvApply')) q('pvApply').onclick = applyRetention;
+  if(q('pvExport')) q('pvExport').onclick = () => { try{ downloadBackup(); }catch(e){ toast(e.message, true); } };
+  if(q('pvClose')) q('pvClose').onclick = closeAccount;
+  if(q('pvInc')) q('pvInc').onclick = () => editDataIncident();
+  bind($('rfPriv'), '[data-pvinc]', 'click', el => editDataIncident(el.dataset.pvinc));
+  if(q('pvWa')) q('pvWa').onclick = () => openWhatsApp(HQ.wa, `DATA INCIDENT — ${fleetName()}\nWhat happened: \nWhen discovered: \nWhat information / whose: \nWhat we have done: \nContact: ${myName() || ''}`);
+}
+if(TENANT){
+  renderSetup = (orig => function(){ const r = orig.apply(this, arguments);
+    try{ const box = $('rfSetupCards') || $('view-sync'); const old = $('rfPriv'); if(old) old.remove();
+      if(box){ const d = document.createElement('div'); d.innerHTML = privacyCardHtml(); box.appendChild(d.firstElementChild); bindPrivacy(); } }catch(e){ console.error(e); }
+    return r; })(renderSetup);
+}
+if(FLEET){
+  // driver form: when the privacy notice was given; the day a driver leaves is recorded for retention
+  editDriver = (orig => function(id){ const r = orig.apply(this, arguments); try{ const box = $('rfModal'), d = id ? fd(id) : null, btns = box && box.querySelector('.btns');
+      if(btns && !box.querySelector('#edNotice')){ btns.insertAdjacentHTML('beforebegin', `<div class="field"><label for="edNotice">Privacy notice given on</label><input id="edNotice" type="date" value="${esc((d && d.noticeDate) || '')}"><div class="rf-note">Setup → Privacy &amp; data → Driver privacy notice</div></div>`);
+        const sv = box.querySelector('#rfMs'), h = sv.onclick; sv.onclick = async function(){ const nd = box.querySelector('#edNotice').value, nm = (box.querySelector('#rfF_0') || {}).value; await h.apply(this, arguments);
+          const x = id ? fd(id) : Store.list('fdriver').filter(z => lc(z.name) === lc(String(nm || '').trim())).sort((a, b) => String(b._at || '').localeCompare(String(a._at || '')))[0];
+          if(x && (x.noticeDate || '') !== nd) Store.put('fdriver', Object.assign({}, x, {noticeDate:nd})); }; } }catch(e){} return r; })(editDriver);
+  listeners.push(kinds => { if(!(kinds || []).some(k => k === 'fdriver' || k === '*') || !can('cashier')) return; try{ Store.list('fdriver').forEach(d => { if(d.status === 'left' && !d.leftOn && !d.anonymised) Store.put('fdriver', Object.assign({}, d, {leftOn:today()})); }); }catch(e){} });
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ if(can('admin')){ const P = retentionPlan(); if(P.old.length || P.left.length) out.push({sev:1, icon:'🔒', text:`Retention: ${P.old.length} old record(s) and ${P.left.length} former driver(s) are due for deletion (Setup → Privacy & data)`, act:['priv', '']}); }
+      Store.list('fdatainc').filter(x => x.status === 'open').forEach(x => out.push({sev:3, icon:'🔒', text:'Open data incident: ' + (x.what || ''), act:['priv', ''], head:['Data incident', String(x.what || '').slice(0, 90)]})); }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+  bindAlertActs = (orig => function(v){ orig.apply(this, arguments); bind(v, '[data-fact="priv"]', 'click', () => { showTab('sync'); setTimeout(() => { const c = $('rfPriv'); if(c) c.scrollIntoView({block:'start'}); }, 300); }); })(bindAlertActs);
+  ACT_BTN.priv = 'Privacy & data';
+}
+// sign-up: the Terms and Privacy Policy, and who is responsible for telling staff
+if(TENANT){
+  fleetCloudCardHtml = (orig => function(){ let h = orig.apply(this, arguments);
+    return h.replace(/(<input type="checkbox" id="fcAgree"[^>]*>\s*<span>)[\s\S]*?(<\/span>)/, `$1I accept the <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of Use</a> and <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy Policy</a>. Our records are kept by Robotik Fix in the ${esc(TC.name)}, visible only to people we add. We are responsible for telling our ${FLEET ? 'drivers and staff' : 'staff and customers'} how their information is used.$2`); })(fleetCloudCardHtml);
+  fcCreateAccount = (orig => async function(){ const ok = $('fcAgree') && $('fcAgree').checked; const r = await orig.apply(this, arguments);
+    if(ok) try{ Store.saveSetting({termsAccepted:{version:TERMS_VERSION, at:nowIso(), by:($('fcYou') || {}).value || ''}}); }catch(e){} return r; })(fcCreateAccount);
+}
+Object.assign(window.RF = window.RF || {}, {editDriver:id => editDriver(id), retentionPlan, applyRetention, driverNoticeHtml, signHtml, closeAccount, legalUrl});
 
 })();
 </script>

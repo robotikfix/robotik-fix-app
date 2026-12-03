@@ -1,1 +1,1 @@
-{"version": "8.9", "notes": "v8.9: Four Robotik Fix divisions on every document with a Divisions report (Money \u2192 Divisions). Fleet Manager: driver-to-vehicle access, critical defect escalation, fleet utilisation, replacement recommendations and fuel-card statement import."}
+{"version": "9.0", "notes": "v9.0: Privacy & data (Setup): who sees your data, sharing switch, driver privacy notice, retention, export, data-incident log, close account. Action-first fleet dashboard. Fleet Cloud photos private (run database update 9.0)."}
