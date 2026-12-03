@@ -1,4 +1,4 @@
-const CACHE_NAME = 'partner-garage-v8-8';
+const CACHE_NAME = 'partner-garage-v8-9';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
