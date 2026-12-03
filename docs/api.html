@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager API</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
+<h1>Robotik Fleet Manager API</h1><p class="v">Fleet Cloud · version 1 (app 9.1) · for your ERP, fuel-card, telematics or BI systems</p>
+<p>Each company creates its own API keys in <b>Setup → Notifications &amp; integrations</b> (admin only). A key reaches only that company's records. Keys are shown once, stored only as a hash, and can be revoked at any time. Use HTTPS only and keep keys on your server, never in a web page or mobile app.</p>
+<h2>Endpoint and headers</h2>
+<p>All calls are <code>POST</code> requests to your Fleet Cloud address (shown in the app's Setup, e.g. <code>https://xxxx.supabase.co</code>):</p>
+<pre>POST https://&lt;fleet-cloud&gt;.supabase.co/rest/v1/rpc/&lt;function&gt;
+apikey: &lt;the Fleet Cloud publishable key, from Robotik Fix&gt;
+Content-Type: application/json</pre>
+<h2>Read records — fc_api_records</h2>
+<pre>{"p_key": "rfk_…", "p_kind": "ffuel", "p_since": "2026-12-01T00:00:00Z", "p_limit": 500}</pre>
+<p>Returns up to 1,000 records changed after <code>p_since</code>, oldest change first: <code>[{"id", "kind", "deleted", "updated_at", "data"}]</code>. To sync, store the last <code>updated_at</code> you received and pass it next time. <code>p_kind</code> null = all kinds.</p>
+<table><tr><th>Kind</th><th>Records</th><th>Main fields in <code>data</code></th></tr>
+<tr><td>truck</td><td>Vehicles</td><td>plate, fleetNo, model, year, type, status, km, branch, dept (cost centre), insExp, licExp, rwExp, driverId</td></tr>
+<tr><td>fdriver</td><td>Drivers</td><td>name, phone, staffNo, licClass, licExp, status, branch (no PINs — they are never exposed)</td></tr>
+<tr><td>ffuel</td><td>Fuel</td><td>vehicleId, driverId, date, litres, cost, km, full, station, receiptNo, cardRef</td></tr>
+<tr><td>ftrip</td><td>Trips</td><td>vehicleId, driverId, date, from, to, startKm, endKm, purpose, income</td></tr>
+<tr><td>fservice</td><td>Services and repairs</td><td>vehicleId, date, km, type, vendor, desc, cost, downtime, ref</td></tr>
+<tr><td>fcost</td><td>Other costs</td><td>vehicleId, date, category, amount, note</td></tr>
+<tr><td>fcheck</td><td>Daily inspections</td><td>vehicleId, driverId, date, km, items, defects, safety, fixed</td></tr>
+<tr><td>fincident</td><td>Incidents</td><td>vehicleId, driverId, when, type, desc, estimate, claimStatus</td></tr>
+<tr><td>freq, fbook, fduty, tyreevent, fpart, fpo</td><td>Repair requests, bookings, duty shifts, tyre events, parts, purchase requests</td><td>see the record</td></tr></table>
+<h2>Add or update — fc_api_put (keys with write access)</h2>
+<pre>{"p_key": "rfk_…", "p_kind": "ffuel", "p_id": "card-20261203-0001",
+ "p_data": {"vehicleId": "&lt;vehicle id&gt;", "date": "2026-12-03", "litres": 40, "cost": 41000, "km": 85230, "station": "Total Lekki", "full": true}}</pre>
+<p>Kinds: <code>ffuel</code>, <code>ftrip</code>, <code>fcost</code>, <code>fservice</code>, <code>tyreevent</code>. Give your own stable <code>p_id</code> so sending the same item twice updates it instead of adding a copy. Every change is recorded in the audit trail as “API: &lt;key name&gt;”. Answer: <code>{"ok": true, "id": "…"}</code>.</p>
+<h2>Webhooks</h2>
+<p>Add an https address in Setup and choose the kinds. For each new or changed record we POST:</p>
+<pre>{"event": "insert" | "update", "kind": "ffuel", "id": "…", "at": "2026-12-03T09:14:00Z", "data": { … }}
+X-Robotik-Event: ffuel
+X-Robotik-Signature: sha256=&lt;hex HMAC-SHA256 of the raw body with your signing secret&gt;</pre>
+<p>Check the signature before trusting the message, answer with any 2xx code within 5 seconds, and treat messages as “at least once” (use <code>id</code> to ignore repeats). Sending is retried only by sending the record again.</p>
+<h2>Errors and limits</h2>
+<table><tr><th>Message</th><th>Meaning</th></tr><tr><td>Invalid API key.</td><td>Wrong, revoked, or the company's account is switched off</td></tr><tr><td>This API key cannot write.</td><td>The key is read-only</td></tr><tr><td>The API can write fuel, trips, costs, services and tyre events only.</td><td>Other kinds are changed in the app</td></tr></table>
+<p>At most 10 active keys and 5 webhooks per company; 1,000 records per read. Please keep to about one call per second per key.</p>
+<p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>
