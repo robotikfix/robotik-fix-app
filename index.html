@@ -2717,7 +2717,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.5';
+const RF_VERSION = '9.7';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2738,11 +2738,19 @@ function addDays(iso, days){ const d = new Date((iso || today()) + 'T12:00:00');
 const FD_NF = new Intl.DateTimeFormat('en-NG', {day:'numeric', month:'short', year:'numeric'}), FD_C = new Map();
 function fmtDate(iso){ if(!iso) return ''; const k = String(iso); let r = FD_C.get(k); if(r !== undefined) return r; const d = new Date(k.length <= 10 ? k + 'T12:00:00' : k); r = isNaN(d) ? k : FD_NF.format(d); if(FD_C.size > 5000) FD_C.clear(); FD_C.set(k, r); return r; }
 function fmtHrs(min){ min = Math.round(N(min)); return Math.floor(min / 60) + 'h ' + String(min % 60).padStart(2, '0') + 'm'; }
-function waPhone(p){
-  let d = String(p || '').replace(/[^0-9+]/g, '');
-  if(d.startsWith('+')) d = d.slice(1);
-  if(d.startsWith('0') && d.length === 11) d = '234' + d.slice(1);
-  if(d.length === 10 && /^[789]/.test(d)) d = '234' + d;
+// the company's country calling code: set in Setup (global edition), or from its currency; Nigeria only for the Nigerian editions
+const DIAL_BY_CUR = {NGN:'234', GHS:'233', KES:'254', UGX:'256', TZS:'255', RWF:'250', ZAR:'27', ZMW:'260', EGP:'20', MAD:'212', ETB:'251', GBP:'44', INR:'91', AED:'971', SAR:'966', QAR:'974', USD:'1', CAD:'1', LRD:'231', SLE:'232', GMD:'220', CVE:'238', AOA:'244', MZN:'258', BRL:'55', MXN:'52'};
+function dialCode(idx){
+  try{ const c = typeof coOf === 'function' ? coOf(idx) : null; if(c && c.dialCode) return String(c.dialCode).replace(/\D/g, ''); const s = Store.setting().dialCode; if(s) return String(s).replace(/\D/g, ''); }catch(e){}
+  if(typeof EDITION === 'undefined' || EDITION !== 'global') return '234';
+  try{ return DIAL_BY_CUR[curCode(idx)] || ''; }catch(e){ return ''; }
+}
+function waPhone(p, idx){
+  const raw = String(p || '').trim(), intl = /^(\+|00)/.test(raw); let d = raw.replace(/\D/g, '');
+  if(intl) return d.replace(/^00/, '');
+  const cc = dialCode(idx);
+  if(cc && d.startsWith('0') && d.length >= 7) return cc + d.slice(1);
+  if(cc === '234' && d.length === 10 && /^[789]/.test(d)) return '234' + d;
   return d;
 }
 function openWhatsApp(phone, text){
@@ -9595,7 +9603,7 @@ function shareSale(s){
   return shareHtmlPdf(saleHtml(s), fn, s.type + ' ' + (s.no || '') + ' — ' + salCo(s).name, () => printSale(s));
 }
 function waSale(s){
-  const ph = String((s.cust || {}).phone || '').replace(/\D/g, '').replace(/^0/, '234');
+  const ph = waPhone((s.cust || {}).phone || '', s.companyIdx);
   window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(saleText(s)), '_blank');
 }
 /* ---------- screens ---------- */
@@ -9918,7 +9926,7 @@ async function renderSyncCheck(){
   if($('scRef')) $('scRef').onclick = e => { e.preventDefault(); showTab('system'); };
   if($('scWa')) $('scWa').onclick = async () => { const f = await syncFacts();
     const t = `SYNC REPORT — ${f.user || 'not signed in'}\nApp ${f.version} (${f.edition}) · mode ${f.mode} · database ${f.db || '—'}\nInternet: ${f.online ? 'yes' : 'NO'}\nWaiting to send: ${f.waiting.length}${f.waiting.length ? ' (' + f.waiting.slice(0, 8).map(w => w.label).join(', ') + ')' : ''}\nLast problem: ${f.lastErr || 'none'}\nRefused changes: ${f.refused}\nSaved before sign-in (not shared): ${f.earlier}\nLast sent: ${ago(f.lastSend)} · last received: ${ago(f.lastPull)}`;
-    let to = ''; try{ to = String(Store.setting().ownerWa || '').replace(/\D/g, '').replace(/^0/, '234'); }catch(e){}
+    let to = ''; try{ to = waPhone(Store.setting().ownerWa || ''); }catch(e){}
     window.open('https://wa.me/' + to + '?text=' + encodeURIComponent(t), '_blank'); };
 }
 async function copyEarlierRecords(){
@@ -10048,11 +10056,13 @@ function fleetAlerts(){
 /* ---------- costs (one list for dashboards and reports) ---------- */
 // kept for the rest of the current screen update only (many reports ask for the same period, one vehicle at a time)
 var CE_CACHE = null;
+// what a fuel entry really cost: after a card reversal or refund the card amount left (0 when fully reversed), never the original figure
+function fuelSpend(x){ return !x || (x.dupOfCard && !x.dupOverride) ? 0 : ['reversed', 'refunded'].includes(x.cardStatus) ? N(x.cardAmount) : N(x.cost); }
 function costEntries(f, t){
   const key = f + '|' + t; if(CE_CACHE && CE_CACHE[key]) return CE_CACHE[key].slice();
   const out = [], add = (date, vehicleId, cat, amount, label) => { const a = N(amount); if(!a) return; const d = String(date || '').slice(0, 10); if(d < f || d > t) return;
     out.push(typeof label === 'function' ? {date:d, vehicleId, cat, amount:a, get label(){ return label(); }} : {date:d, vehicleId, cat, amount:a, label}); };
-  Store.list('ffuel').forEach(x => add(x.date, x.vehicleId, 'Fuel', x.cost, () => nf(x.litres, 1) + ' L'));
+  Store.list('ffuel').forEach(x => add(x.date, x.vehicleId, 'Fuel', fuelSpend(x), () => nf(x.litres, 1) + ' L' + (x.cardStatus === 'reversed' ? ' (reversed)' : x.cardStatus === 'refunded' ? ' (part refunded)' : '')));
   Store.list('fservice').forEach(x => add(x.date, x.vehicleId, x.type === 'Tyres' ? 'Tyres' : 'Maintenance', x.cost, () => x.type + (x.vendor ? ' · ' + x.vendor : '')));
   Store.list('tyreevent').forEach(x => { if(fv(x.truckId)) add(x.date, x.truckId, 'Tyres', x.cost, () => 'Tyre ' + x.action + ' ' + (x.pos || '')); });
   Store.list('fcost').forEach(x => add(x.date, x.vehicleId, 'Other', x.amount, x.category));
@@ -13969,7 +13979,27 @@ function dupOf(kind, o){
     if(kind === 'fcost' && (x.category || '') !== (o.category || '')) return false;
     return true; })()) || null;
 }
+// the same spend entered in another place: a tyre job, a service record and an "other cost" for one purchase (A05)
+const SPEND_KINDS = {fservice:['cost', 'vehicleId', 'service record'], fcost:['amount', 'vehicleId', 'cost'], tyreevent:['cost', 'truckId', 'tyre record']};
+function dupAcross(kind, o){
+  const me = SPEND_KINDS[kind]; if(!me) return null; const amt = N(o[me[0]]), veh = o[me[1]] || '', d0 = new Date(o.date || today()); if(!(amt > 0)) return null;
+  for(const k of Object.keys(SPEND_KINDS)){ if(k === kind) continue; const [af, vf, what] = SPEND_KINDS[k];
+    const x = Store.list(k).find(x => !x.dupOverride && (x[vf] || '') === veh && Math.abs(N(x[af]) - amt) <= Math.max(1, amt * 0.01) && Math.abs(new Date(x.date) - d0) <= 1.01 * 864e5);
+    if(x) return Object.assign({_kind:k, _what:what, _amt:N(x[af]), vehicleId:x[vf]}, x); }
+  return null;
+}
 if(FLEET){
+  Store.put = (orig => function(kind, o){
+    if(['fservice', 'fcost', 'tyreevent'].includes(kind) && o && !(o.id && Store.get(kind, o.id)) && !o.dupOverride && !o.allocation && !o.partUse && N(o[(SPEND_KINDS[kind] || [])[0]]) > 0 && !String(o._by || '').startsWith('API')){
+      const d = dupAcross(kind, o);
+      if(d){ const t = fv(d.vehicleId);
+        if(!confirm(`The same amount (${money(d._amt)}) for ${t ? fvShort(t) : 'this vehicle'} is already recorded as a ${d._what} on ${fmtDate(d.date)}${d.vendor ? ' (' + d.vendor + ')' : ''}.\n\nIf this is the same purchase, cancel — it would be counted twice. Save it anyway?`)){ toast('Not saved — already recorded as a ' + d._what + '.', true); const e = new Error('Not saved — duplicate.'); e.rfAccess = true; throw e; }
+        const why = prompt('Why is this a different expense? (kept with the record)', '') || '';
+        if(why.trim().length < 3){ toast('Not saved — give the reason it is not a duplicate.', true); const e = new Error('Not saved'); e.rfAccess = true; throw e; }
+        o = Object.assign({}, o, {dupOverride:{of:d.id, kind:d._kind, reason:why.trim(), by:myName() || '', at:nowIso()}}); arguments[1] = o; }
+    }
+    return orig.apply(this, arguments);
+  })(Store.put);
   Store.put = (orig => function(kind, o){
     if(['ffuel', 'fservice', 'fcost'].includes(kind) && o && !(o.id && Store.get(kind, o.id)) && o.source !== 'card' && !o.allocation && !o.partUse && !o.dupOverride && !String(o._by || '').startsWith('API')){
       const d = dupOf(kind, o);
@@ -14267,7 +14297,7 @@ function fleetAcctMap(){ const s = Store.setting().fleetAcctMap || {}; const o =
 function journalLines(f, t){
   const A = fleetAcctMap(), L = [], add = (date, ref, acc, x, desc, amt) => { if(!(N(amt) > 0) || !fInR(date, f, t)) return; const v = fv(x.vehicleId) || {}, cc = x.costCentre || v.dept || '', br = x.branch || v.branch || '', vn = v.plate ? fvShort(v) : '';
     L.push({date:String(date).slice(0, 10), ref, acc:acc[0], accName:acc[1], cc, br, veh:vn, desc, dr:N(amt), cr:0}); L.push({date:String(date).slice(0, 10), ref, acc:A.credit[0], accName:A.credit[1], cc, br, veh:vn, desc, dr:0, cr:N(amt)}); };
-  Store.list('ffuel').forEach(x => add(x.date, x.receiptNo || x.cardRef || 'FUEL-' + String(x.id).slice(-6), A.fuel, x, 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' ' + x.station : ''), x.cost));
+  Store.list('ffuel').forEach(x => add(x.date, x.receiptNo || x.cardRef || 'FUEL-' + String(x.id).slice(-6), A.fuel, x, 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' ' + x.station : ''), fuelSpend(x)));
   Store.list('fservice').forEach(x => add(x.date, x.ref || 'SVC-' + String(x.id).slice(-6), x.type === 'Tyres' ? A.tyres : A.maint, x, (x.type || 'Service') + (x.desc ? ': ' + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), x.cost));
   Store.list('tyreevent').forEach(x => { if(N(x.cost)) add(x.date, 'TYRE-' + String(x.id).slice(-6), A.tyres, {vehicleId:x.truckId}, 'Tyre ' + (x.action || '') + ' ' + (x.pos || ''), x.cost); });
   Store.list('fcost').forEach(x => { const c = x.category || ''; add(x.date, x.ref || 'COST-' + String(x.id).slice(-6), /insur/i.test(c) ? A.ins : /licen|permit/i.test(c) ? A.lic : /financ|interest|loan/i.test(c) ? A.fin : A.other, x, c + (x.note ? ': ' + x.note : ''), x.amount); });
@@ -14291,7 +14321,7 @@ function renderAcctExport(v, bar){
 
 /* ---------- report builder ---------- */
 const RB_DS = {
-  fuel:{l:'Fuel', kind:'ffuel', date:x => x.date, m:[['cost', 'Amount', x => N(x.cost), 'money'], ['litres', 'Litres', x => N(x.litres)], ['n', 'Fill-ups', () => 1]]},
+  fuel:{l:'Fuel', kind:'ffuel', date:x => x.date, m:[['cost', 'Amount', x => fuelSpend(x), 'money'], ['litres', 'Litres', x => N(x.litres)], ['n', 'Fill-ups', () => 1]]},
   service:{l:'Services & repairs', kind:'fservice', date:x => x.date, cat:x => x.type, m:[['cost', 'Amount', x => N(x.cost), 'money'], ['down', 'Days off road', x => N(x.downtime)], ['n', 'Jobs', () => 1]]},
   cost:{l:'Other costs', kind:'fcost', date:x => x.date, cat:x => x.category, m:[['cost', 'Amount', x => N(x.amount), 'money'], ['n', 'Entries', () => 1]]},
   trip:{l:'Trips', kind:'ftrip', date:x => x.date, m:[['km', 'Km', x => Math.max(0, N(x.endKm) - N(x.startKm))], ['income', 'Income', x => N(x.income), 'money'], ['n', 'Trips', () => 1]]},
@@ -14597,7 +14627,7 @@ function fcFlags(list){
   const med = {}; Object.entries(ppl).forEach(([k, a]) => { if(a.length >= 5){ a.sort((p, q) => p - q); med[k] = a[Math.floor(a.length / 2)]; } });
   const perDay = {}; cardAll.forEach(x => { if(x.cardStatus === 'reversed') return; const k = x.vehicleId + '|' + (x.cardDate || x.date); perDay[k] = (perDay[k] || 0) + 1; });
   list.forEach(x => {
-    const v = fv(x.vehicleId) || {}, L = N(x.cardLitres) || N(x.litres), A = N(x.cardAmount) || N(x.cost), d = x.cardDate || x.date, flags = [], w = Array.isArray(x.cardWarnings) ? x.cardWarnings.join(' ') : '';
+    const v = fv(x.vehicleId) || {}, L = N(x.cardLitres) || N(x.litres), A = x.cardAmount != null && x.cardAmount !== '' ? N(x.cardAmount) : N(x.cost), d = x.cardDate || x.date, flags = [], w = Array.isArray(x.cardWarnings) ? x.cardWarnings.join(' ') : '';
     if(x.cardStatus === 'reversed'){ out.push({fill:x, flags:[[1, 'Reversed by the card company', (x.cardRefunds || []).map(r => r.id + (r.reason ? ' — ' + r.reason : '')).join('; ') || 'No charge']], sev:1, amount:0, ok:!!x.fcOk}); return; }
     if(N(v.tankL) && L > N(v.tankL) * 1.02) flags.push([3, 'More than the tank', nf(L, 1) + ' L — the tank holds ' + nf(v.tankL) + ' L']);
     const pv = fcProd(v.fuelType), pc = fcProd(x.cardProduct || (x.source === 'card' ? x.fuelType : ''));
@@ -14614,7 +14644,7 @@ function fcFlags(list){
     if(x.cardStatus === 'refunded') flags.push([1, 'Part refunded by the card company', (x.cardRefunds || []).map(r => money(r.amount) + (r.reason ? ' — ' + r.reason : '')).join('; ')]);
     if(/card_not_mapped/.test(w)) flags.push([1, 'Card not mapped to a vehicle', 'Add it under Fuel cards → Cards per vehicle']);
     if(x.source === 'card') flags.push([1, 'No driver entry', 'Only on the card — no driver or odometer recorded']);
-    if(x.source !== 'card' && ((N(x.litres) && Math.abs(N(x.litres) - N(x.cardLitres)) > Math.max(1, N(x.cardLitres) * .02)) || (N(x.cost) && Math.abs(N(x.cost) - N(x.cardAmount)) > Math.max(100, N(x.cardAmount) * .01))) && x.cardStatus !== 'refunded')
+    if(x.source !== 'card' && x.cardStatus !== 'refunded' && ((N(x.litres) && Math.abs(N(x.litres) - N(x.cardLitres)) > Math.max(1, N(x.cardLitres) * .02)) || (N(x.cost) && Math.abs(N(x.cost) - N(x.cardAmount)) > Math.max(100, N(x.cardAmount) * .01))) && x.cardStatus !== 'refunded')
       flags.push([2, 'Card and driver do not agree', 'Card ' + nf(x.cardLitres, 1) + ' L / ' + money(x.cardAmount) + ' · driver ' + nf(x.litres, 1) + ' L / ' + money(x.cost)]);
     if(flags.length) out.push({fill:x, flags:flags.sort((a, b) => b[0] - a[0]), sev:Math.max(...flags.map(f => f[0])), amount:A, ok:!!x.fcOk});
   });
@@ -15131,15 +15161,20 @@ function pcMatch(desc){
   return best;
 }
 const lineKind = l => l.kind || ((l.partId && (Store.get('fpcat', l.partId) || {}).cat === 'Labour') || /labou?r|workmanship|fitting|service charge/i.test(l.desc || '') ? 'labour' : 'part');
+const PART_GRADES = [['', 'Grade —'], ['genuine', 'Genuine'], ['aftermarket', 'Aftermarket'], ['remanufactured', 'Remanufactured'], ['used', 'Used']];
+const PART_POS = [['', 'Position —'], ['FL', 'Front left'], ['FR', 'Front right'], ['RL', 'Rear left'], ['RR', 'Rear right'], ['F', 'Front (axle)'], ['R', 'Rear (axle)'], ['L', 'Left'], ['Rt', 'Right'], ['M', 'Middle / other axle']];
+const gradeOf = l => (l && l.grade) || 'unspecified';
 function specOf(t){ t = t || {}; const truck = /truck|trailer|tipper|tanker|bus|howo|actros|man |mack|sinotruk|iveco|scania|volvo fh/i.test((t.type || '') + ' ' + (t.model || ''));
-  return {oilCap:N(t.engineOilL) || (truck ? 30 : 6), atfCap:N(t.atfL) || (truck ? 15 : 8), coolantCap:N(t.coolantL) || (truck ? 40 : 10), cylinders:N(t.cylinders) || (truck ? 6 : 4), axles:N(t.axles) || (truck ? 3 : 2), tyres:N(t.tyreCount) || (truck ? 10 : 4) + 1, batteries:N(t.batteries) || (truck ? 2 : 1), trans:t.transmission || '', known:!!(N(t.engineOilL) || N(t.cylinders) || N(t.axles))}; }
+  return {oilCap:N(t.engineOilL) || (truck ? 30 : 6), atfCap:N(t.atfL) || (truck ? 15 : 8), coolantCap:N(t.coolantL) || (truck ? 40 : 10), cylinders:N(t.cylinders) || (truck ? 6 : 4), axles:N(t.axles) || (truck ? 3 : 2), tyres:N(t.tyreCount) || (truck ? 10 : 4) + 1, batteries:N(t.batteries) || (truck ? 2 : 1), trans:t.transmission || '', known:!!(N(t.engineOilL) || N(t.cylinders) || N(t.axles)), verified:!!t.specVerified}; }
 function ruleMax(p, sp){ const r = String(p.rule || ''), m = r.match(/^max:([\d.]+)/); if(m) return N(m[1]);
   return {oilCap:sp.oilCap, atfCap:sp.atfCap, coolantCap:sp.coolantCap, cylinders:sp.cylinders, axles:sp.axles, axles2:sp.axles * 2, tyres:sp.tyres, batteries:sp.batteries}[r] || 0; }
 const stdHours = p => { const m = String(p.rule || '').match(/^std:([\d.]+)/); return m ? N(m[1]) : 0; };
 
 /* ---------- price history (per tick) ---------- */
 function priceBook(){ return tickMemo('priceBook', () => { const b = {}, from = addMonths(today(), -24);
-  Store.list('fservice').forEach(s => { if(s.date < from) return; const v = fv(s.vehicleId) || {}; (s.lines || []).forEach((l, i) => { if(!l.partId || !(N(l.unit) > 0)) return; (b[l.partId] = b[l.partId] || []).push({unit:N(l.unit), model:lc(v.model || ''), svc:s.id, i, vendor:s.vendor || '', date:s.date}); }); });
+  Store.list('fservice').forEach(s => { if(s.date < from) return; if(['awaiting', 'query', 'tech_ok', 'disputed'].includes(s.payStatus)) return;   // unverified or disputed prices are not benchmarks
+    const v = fv(s.vehicleId) || {}, disputed = Object.entries(s.findings || {}).filter(([k, st]) => /:(pmodel|phist|pbench)$/.test(k) && ['recovery', 'recovered', 'written off'].includes(st.status)).map(([k]) => k.split(':')[0]);
+    (s.lines || []).forEach((l, i) => { if(!l.partId || !(N(l.unit) > 0) || disputed.includes('L' + i)) return; (b[l.partId] = b[l.partId] || []).push({unit:N(l.unit), model:lc(v.model || ''), svc:s.id, i, vendor:s.vendor || '', date:s.date, grade:gradeOf(l)}); }); });
   return b; }); }
 
 /* ---------- audit of the lines of one job ---------- */
@@ -15158,21 +15193,21 @@ function lineFlags(s){
     }
     if(lineKind(l) === 'other') return;
     if(!p){ if(amt > 0) out.push([1, 'Part not in the catalogue', '“' + (l.desc || '') + '” — add it or an alias so it can be checked', 0, k + 'nocat']); return; }
-    if(seen[p.id] != null) out.push([2, 'Same part twice on the invoice', p.name + ' is on lines ' + (seen[p.id] + 1) + ' and ' + (i + 1), amt, k + 'dup']); seen[p.id] = i;
+    const pk = p.id + '|' + (l.pos || ''); if(seen[pk] != null) out.push([2, 'Same part twice on the invoice', p.name + (l.pos ? ' (' + l.pos + ')' : '') + ' is on lines ' + (seen[pk] + 1) + ' and ' + (i + 1), amt, k + 'dup']); seen[pk] = i;
     const mx = ruleMax(p, sp), tot = lines.filter(x => x.partId === p.id).reduce((a, x) => a + N(x.qty), 0);
-    if(mx && tot > mx * (p.unit === 'L' ? 1.15 : 1) && !qtyDone[p.id] && (qtyDone[p.id] = 1)) out.push([3, p.unit === 'L' ? 'More ' + p.name.toLowerCase() + ' than the vehicle holds' : 'More than the vehicle takes', nf(tot, 1) + ' ' + p.unit + ' of ' + p.name + ' — ' + fvShort(v) + ' takes ' + nf(mx, 1) + ' ' + p.unit + (sp.known ? '' : ' (typical value: add the vehicle specification)'), (tot - mx) * u, k + 'qty']);
+    if(mx && tot > mx * (p.unit === 'L' ? 1.15 : 1) * (sp.verified ? 1 : N((Store.setting().auditTol || {}).qty) || 1) && !qtyDone[p.id] && (qtyDone[p.id] = 1)) out.push([sp.verified ? 3 : 1, p.unit === 'L' ? 'More ' + p.name.toLowerCase() + ' than the vehicle holds' : 'More than the vehicle takes', nf(tot, 1) + ' ' + p.unit + ' of ' + p.name + ' — ' + fvShort(v) + ' takes ' + nf(mx, 1) + ' ' + p.unit + (sp.verified ? ' (verified specification)' : sp.known ? ' (specification not verified — advisory only)' : ' (typical value, advisory only: add and verify the vehicle specification)'), (tot - mx) * u, k + 'qty']);
     const fits = String(p.fits || '');
     if(/fuel:petrol/.test(fits) && /diesel|ago/i.test(v.fuelType || '')) out.push([3, 'Part does not fit this vehicle', p.name + ' on a diesel vehicle', amt, k + 'fit']);
     if(/trans:manual/.test(fits) && /auto/i.test(sp.trans)) out.push([3, 'Part does not fit this vehicle', p.name + ' on an automatic vehicle', amt, k + 'fit']);
     const models = fits.replace(/(fuel|trans):\w+/g, '').split(/[,;]/).map(x => lc(x.trim())).filter(Boolean);
     if(models.length && v.model && !models.some(m => lc(v.model).includes(m))) out.push([2, 'Part not listed for this model', p.name + ' is listed for ' + models.join(', ') + ' — ' + (v.model || ''), 0, k + 'model']);
-    if(u > 0){ const hist = (book[p.id] || []).filter(h => !(h.svc === s.id && h.i === i)), same = hist.filter(h => h.model && h.model === lc(v.model || '')).map(h => h.unit), all = hist.map(h => h.unit);
-      if(same.length >= 3 && u > median(same) * 1.25) out.push([2, 'Price above the same model', nm + ' ' + money(u) + ' — usually ' + money(median(same)) + ' on ' + (v.model || 'this model') + ' (' + same.length + ' purchases)', (u - median(same)) * q, k + 'pmodel']);
-      else if(all.length >= 3 && u > median(all) * 1.4) out.push([3, 'Excessive price', nm + ' ' + money(u) + ' — fleet history ' + money(median(all)) + ' (' + all.length + ' purchases)', (u - median(all)) * q, k + 'phist']);
+    if(u > 0){ const hist = (book[p.id] || []).filter(h => h.svc !== s.id && h.date <= s.date && h.grade === gradeOf(l)), same = hist.filter(h => h.model && h.model === lc(v.model || '')).map(h => h.unit), all = hist.map(h => h.unit);
+      if(same.length >= 3 && u > median(same) * 1.25) out.push([2, 'Price above the same model', nm + ' ' + money(u) + ' — usually ' + money(median(same)) + ' on ' + (v.model || 'this model') + ' (' + same.length + ' ' + gradeOf(l) + ' purchases' + (same.length < 5 ? ', low confidence' : '') + ')', (u - median(same)) * q, k + 'pmodel']);
+      else if(all.length >= 3 && u > median(all) * 1.4) out.push([3, 'Excessive price', nm + ' ' + money(u) + ' — fleet history ' + money(median(all)) + ' (' + all.length + ' ' + gradeOf(l) + ' purchases' + (all.length < 5 ? ', low confidence' : '') + ')', (u - median(all)) * q, k + 'phist']);
       if(N(p.benchmark) && u > N(p.benchmark) * 1.2) out.push([2, 'Above the benchmark price', nm + ' ' + money(u) + ' — benchmark ' + money(p.benchmark), (u - N(p.benchmark)) * q, k + 'pbench']); }
     // the same part on this vehicle before
-    const prevJobs = vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.date <= s.date && (o.lines || []).some(x => x.partId === p.id)).sort((a, b) => String(b.date).localeCompare(String(a.date))), prev = prevJobs[0];
-    if(prev){ const pl = prev.lines.find(x => x.partId === p.id), wm = N(pl.warrantyMonths) || N(p.warrantyMonths), days = (new Date(s.date) - new Date(prev.date)) / 864e5, km = N(s.km) && N(prev.km) ? N(s.km) - N(prev.km) : null;
+    const samePos = x => x.partId === p.id && (x.pos || '') === (l.pos || ''), prevJobs = vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.date <= s.date && (o.lines || []).some(samePos)).sort((a, b) => String(b.date).localeCompare(String(a.date))), prev = prevJobs[0];
+    if(prev){ const pl = prev.lines.find(samePos), wm = N(pl.warrantyMonths) || N(p.warrantyMonths), days = (new Date(s.date) - new Date(prev.date)) / 864e5, km = N(s.km) && N(prev.km) ? N(s.km) - N(prev.km) : null;
       if(wm && s.date <= addMonths(prev.date, wm)) out.push([3, 'Replaced again under warranty', p.name + ' fitted on ' + fmtDate(prev.date) + ' by ' + (prev.vendor || '') + ' with ' + wm + ' months warranty — claim it', amt, k + 'warr']);
       else if((N(p.lifeKm) && km != null && km < N(p.lifeKm) * .5) || (N(p.lifeMonths) && days < N(p.lifeMonths) * 30.4 * .5 && (km == null || !N(p.lifeKm) || km < N(p.lifeKm) * .5)))
         out.push([2, 'Replaced too early', p.name + ' last replaced ' + fmtDate(prev.date) + (km != null ? ' (' + nf(km) + ' km ago)' : ' (' + Math.round(days) + ' days ago)') + ' — expected life ' + [N(p.lifeKm) ? nf(p.lifeKm) + ' km' : '', N(p.lifeMonths) ? p.lifeMonths + ' months' : ''].filter(Boolean).join(' / '), 0, k + 'early']); }
@@ -15185,6 +15220,10 @@ function lineFlags(s){
   if(!lines.length && N(s.cost) >= N((Store.setting().prepay || {}).itemiseOver || 50000) && s.vendor !== 'In-house') out.push([1, 'Invoice not itemised', 'Add the lines (parts, labour) so prices, quantities and service life can be checked', 0, 'noitems']);
   return out;
 }
+// what can be recovered from one invoice: per line the largest finding (not their sum), never more than the line or the invoice
+function recoverOnce(s, flags){ const line = {}; let inv = 0;
+  flags.forEach(x => { const r = Math.max(0, N(x[3])), m = String(x[4] || '').match(/^L(\d+):/); if(m){ const l = (s.lines || [])[N(m[1])], cap = l ? N(l.qty) * N(l.unit) : r; line[m[1]] = Math.max(line[m[1]] || 0, Math.min(r, cap)); } else inv = Math.max(inv, r); });
+  return Math.min(N(s.cost) || Infinity, Math.max(inv, Object.values(line).reduce((a, b) => a + b, 0))); }
 // keys for the job-level findings of v9.3, with what can be recovered
 function jobFlagKey(f){ return {'Invoice above the quotation':'overquote', 'Invoice number used twice':'dupref', 'Possible duplicate':'dup', 'Paid during a warranty':'warranty', 'Repeat repair':'repeat', 'Unusually expensive':'expensive', 'No invoice':'noinv', 'Parts + labour do not add up':'pl'}[f[1]] || lc(f[1]).replace(/\W+/g, ''); }
 function jobRecover(s, f){ const k = jobFlagKey(f), q = quoteOf(s); return k === 'overquote' && q ? N(s.cost) - q.amount : ['dupref', 'dup', 'warranty'].includes(k) ? N(s.cost) : 0; }
@@ -15199,21 +15238,30 @@ if(typeof maAudit === 'function'){
       a.flags = a.flags.concat(lf).sort((x, y) => y[0] - x[0]); a.sev = Math.max(...a.flags.map(x => x[0]));
     });
     base.forEach(a => { const st = a.svc.findings || {}; a.open = a.flags.filter(x => x[0] >= 2 && !['accepted', 'recovered', 'written off'].includes((st[x[4]] || {}).status)).length;
-      a.recoverable = a.flags.reduce((s2, x) => s2 + Math.max(0, N(x[3])), 0); a.ok = a.ok || (a.flags.some(x => x[0] >= 2) && !a.open); });
+      a.recoverable = recoverOnce(a.svc, a.flags); a.ok = a.ok || (a.flags.some(x => x[0] >= 2) && !a.open); });
     return base.sort((a, b) => (a.ok - b.ok) || b.sev - a.sev || String(b.svc.date).localeCompare(String(a.svc.date)));
   })(maAudit);
 }
 
 /* ---------- exception register and cost recovery ---------- */
 const FIND_ST = [['open', 'Open'], ['recovery', 'Recovery requested'], ['recovered', 'Recovered'], ['accepted', 'Accepted (justified)'], ['written off', 'Written off']];
-function registerRows(f, t){ const out = []; maAudit(f, t).forEach(a => a.flags.filter(x => x[0] >= 2).forEach(x => { const st = (a.svc.findings || {})[x[4]] || {}; out.push({svc:a.svc, flag:x, key:x[4], status:st.status || 'open', recover:st.recover != null ? N(st.recover) : Math.max(0, N(x[3])), recovered:N(st.recovered), note:st.note || '', by:st.by || '', at:st.at || ''}); })); return out; }
+function registerRows(f, t){ const out = []; maAudit(f, t).forEach(a => { const best = {}; let wholeKey = null, whole = 0;
+    a.flags.filter(x => x[0] >= 2).forEach(x => { const m = String(x[4] || '').match(/^(L\d+):/), g = m ? m[1] : null, r = Math.max(0, N(x[3])); if(g){ if(!best[g] || r > best[g][1]) best[g] = [x[4], r]; } else if(r > whole){ whole = r; wholeKey = x[4]; } });
+    a.flags.filter(x => x[0] >= 2).forEach(x => { const st = (a.svc.findings || {})[x[4]] || {}, m = String(x[4] || '').match(/^(L\d+):/), g = m ? m[1] : null;
+      const lineSum = Object.values(best).reduce((t2, b2) => t2 + b2[1], 0), useWhole = wholeKey && whole >= lineSum, counted = useWhole ? x[4] === wholeKey : g ? best[g][0] === x[4] : false;
+      const auto = counted ? Math.max(0, N(x[3])) : 0;
+      out.push({svc:a.svc, flag:x, key:x[4], status:st.status || 'open', recover:st.recover != null ? N(st.recover) : auto, shared:!counted && N(x[3]) > 0, recovered:N(st.recovered), note:st.note || '', by:st.by || '', at:st.at || ''}); }); });
+  return out; }
 function resolveFinding(id, key, flag){
   const s = Store.get('fservice', id); if(!s) return; const st = (s.findings || {})[key] || {};
   formModal('Finding — ' + flag[1], [{k:'_i', type:'html', html:`<p class="rf-note">${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} ${esc(s.ref || '')} · ${esc(fmtDate(s.date))}<br>${esc(flag[2])}</p>`},
+    {k:'_h', type:'html', html:(s.findingLog || []).filter(h => h.key === key).map(h => `<div class="rf-note">${esc(fmtDate(String(h.at).slice(0, 10)))} · ${esc(h.by)}: ${esc((FIND_ST.find(z => z[0] === h.status) || [0, h.status])[1])}${N(h.recovered) ? ' · recovered ' + money(h.recovered) : ''}${h.note ? ' — ' + esc(h.note) : ''}</div>`).join('') || ''},
     {k:'status', label:'Status', type:'select', opts:FIND_ST}, {k:'recover', label:'Amount to recover (' + curSym() + ')', type:'number', half:true}, {k:'recovered', label:'Recovered so far (' + curSym() + ')', type:'number', half:true}, {k:'note', label:'Note (what was agreed, credit note no., etc.)', type:'textarea', rows:2}],
     {status:st.status || 'open', recover:st.recover != null ? st.recover : Math.round(Math.max(0, N(flag[3]))), recovered:st.recovered || '', note:st.note || ''},
     v => { if(v.status === 'recovered' && !(N(v.recovered) > 0)) throw new Error('Enter the amount recovered.'); const x = Store.get('fservice', id);
-      Store.put('fservice', Object.assign({}, x, {findings:Object.assign({}, x.findings || {}, {[key]:{status:v.status, recover:N(v.recover), recovered:N(v.recovered), note:v.note, by:myName() || '', at:nowIso()}})})); toast('Saved.'); renderFleetReports(); });
+      if(['accepted', 'written off'].includes(v.status) && String(v.note || '').trim().length < 10) throw new Error('Explain why it is accepted or written off (at least 10 characters).');
+      const ent = {status:v.status, recover:N(v.recover), recovered:N(v.recovered), note:v.note, by:myName() || '', at:nowIso()};
+      Store.put('fservice', Object.assign({}, x, {findings:Object.assign({}, x.findings || {}, {[key]:ent}), findingLog:(x.findingLog || []).concat([Object.assign({key, finding:flag[1]}, ent)])})); toast('Saved.'); renderFleetReports(); });
 }
 
 /* ---------- workshop overcharging analysis ---------- */
@@ -15252,13 +15300,14 @@ function itemise(kind, id){
   const q = s => box.querySelector(s);
   const draw = () => { q('#itRows').innerHTML = lines.map((l, i) => `<div class="rf-row" style="padding:6px"><div class="field" style="margin:0"><input data-itd="${i}" value="${esc(l.desc || '')}" placeholder="Description as on the invoice"></div>
       <div class="grid2" style="gap:4px"><select data-itp="${i}"><option value="">— not in catalogue —</option>${opts}</select><select data-itk="${i}"><option value="part">Part</option><option value="labour">Labour</option><option value="other">Other</option></select></div>
-      <div class="grid2" style="gap:4px;grid-template-columns:1fr 1fr 1fr 34px"><input data-itq="${i}" type="number" step="any" value="${esc(String(l.qty == null ? 1 : l.qty))}" placeholder="Qty"><input data-itu="${i}" type="number" step="any" value="${esc(String(l.unit || ''))}" placeholder="Unit price"><input data-itw="${i}" type="number" value="${esc(String(l.warrantyMonths || ''))}" placeholder="Warranty mo"><button class="rf-btn grey sm" data-itx="${i}">✕</button></div></div>`).join('') || '<p class="rf-note">No lines yet.</p>';
-    lines.forEach((l, i) => { const ps = q(`[data-itp="${i}"]`), ks = q(`[data-itk="${i}"]`); if(ps) ps.value = l.partId || ''; if(ks) ks.value = lineKind(l); });
+      <div class="grid2" style="gap:4px;grid-template-columns:1fr 1fr 1fr 34px"><input data-itq="${i}" type="number" step="any" value="${esc(String(l.qty == null ? 1 : l.qty))}" placeholder="Qty"><input data-itu="${i}" type="number" step="any" value="${esc(String(l.unit || ''))}" placeholder="Unit price"><input data-itw="${i}" type="number" value="${esc(String(l.warrantyMonths || ''))}" placeholder="Warranty mo"><button class="rf-btn grey sm" data-itx="${i}">✕</button></div>${lineKind(l) === 'part' ? `<div class="grid2" style="gap:4px;grid-template-columns:1fr 1fr 1fr"><select data-itg="${i}">${PART_GRADES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select data-itpos="${i}">${PART_POS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><input data-itb="${i}" value="${esc(l.brand || '')}" placeholder="Brand / maker"></div>` : ''}</div>`).join('') || '<p class="rf-note">No lines yet.</p>';
+    lines.forEach((l, i) => { const ps = q(`[data-itp="${i}"]`), ks = q(`[data-itk="${i}"]`), gs = q(`[data-itg="${i}"]`), po = q(`[data-itpos="${i}"]`); if(ps) ps.value = l.partId || ''; if(ks) ks.value = lineKind(l); if(gs) gs.value = l.grade || ''; if(po) po.value = l.pos || ''; });
+    box.querySelectorAll('[data-itg]').forEach(e => e.onchange = () => { lines[N(e.dataset.itg)].grade = e.value; }); box.querySelectorAll('[data-itpos]').forEach(e => e.onchange = () => { lines[N(e.dataset.itpos)].pos = e.value; }); box.querySelectorAll('[data-itb]').forEach(e => e.onchange = () => { lines[N(e.dataset.itb)].brand = e.value.trim(); });
     const sum = lines.reduce((a, l) => a + N(l.qty) * N(l.unit), 0), vat = q('#itVat') ? N(q('#itVat').value) : 0;
     q('#itSum').innerHTML = 'Lines ' + money(sum) + (vat ? ' + VAT ' + money(vat) : '') + ' = <b>' + money(sum + vat) + '</b> · ' + (kind === 'fquote' ? 'quotation' : 'invoice') + ' ' + money(total) + (Math.abs(sum + vat - total) > Math.max(100, total * .01) ? ' <b style="color:#b45309">— does not match</b>' : ' ✓');
     box.querySelectorAll('[data-itd]').forEach(e => e.onchange = () => { const i = N(e.dataset.itd); lines[i].desc = e.value; if(!lines[i].partId){ const m = pcMatch(e.value); if(m){ lines[i].partId = m.id; if(m.cat === 'Labour') lines[i].kind = 'labour'; } } draw(); });
     box.querySelectorAll('[data-itp]').forEach(e => e.onchange = () => { const i = N(e.dataset.itp); lines[i].partId = e.value; const p = Store.get('fpcat', e.value); if(p && p.cat === 'Labour') lines[i].kind = 'labour'; draw(); });
-    box.querySelectorAll('[data-itk]').forEach(e => e.onchange = () => { lines[N(e.dataset.itk)].kind = e.value; });
+    box.querySelectorAll('[data-itk]').forEach(e => e.onchange = () => { lines[N(e.dataset.itk)].kind = e.value; draw(); });
     [['itq', 'qty'], ['itu', 'unit'], ['itw', 'warrantyMonths']].forEach(([a, f]) => box.querySelectorAll(`[data-${a}]`).forEach(e => e.onchange = () => { lines[N(e.dataset[a])][f] = e.value === '' ? '' : N(e.value); draw(); }));
     box.querySelectorAll('[data-itx]').forEach(e => e.onclick = () => { lines.splice(N(e.dataset.itx), 1); draw(); });
   };
@@ -15267,7 +15316,7 @@ function itemise(kind, id){
   q('#itPasteGo').onclick = () => { q('#itPaste').value.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => { const l = parseLine(x); if(l) lines.push(l); }); q('#itPaste').value = ''; q('#itPasteF').style.display = 'none'; draw(); };
   if(q('#itVat')) q('#itVat').oninput = draw;
   q('#itX').onclick = closeModal;
-  q('#itSave').onclick = () => { const L = lines.filter(l => String(l.desc || '').trim() || l.partId).map(l => ({desc:String(l.desc || '').trim() || ((Store.get('fpcat', l.partId) || {}).name || ''), partId:l.partId || '', kind:lineKind(l), qty:N(l.qty) || 1, unit:N(l.unit), warrantyMonths:N(l.warrantyMonths) || ''}));
+  q('#itSave').onclick = () => { const L = lines.filter(l => String(l.desc || '').trim() || l.partId).map(l => ({desc:String(l.desc || '').trim() || ((Store.get('fpcat', l.partId) || {}).name || ''), partId:l.partId || '', kind:lineKind(l), qty:N(l.qty) || 1, unit:N(l.unit), warrantyMonths:N(l.warrantyMonths) || '', grade:l.grade || '', pos:l.pos || '', brand:l.brand || ''}));
     const x = Store.get(kind, id), extra = {lines:L}; if(kind === 'fservice'){ extra.vat = q('#itVat') ? N(q('#itVat').value) || '' : ''; const parts = L.filter(l => l.kind === 'part').reduce((a, l) => a + l.qty * l.unit, 0), lab = L.filter(l => l.kind === 'labour').reduce((a, l) => a + l.qty * l.unit, 0); if(parts) extra.partsCost = parts; if(lab) extra.labourCost = lab; }
     Store.put(kind, Object.assign({}, x, extra)); closeModal(); const fl = kind === 'fservice' ? lineFlags(Object.assign({}, x, extra)).filter(f => f[0] >= 2) : [];
     toast(L.length + ' line(s) saved.' + (fl.length ? ' ⚠ ' + fl.length + ' finding(s): ' + fl.slice(0, 2).map(f => f[1]).join('; ') : ''), fl.length > 0); refreshDocs(); };
@@ -15331,8 +15380,9 @@ function editSpec(vid){
   formModal('Specification — ' + fvShort(t), [{k:'vin', label:'VIN / chassis no.'}, {k:'_dec', type:'html', html:'<div class="rf-tools"><button type="button" class="rf-btn grey" id="spVin">🔎 Decode VIN</button></div><p class="rf-note" id="spVinR"></p>'},
     {k:'model', label:'Make & model', half:true}, {k:'year', label:'Year', type:'number', half:true}, {k:'engine', label:'Engine', half:true, ph:'e.g. 2.5 L 2KD-FTV'}, {k:'transmission', label:'Transmission', type:'select', opts:[['', '—'], ['manual', 'Manual'], ['auto', 'Automatic']], half:true},
     {k:'engineOilL', label:'Engine oil capacity with filter (L)', type:'number', half:true}, {k:'atfL', label:'Gearbox oil (L)', type:'number', half:true}, {k:'coolantL', label:'Coolant (L)', type:'number', half:true}, {k:'cylinders', label:'Cylinders', type:'number', half:true},
-    {k:'axles', label:'Axles', type:'number', half:true}, {k:'tyreCount', label:'Tyres on the road', type:'number', half:true}, {k:'batteries', label:'Batteries', type:'number', half:true}],
-    t, v => { Store.put('truck', Object.assign({}, fv(vid), v)); toast('Specification saved.'); renderFleetService(); });
+    {k:'axles', label:'Axles', type:'number', half:true}, {k:'tyreCount', label:'Tyres on the road', type:'number', half:true}, {k:'batteries', label:'Batteries', type:'number', half:true},
+    {k:'specVerified', label:'Verified against the owner\'s manual / manufacturer data', type:'check'}, {k:'specSource', label:'Source (manual, dealer sheet, website)', ph:'e.g. Toyota owner\'s manual p. 412'}],
+    t, v => { if(v.specVerified && String(v.specSource || '').trim().length < 3) throw new Error('Say where the verified figures come from.'); Store.put('truck', Object.assign({}, fv(vid), v, v.specVerified && !t.specVerified ? {specVerifiedBy:myName() || '', specVerifiedAt:nowIso()} : {})); toast('Specification saved.'); renderFleetService(); });
   const b = $('spVin'); if(b) b.onclick = async () => { const f = document.querySelector('#rfModal [id^="rfF_"]'), out = $('spVinR'); out.textContent = 'Decoding…';
     try{ const d = await vinDecode(f.value); const set = (label, val) => { if(!val) return; const lab = [...document.querySelectorAll('#rfModal label')].find(l => l.textContent.trim().startsWith(label)); const inp = lab && document.getElementById(lab.htmlFor); if(inp && !inp.value) inp.value = val; };
       set('Make & model', [d.make, d.model].filter(Boolean).join(' ')); set('Year', d.year); set('Engine', d.engine); set('Cylinders', d.cylinders); set('Transmission', d.transmission);
@@ -15359,7 +15409,8 @@ function vehicleAuditHtml(vid, m){
 if(FLEET){
   // a new invoice above the threshold waits for the technical audit before it is paid
   Store.put = (orig => function(kind, o){
-    if(kind === 'fservice' && o && !o.id && !o.payStatus){ const pp = Store.setting().prepay || {}; if(pp.on && N(o.cost) >= N(pp.threshold || 0) && o.vendor !== 'In-house') o = Object.assign({}, o, {payStatus:'awaiting'}); }
+    if(kind === 'fservice' && o && o.id && o.approvals && o.payStatus !== 'paid'){ const was = Store.get('fservice', o.id); if(was && was.approvals && ['cost', 'lines', 'vat', 'vendor'].some(k => JSON.stringify(was[k]) !== JSON.stringify(o[k]))){ o = Object.assign({}, o, {payStatus:'awaiting', approvalWithdrawn:{at:nowIso(), reason:'The invoice was changed after approval'}}); delete o.approvals; arguments[1] = o; } }
+    if(kind === 'fservice' && o && !o.id && !o.payStatus){ const pp = Store.setting().prepay || {}; if(pp.on && N(o.cost) >= N(pp.threshold || 0)) o = Object.assign({}, o, {payStatus:'awaiting'}); }
     return orig.apply(this, [kind, o].concat([].slice.call(arguments, 2))); })(Store.put);
 
   renderFleetService = (orig => function(){
@@ -15376,8 +15427,8 @@ if(FLEET){
     const ident = reg.reduce((a, r) => a + r.recover, 0), recd = reg.reduce((a, r) => a + r.recovered, 0), awaiting = Store.list('fservice').filter(s => s.payStatus === 'awaiting').length;
     const host = document.createElement('div');
     host.innerHTML = `<div class="card" id="maRec"><h2>💰 COST RECOVERY &amp; EXCEPTION REGISTER</h2>
-      ${fleetKpis([['Identified', shortMoney(ident)], ['Recovery requested', shortMoney(sum('recovery'))], ['Recovered', shortMoney(recd), recd ? '' : ''], ['Open findings', reg.filter(r => r.status === 'open').length, reg.some(r => r.status === 'open') ? 'neg' : ''], ['Awaiting pre-payment audit', awaiting, awaiting ? 'neg' : '']])}
-      <div style="overflow-x:auto"><table class="rf-table"><tr><th>Job</th><th>Finding</th><th class="n">To recover</th><th class="n">Recovered</th><th>Status</th></tr>${reg.map(r => `<tr><td>${esc(fmtDate(r.svc.date))}<br>${esc(fvShort(fv(r.svc.vehicleId)))}<br><span class="rf-note">${esc(r.svc.vendor || '')} ${esc(r.svc.ref || '')}</span></td><td><b>${esc(r.flag[1])}</b><br><span class="rf-note">${esc(r.flag[2])}</span></td><td class="n">${r.recover ? money(r.recover) : ''}</td><td class="n">${r.recovered ? money(r.recovered) : ''}</td><td><button class="rf-btn grey sm" data-mar="${esc(r.svc.id + '|' + r.key)}">${esc((FIND_ST.find(s => s[0] === r.status) || FIND_ST[0])[1])}</button></td></tr>`).join('') || '<tr><td colspan="5">No findings in this period.</td></tr>'}</table></div>
+      ${fleetKpis([['Potential savings (suspected)', shortMoney(ident)], ['Recovery requested', shortMoney(sum('recovery'))], ['Actually recovered (confirmed)', shortMoney(recd), recd ? '' : ''], ['Open findings', reg.filter(r => r.status === 'open').length, reg.some(r => r.status === 'open') ? 'neg' : ''], ['Awaiting pre-payment audit', awaiting, awaiting ? 'neg' : '']])}
+      <div style="overflow-x:auto"><table class="rf-table"><tr><th>Job</th><th>Finding</th><th class="n">Potential</th><th class="n">Recovered</th><th>Status</th></tr>${reg.map(r => `<tr><td>${esc(fmtDate(r.svc.date))}<br>${esc(fvShort(fv(r.svc.vehicleId)))}<br><span class="rf-note">${esc(r.svc.vendor || '')} ${esc(r.svc.ref || '')}</span></td><td><b>${esc(r.flag[1])}</b><br><span class="rf-note">${esc(r.flag[2])}</span></td><td class="n">${r.recover ? money(r.recover) : r.shared ? '<span class="rf-note">counted once, under another finding on this line</span>' : ''}</td><td class="n">${r.recovered ? money(r.recovered) : ''}</td><td><button class="rf-btn grey sm" data-mar="${esc(r.svc.id + '|' + r.key)}">${esc((FIND_ST.find(s => s[0] === r.status) || FIND_ST[0])[1])}</button></td></tr>`).join('') || '<tr><td colspan="5">No findings in this period.</td></tr>'}</table></div>
       <div class="rf-tools"><button class="rf-btn grey" id="maRegCsv">⬇ Register CSV</button></div></div>
       <div class="card" id="maWs"><h2>🏭 WORKSHOP OVERCHARGING ANALYSIS — 12 MONTHS</h2><p class="rf-note">Price index = what the workshop charged for catalogue parts against your fleet's usual price (1.00 = usual). Grade A–D combines the share of jobs with findings and the price index.</p>
       <div style="overflow-x:auto"><table class="rf-table"><tr><th>Workshop</th><th>Grade</th><th class="n">Jobs</th><th class="n">Spend</th><th class="n">Jobs with findings</th><th class="n">Price index</th><th class="n">Excess found</th><th class="n">Recovered</th></tr>${ws.map(x => `<tr><td>${esc(x.k)}</td><td><b style="color:${{A:'#15803d', B:'#65a30d', C:'#b45309', D:'#b91c1c'}[x.grade]}">${x.grade}</b></td><td class="n">${x.n}</td><td class="n">${money(x.spend)}</td><td class="n">${Math.round(x.flagRate * 100)}%</td><td class="n">${x.priceIndex ? x.priceIndex.toFixed(2) : '—'}</td><td class="n">${x.excess ? money(x.excess) : ''}</td><td class="n">${x.recovered ? money(x.recovered) : ''}</td></tr>`).join('') || '<tr><td colspan="8">No jobs.</td></tr>'}</table></div></div>
@@ -15397,27 +15448,49 @@ if(FLEET){
   maPrintHtml = (orig => function(D, audit){
     const reg = registerRows(...maRange(1, D.m)), ws = workshopScores(...maRange(12, D.m)), td = 'style="border:1px solid #ccc;padding:4px 6px;font-size:11px"', th = 'style="border:1px solid #999;padding:4px 6px;font-size:11px;background:#1F3864;color:#fff;text-align:left"';
     return orig.apply(this, arguments).replace(/<\/div>$/, `<h3 style="color:#1F3864;font-size:13px">6. Workshop performance (12 months)</h3><table style="border-collapse:collapse;width:100%"><tr>${['Workshop', 'Grade', 'Jobs', 'Spend', 'Jobs with findings', 'Price index', 'Excess found', 'Recovered'].map(h => `<th ${th}>${h}</th>`).join('')}</tr>${ws.map(x => `<tr><td ${td}>${esc(x.k)}</td><td ${td}><b>${x.grade}</b></td><td ${td}>${x.n}</td><td ${td}>${money(x.spend)}</td><td ${td}>${Math.round(x.flagRate * 100)}%</td><td ${td}>${x.priceIndex ? x.priceIndex.toFixed(2) : '—'}</td><td ${td}>${money(x.excess)}</td><td ${td}>${money(x.recovered)}</td></tr>`).join('')}</table>
-      <h3 style="color:#1F3864;font-size:13px">7. Cost recovery — ${esc(D.label)}</h3><p style="font-size:11px">Identified ${money(reg.reduce((a, r) => a + r.recover, 0))} · requested ${money(reg.filter(r => r.status === 'recovery').reduce((a, r) => a + r.recover, 0))} · recovered ${money(reg.reduce((a, r) => a + r.recovered, 0))} · open findings ${reg.filter(r => r.status === 'open').length}</p></div>`);
+      <h3 style="color:#1F3864;font-size:13px">7. Cost recovery — ${esc(D.label)}</h3><p style="font-size:11px">Potential savings (suspected, not yet confirmed) ${money(reg.reduce((a, r) => a + r.recover, 0))} · requested ${money(reg.filter(r => r.status === 'recovery').reduce((a, r) => a + r.recover, 0))} · recovered ${money(reg.reduce((a, r) => a + r.recovered, 0))} · open findings ${reg.filter(r => r.status === 'open').length}</p></div>`);
   })(maPrintHtml);
 
   // Quotes & invoices: pre-payment audit queue and itemise buttons
+  // independent technical and finance approval (also enforced by the Fleet Cloud, update 9.5)
+  const critOf = s => lineFlags(s).concat((maAudit(s.date, s.date).find(a => a.svc.id === s.id) || {flags:[]}).flags.filter(x => !String(x[4] || '').startsWith('L')))
+    .filter(x => x[0] >= 3 && !['accepted', 'recovered', 'written off'].includes(((s.findings || {})[x[4]] || {}).status));
+  const myUid = () => (typeof mode !== 'undefined' && mode === 'cloud' && typeof me !== 'undefined' && me && me.id) || ('local:' + (myName() || 'this phone'));
+  const PS_LABEL = {awaiting:'Awaiting technical audit', query:'Query raised', tech_ok:'Technical approval given — waiting for finance', approved:'Approved for payment'};
   function addPrepaySection(v){
-    const jobs = Store.list('fservice').filter(s => ['awaiting', 'query', 'approved'].includes(s.payStatus)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const jobs = Store.list('fservice').filter(s => ['awaiting', 'query', 'tech_ok', 'approved'].includes(s.payStatus)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const fin = can('cashier') && canP('costs'), local = !(typeof mode !== 'undefined' && mode === 'cloud');
     const card = document.createElement('div'); card.className = 'card'; card.id = 'ppCard';
-    card.innerHTML = `<h2>🛂 PRE-PAYMENT TECHNICAL AUDIT (${jobs.filter(s => s.payStatus === 'awaiting').length})</h2>${jobs.map(s => { const fl = lineFlags(s).concat((maAudit(s.date, s.date).find(a => a.svc.id === s.id) || {flags:[]}).flags.filter(x => !String(x[4] || '').startsWith('L'))).filter(x => x[0] >= 2);
-      return `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} ${esc(s.ref || '')}</span><span>${money(s.cost)}</span></div><div class="m">${esc(fmtDate(s.date))} · ${esc(s.type || '')} · <b>${esc({awaiting:'Awaiting audit', query:'Query raised', approved:'Approved for payment'}[s.payStatus])}</b>${s.payNote ? ' — ' + esc(s.payNote) : ''}<br>${fl.length ? fl.map(x => '⚠ ' + esc(x[1])).join('<br>') : (s.lines || []).length ? '✓ No findings' : 'Not itemised'}</div>
-      <div class="rf-tools"><button class="rf-btn grey" data-ppi="${esc(s.id)}">🧾 Lines</button>${canP('approve') && s.payStatus !== 'approved' ? `<button class="rf-btn green" data-ppa="${esc(s.id)}">Approve for payment</button><button class="rf-btn grey" data-ppq="${esc(s.id)}">Raise query</button>` : ''}${s.payStatus === 'approved' ? `<button class="rf-btn green" data-ppp="${esc(s.id)}">Mark paid</button>` : ''}</div></div>`; }).join('') || '<p class="rf-note">Nothing waiting. Switch the pre-payment audit on in Reports → Maintenance audit.</p>'}`;
+    card.innerHTML = `<h2>🛂 PRE-PAYMENT TECHNICAL AUDIT (${jobs.filter(s => s.payStatus !== 'approved').length})</h2>${jobs.map(s => { const fl = lineFlags(s).concat((maAudit(s.date, s.date).find(a => a.svc.id === s.id) || {flags:[]}).flags.filter(x => !String(x[4] || '').startsWith('L'))).filter(x => x[0] >= 2), crit = critOf(s).length, A = s.approvals || {};
+      const sameTech = A.tech && A.tech.uid === myUid();
+      return `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} ${esc(s.ref || '')}</span><span>${money(s.cost)}</span></div><div class="m">${esc(fmtDate(s.date))} · ${esc(s.type || '')} · <b>${esc(PS_LABEL[s.payStatus] || s.payStatus)}</b>${s.payNote ? ' — ' + esc(s.payNote) : ''}
+        ${s.approvalWithdrawn && s.payStatus === 'awaiting' ? '<br>↩ Approval withdrawn: ' + esc(s.approvalWithdrawn.reason || 'invoice changed') : ''}
+        ${A.tech ? `<br>🔧 Technical: ${esc(A.tech.by || '')} ${esc(fmtDate(String(A.tech.at || '').slice(0, 10)))}${A.tech.override ? ' — override: ' + esc(A.tech.override) : ''}` : ''}${A.fin ? `<br>💰 Finance: ${esc(A.fin.by || '')} ${esc(fmtDate(String(A.fin.at || '').slice(0, 10)))}` : ''}
+        <br>${crit ? `<b style="color:#B91C1C">⛔ ${crit} unresolved critical finding(s)</b><br>` : ''}${fl.length ? fl.map(x => '⚠ ' + esc(x[1])).join('<br>') : (s.lines || []).length ? '✓ No findings' : 'Not itemised'}</div>
+      <div class="rf-tools"><button class="rf-btn grey" data-ppi="${esc(s.id)}">🧾 Lines</button>
+        ${canP('approve') && ['awaiting', 'query'].includes(s.payStatus) ? `<button class="rf-btn green" data-ppa="${esc(s.id)}">Technical approval</button><button class="rf-btn grey" data-ppq="${esc(s.id)}">Raise query</button>` : ''}
+        ${fin && s.payStatus === 'tech_ok' ? (sameTech && !local ? '<span class="rf-note">Finance approval must come from another person.</span>' : `<button class="rf-btn green" data-ppf="${esc(s.id)}">Finance approval</button>`) : ''}
+        ${fin && s.payStatus === 'approved' ? `<button class="rf-btn green" data-ppp="${esc(s.id)}">Mark paid</button>` : ''}</div></div>`; }).join('') || '<p class="rf-note">Nothing waiting. Switch the pre-payment audit on in Reports → Maintenance audit.</p>'}`;
     const first = v.querySelectorAll('.card')[1]; if(first) first.before(card); else v.appendChild(card);
-    const upd = (id, o) => { const s = Store.get('fservice', id); if(s){ Store.put('fservice', Object.assign({}, s, o, {payBy:myName() || '', payAt:nowIso()})); renderFleetService(); } };
+    const upd = (id, o) => { const s = Store.get('fservice', id); if(s){ try{ Store.put('fservice', Object.assign({}, s, o, {payBy:myName() || '', payAt:nowIso()})); }catch(e){ toast(e.message, true); } renderFleetService(); } };
     bind(card, '[data-ppi]', 'click', el => itemise('fservice', el.dataset.ppi));
-    bind(card, '[data-ppa]', 'click', el => { const s = Store.get('fservice', el.dataset.ppa), fl = lineFlags(s).filter(x => x[0] >= 3); if(fl.length && !confirm(fl.length + ' serious finding(s) are open (' + fl.map(x => x[1]).join('; ') + '). Approve anyway?')) return; upd(el.dataset.ppa, {payStatus:'approved'}); });
+    bind(card, '[data-ppa]', 'click', el => { const s = Store.get('fservice', el.dataset.ppa), crit = critOf(s); let override = '';
+      if(crit.length){ if(!can('admin')){ toast(crit.length + ' unresolved critical finding(s): resolve them in the exception register, or ask an admin to approve with a written justification.', true); return; }
+        override = (prompt(crit.length + ' unresolved critical finding(s): ' + crit.map(x => x[1]).join('; ') + '.\n\nWritten justification for approving anyway (at least 20 characters, kept permanently):', '') || '').trim();
+        if(override.length < 20){ toast('Not approved — the justification must be at least 20 characters.', true); return; } }
+      const note = (prompt('Technical note (optional): what was checked', '') || '').trim();
+      upd(s.id, {payStatus:'tech_ok', approvals:{tech:Object.assign({uid:myUid(), by:myName() || '', at:nowIso(), critical:crit.length, note, evidence:{photos:(s.invoicePhotos || []).length, lines:(s.lines || []).length}}, override ? {override} : {})}}); });
+    bind(card, '[data-ppf]', 'click', el => { const s = Store.get('fservice', el.dataset.ppf), A = s.approvals || {};
+      if(A.tech && A.tech.uid === myUid() && !(local && confirm('Single-user mode: you also gave the technical approval. Record the finance approval anyway? (In the Fleet Cloud a second person is required.)'))) return;
+      const note = (prompt('Finance note (optional): budget line, payment reference', '') || '').trim();
+      upd(s.id, {payStatus:'approved', approvals:Object.assign({}, A, {fin:{uid:myUid(), by:myName() || '', at:nowIso(), note}})}); });
     bind(card, '[data-ppq]', 'click', el => { const n = prompt('Query for the workshop (what must be explained or corrected)?', ''); if(n == null || !n.trim()) return; upd(el.dataset.ppq, {payStatus:'query', payNote:n.trim()}); });
     bind(card, '[data-ppp]', 'click', el => upd(el.dataset.ppp, {payStatus:'paid', paidOn:today()}));
     v.querySelectorAll('[data-qdv]').forEach(b => { const id = b.dataset.qdv; if(b.parentNode.querySelector('[data-qdl]')) return; const x = document.createElement('button'); x.className = 'rf-btn grey'; x.dataset.qdl = id; x.textContent = '🧾 Lines'; x.onclick = () => itemise('fquote', id); b.after(x); });
   }
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ const n = Store.list('fservice').filter(s => s.payStatus === 'awaiting').length; if(n && canP('approve')) out.push({sev:2, icon:'🛂', text:n + ' invoice(s) waiting for the pre-payment technical audit', act:['docs', '']}); }catch(e){} return out; })(fleetAlerts);
 }
-Object.assign(window.RF = window.RF || {}, {pcSeed, pcMatch, lineFlags, parseLine, itemise, registerRows, workshopScores, componentLife, vehicleAuditHtml, vinDecode, vinLocal, specOf, resolveFinding});
+Object.assign(window.RF = window.RF || {}, {recoverOnce, pcSeed, pcMatch, lineFlags, parseLine, itemise, registerRows, workshopScores, componentLife, vehicleAuditHtml, vinDecode, vinLocal, specOf, resolveFinding});
 /* ===================== PLATFORM: error monitoring, recovery drill, accounting formats (v9.4) =====================
    • Technical error reports: uncaught errors are kept on the phone (last 50, Setup → App errors) and sent to the
      Fleet Cloud when one is connected — message, code location, version and screen only; emails, phone numbers
@@ -15523,15 +15596,37 @@ if(FLEET){
 const ERP_CATS = [['fuel', 'Fuel', 'Fuel'], ['maint', 'Repairs & maintenance', 'Vehicle repairs and maintenance'], ['tyres', 'Tyres', 'Tyres'], ['ins', 'Insurance', 'Vehicle insurance'],
   ['lic', 'Licences & permits', 'Vehicle licences and permits'], ['fin', 'Finance / interest', 'Vehicle finance costs'], ['other', 'Other vehicle costs', 'Other vehicle costs']];
 const erpHash = s => { let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+// shared by every edition: what is held, the connection test, test-site flag, approved conversion rates
+function erpExtraHtml(s){
+  const adm = can('admin'), t = s.test || {}, fx = (s.map || {}).fx || {}, cur = curCode(s.book || 0);
+  return `${s.sandbox ? '<div class="rf-note" style="background:#FEF3C7;border:1px solid #F59E0B;padding:6px 8px;border-radius:6px"><b>TEST SITE</b> — this connection is marked as an ERPNext sandbox. Switch it off only when posting to the real books.</div>' : ''}
+    ${(s.held || []).length ? `<h3 style="font-size:12.5px;color:#1F3864">Waiting (${s.held.length})</h3>${s.held.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m">⏸ ${esc(x.reason || '')}</div></div>`).join('')}` : ''}
+    <div class="rf-tools">${adm ? '<button class="rf-btn grey" id="erxTest">🧪 Send a test entry</button>' : ''}${t.at ? `<span class="rf-note">Last test ${esc(fmtDate(String(t.at).slice(0, 10)))}: ${t.ok ? '✅ ' + esc(t.state || 'posted') + (t.name ? ' (' + esc(t.name) + ')' : '') : t.state === 'sending' ? '⏳ sending…' : '⛔ ' + esc(t.error || t.state || '')}</span>` : ''}</div>
+    ${adm ? `<details><summary class="rf-note">Test site and currency</summary>
+      <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="erxSbx" ${s.sandbox ? 'checked' : ''}> This ERPNext is a test site (sandbox)</label>
+      ${s.currency && s.currency !== cur ? `<div class="field"><label for="erxFx">Approved rate: 1 ${esc(cur)} = ? ${esc(s.currency)}</label><input id="erxFx" type="number" step="any" value="${esc(String((fx[cur] || {}).rate || ''))}"></div>
+        <p class="rf-note">The app records ${esc(cur)}; ERPNext keeps ${esc(s.currency)}. Without an approved rate nothing is posted.${(fx[cur] || {}).by ? ' Rate set by ' + esc(fx[cur].by) + ' on ' + esc(fmtDate(String(fx[cur].at || '').slice(0, 10))) + '.' : ''}</p>` : ''}
+      <div class="rf-tools"><button class="rf-btn grey" id="erxSave">Save</button></div></details>` : ''}`;
+}
+function erpExtraWire(host, s, call, again){
+  const q = id => host.querySelector('#' + id);
+  if(q('erxTest')) q('erxTest').onclick = async () => { try{ await call('fc_erp_test', {}); toast('Test entry sent — it is posted and cancelled again within a minute or two.'); setTimeout(again, 5000); }catch(e){ toast(e.message, true); } };
+  if(q('erxSave')) q('erxSave').onclick = async () => { const p = {sandbox:q('erxSbx').checked}, cur = curCode(s.book || 0);
+    if(q('erxFx')){ const v = N(q('erxFx').value), m = Object.assign({}, s.map || {}), fx = Object.assign({}, m.fx || {});
+      if(v > 0 && (!fx[cur] || N(fx[cur].rate) !== v)){ if(!(await askConfirm('Approve 1 ' + cur + ' = ' + v + ' ' + s.currency + ' for posting? It is recorded with your name.'))) return; fx[cur] = {rate:v, by:myName() || '', at:nowIso()}; }
+      else if(!(v > 0)) delete fx[cur]; m.fx = fx; p.map = m; }
+    try{ await call('fc_erp_settings', {p}); toast('Saved.'); again(); }catch(e){ toast(e.message, true); } };
+}
+const erpResultMsg = t => (t.queued + t.reposting + t.cancelling ? `Sent to ERPNext: ${t.queued} new, ${t.reposting} changed, ${t.cancelling} to cancel.` : 'Nothing new to post.') + (t.held ? ` ${t.held} waiting (approval or sync).` : '') + (t.refused ? ` ${t.refused} refused — see “Not posted”.` : '');
 function acctEngine(){ return Store.setting().fleetAcctEngine === 'erpnext' ? 'erpnext' : 'files'; }
 // one entry per fleet record; the Fleet Cloud turns it into a Journal Entry with the company's ERPNext accounts
 function erpEntries(f, t){
-  const out = [], add = (x, kind, date, ref, desc, party, lines) => { if(!date || (f && date < f) || (t && date > t)) return; lines = lines.filter(l => N(l.amount) > 0); if(!lines.length) return;
+  const out = [], add = (x, kind, date, ref, desc, party, lines, voidable) => { if(!date || (f && date < f) || (t && date > t)) return; lines = lines.filter(l => N(l.amount) > 0); if(!lines.length && !voidable) return;
     const e = {src:x.id, kind, date:String(date).slice(0, 10), ref:String(ref || '').slice(0, 140), desc:String(desc || '').slice(0, 300), party:String(party || '').trim().slice(0, 140), lines};
-    e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+    e.currency = curCode(); e.hash = erpHash(JSON.stringify(e)); out.push(e); };
   const ln = (cat, amount, x) => { const v = fv(x.vehicleId) || {}; return {cat, amount:Math.round(N(amount) * 100) / 100, dept:x.costCentre || v.dept || '', veh:v.plate ? fvShort(v) : ''}; };
   Store.list('ffuel').forEach(x => { const card = String(x.cardRef || '').startsWith('API:') || x.source === 'card' || x.cardProvider;
-    add(x, 'ffuel', x.cardDate || x.date, x.receiptNo || x.cardTxnId || '', 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' — ' + x.station : ''), card ? x.cardProvider : '', [ln('fuel', x.cardAmount || x.cost, x)]); });
+    add(x, 'ffuel', x.cardDate || x.date, x.receiptNo || x.cardTxnId || '', 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' — ' + x.station : ''), card ? x.cardProvider : '', [ln('fuel', fuelSpend(x), x)], true); });
   Store.list('fservice').forEach(x => { if(['awaiting', 'query'].includes(x.payStatus)) return; const vat = N(x.vat), net = N(x.cost) - vat, cat = x.type === 'Tyres' ? 'tyres' : 'maint';
     add(x, 'fservice', x.date, x.ref || '', (x.type || 'Service') + (x.desc ? ': ' + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), /in-?house/i.test(x.vendor || '') ? '' : x.vendor,
       vat > 0 && (Store.setting().fleetErpVat !== false) ? [ln(cat, net, x), ln('vat', vat, x)] : [ln(cat, x.cost, x)]); });
@@ -15541,9 +15636,9 @@ function erpEntries(f, t){
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 async function erpPost(entries, quiet){
-  let tot = {queued:0, unchanged:0, reposting:0, cancelling:0};
+  let tot = {queued:0, unchanged:0, reposting:0, cancelling:0, held:0, refused:0};
   for(let i = 0; i < Math.max(entries.length, 1); i += 500){ const r = await Cloud.rest('POST', 'rpc/fc_erp_post', {p_entries:entries.slice(i, i + 500)}); Object.keys(tot).forEach(k => tot[k] += N(r[k])); }
-  if(!quiet) toast(tot.queued + tot.reposting + tot.cancelling ? `Sent to ERPNext: ${tot.queued} new, ${tot.reposting} changed, ${tot.cancelling} to cancel. They post within a minute or two.` : 'Nothing new to post — ERPNext is up to date.');
+  if(!quiet) toast(erpResultMsg(tot), tot.refused > 0);
   return tot;
 }
 let erpSt = null;
@@ -15557,10 +15652,11 @@ function erpSetupHtml(s){
   const cnt = s.counts || {}, curWarn = s.currency && s.currency !== curCode() ? `<p class="rf-note" style="color:#B45309">⚠ ERPNext company currency is ${esc(s.currency)}, the app uses ${esc(curCode())}. Amounts are posted as they are — use the same currency.</p>` : '';
   return `<p>${s.status === 'ok' ? '🟢 Connected' : s.status === 'checking' ? '🟡 Checking the connection…' : '🔴 Not working'} — <b>${esc(s.url)}</b>${s.user ? ' as ' + esc(s.user) : ''}${s.managed ? ' · managed by Robotik Fix' : ''}</p>
     ${s.last_error ? `<p class="rf-note" style="color:#B91C1C">⛔ ${esc(s.last_error)}</p>` : ''}${curWarn}
-    ${fleetKpis([['Posted', nf(cnt.posted || 0)], ['Waiting', nf((cnt.queued || 0) + (cnt.cancel || 0))], ['Failed', nf(cnt.failed || 0), cnt.failed ? 'neg' : ''], ['Cancelled', nf(cnt.cancelled || 0)]])}
+    ${fleetKpis([['Posted', nf(cnt.posted || 0)], ['Queued', nf((cnt.queued || 0) + (cnt.cancel || 0))], ['Waiting', nf(cnt.held || 0)], ['Failed', nf(cnt.failed || 0), cnt.failed ? 'neg' : '']])}
     <div class="rf-tools"><button class="rf-btn green" id="erpPost">⬆ Post to ERPNext now</button><button class="rf-btn grey" id="erpReload">↻ Refresh</button>${cnt.failed ? '<button class="rf-btn grey" id="erpRetry">Retry failed</button>' : ''}</div>
     ${(s.failed || []).length ? `<h3>Not posted</h3>${s.failed.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m" style="color:#B91C1C">${esc(x.error || '')}</div></div>`).join('')}` : ''}
     ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${esc(s.url)}/app/journal-entry/${encodeURIComponent(x.erp_name)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
+    ${erpExtraHtml(s)}
     <h3>Settings</h3>${adm ? '' : '<p class="rf-note">Only an admin can change these.</p>'}
     <fieldset ${adm ? '' : 'disabled'} style="border:0;padding:0;margin:0">
     ${(meta.companies || []).length > 1 || !s.company ? `<div class="field"><label for="erpCo">ERPNext company</label><select id="erpCo">${opt((meta.companies || []).map(c => c.name), s.company, '— choose —')}</select></div>` : `<p class="rf-note">Company: <b>${esc(s.company)}</b> (${esc(s.currency || '')})</p>`}
@@ -15608,6 +15704,7 @@ async function erpCard(box, force){
     const cc = {}; host.querySelectorAll('[data-erpcc]').forEach(el => { if(el.value) cc[el.dataset.erpcc] = el.value; }); M.cc = cc; M.party = $('erpParty') && !$('erpParty').checked ? 'off' : 'on';
     const p = {map:M, auto:$('erpAuto').checked, start_date:$('erpStart').value}; if($('erpCo') && $('erpCo').value) p.company = $('erpCo').value; if($('erpSg')) p.supplier_group = $('erpSg').value;
     try{ await Cloud.rest('POST', 'rpc/fc_erp_settings', {p}); toast('ERPNext settings saved.'); again(); }catch(e){ toast(e.message, true); } };
+  erpExtraWire(host, s, (fn, a) => Cloud.rest('POST', 'rpc/' + fn, a || {}), again);
   if($('erpPost')) $('erpPost').onclick = async () => { const b = $('erpPost'); b.disabled = true; try{ await erpPost(erpEntries(String(s.start_date || '').slice(0, 10), today())); setTimeout(again, 4000); }catch(e){ toast(e.message, true); } b.disabled = false; };
 }
 // automatic posting: new and changed records, at most every 6 hours, while an admin or cashier has the app open
@@ -15654,6 +15751,206 @@ if(EDITION === 'robotik'){
       load(); }catch(e){} return r; })(fleetCloudPanel);
 }
 Object.assign(window.RF = window.RF || {}, {erpEntries, erpHash, acctEngine});
+/* ===================== ERPNEXT FOR THE WORKSHOP, GARAGE AND PARTNER BOOKS (v9.6) =====================
+   Money → Accounting → Accounting engine: Files (QuickBooks, Xero, Sage, Zoho, Excel) or ERPNext.
+   With ERPNext, each company in the app is a "book": its invoices (workshop and parts sales), customer payments,
+   expenses, other income, transfers and depreciation post to ERPNext as Journal Entries — customers as parties,
+   sales split labour / parts, output VAT — through the team database or the Partner Cloud (garage-db-erpnext.sql /
+   partner-cloud-erpnext.sql). The ERPNext secret stays in the database, never on phones. */
+if(!FLEET){
+  const erpBooksOn = () => { const e = Store.setting().erpBooks || {}; return Object.keys(e).filter(k => e[k]).map(Number); };
+  const erpBookOn = b => erpBooksOn().includes(N(b));
+  const custKind = n => /\b(ltd|limited|plc|nig|enterprises?|ventures|company|services|group|motors|logistics|ministry|bank|church|school)\b/i.test(n || '') ? 'Company' : 'Individual';
+  // one entry per voucher, in complete double entry (account codes of Money → Accounting); the database maps codes to ERPNext accounts
+  window.erpBookEntries = function(book, f, t){
+    const m = acctMap(), out = [], co = N(book), inR = d => d && (!f || d >= f) && (!t || d <= t);
+    const add = (src, kind, date, ref, desc, party, lines, ptype) => { date = String(date || '').slice(0, 10); if(!inR(date)) return;
+      lines = lines.map(([code, dr, cr, p, role]) => Object.assign({code:String(code), name:coaName(code), dr:r2(dr), cr:r2(cr), party:!!p}, role ? {role} : {})).filter(l => l.dr || l.cr); if(!lines.length) return;
+      party = String(party || '').trim().slice(0, 140); const e = {src, kind, date, ref:String(ref || '').slice(0, 140), desc:String(desc || '').slice(0, 300), party, party_type:ptype || (lines.some(l => l.party) ? 'Customer' : ''), party_kind:custKind(party), currency:curCode(co), lines};
+      e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+    const bankOf = (acc, method, c) => m.banks[acc || acctForMethod(method, c)] || m.suspense;
+    Store.list('doc').filter(d => isInv(d) && N(d.companyIdx) === co).forEach(d => { const s = splitInvoice(d), cust = d.custName || 'Walk-in customer';
+      add(d.id, 'invoice', d.date, d.docNo, 'Invoice ' + d.docNo + (d.vehReg ? ' · ' + d.vehReg : ''), cust, [[m.ar, s.gross, 0, true], [m.salesLabour, 0, s.labour], [m.salesParts, 0, s.parts], [m.vat, 0, s.vat, false, 'vat']]);
+      (d.paymentEntries || []).forEach((p, i) => { if(!N(p.amount)) return; add(d.id + ':pay:' + (p.id || i), 'payment', p.date || d.date, d.docNo, 'Payment received — ' + d.docNo + (p.method ? ' (' + p.method + ')' : ''), cust,
+        [[bankOf(p.account, p.method, d.companyIdx), N(p.amount), 0], [m.ar, 0, N(p.amount), true]]); }); });
+    if(typeof salTotals === 'function') Store.list('sale').filter(s => s.type === 'INVOICE' && s.status !== 'Cancelled' && N(s.companyIdx) === co).forEach(s => { const T = salTotals(s), net = r2(T.grand - (T.tax || 0)), cust = (s.cust || {}).org || (s.cust || {}).name || 'Walk-in customer';
+      add(s.id, 'sale', s.date, s.no, 'Parts sale ' + (s.no || ''), cust, [[m.ar, T.grand, 0, true], [m.salesParts, 0, net], [m.vat, 0, T.tax || 0, false, 'vat']]);
+      (s.payments || []).forEach((p, i) => { if(!N(p.amount)) return; add(s.id + ':pay:' + (p.id || i), 'payment', p.date || s.date, s.no, 'Payment received — ' + (s.no || '') + (p.method ? ' (' + p.method + ')' : ''), cust,
+        [[bankOf(p.account, p.method, s.companyIdx), N(p.amount), 0], [m.ar, 0, N(p.amount), true]]); }); });
+    Store.list('expense').filter(e => N(e.company) === co).forEach(e => add(e.id, 'expense', e.date, e.ref || '', (e.cat || 'Expense') + (e.desc ? ' — ' + e.desc : '') + (e.payee ? ' (' + e.payee + ')' : ''), e.payee || '',
+      [[m.exp[e.cat || 'Other'] || m.exp.Other, N(e.amount), 0], [bankOf(e.account, e.method, e.company), 0, N(e.amount)]]));
+    Store.list('income').filter(e => N(e.company) === co).forEach(e => add(e.id, 'income', e.date, e.ref || '', (e.cat || 'Other income') + (e.desc ? ' — ' + e.desc : ''), e.payer || '',
+      [[bankOf(e.account, e.method, e.company), N(e.amount), 0], [/asset/i.test(e.cat || '') ? m.assetDisposal : m.otherIncome, 0, N(e.amount)]]));
+    if(co === 0) Store.list('transfer').forEach(x => add(x.id, 'transfer', x.date, x.ref || '', 'Transfer ' + acctName(x.from) + ' → ' + acctName(x.to), '', [[m.banks[x.to] || m.suspense, N(x.amount), 0], [m.banks[x.from] || m.suspense, 0, N(x.amount)]]));
+    if(co !== 1 && typeof bookValue === 'function' && Store.list('tool').length){ // depreciation for each finished month
+      let d = (f || today()).slice(0, 8) + '01'; const lastEnd = addDays(today().slice(0, 8) + '01', -1);
+      for(let i = 0; i < 24 && d <= lastEnd; i++, d = addMonths(d, 1)){ const end = addDays(addMonths(d, 1), -1); if(end > lastEnd) break;
+        const dep = sumBy(Store.list('tool'), a => Math.max(0, bookValue(a, end).dep - bookValue(a, addDays(d, -1)).dep)); if(dep > 0.5) add('dep:' + d.slice(0, 7), 'depreciation', end, 'DEP-' + d.slice(0, 7), 'Depreciation of tools & equipment ' + d.slice(0, 7), '', [[m.depExp, dep, 0], [m.accDep, 0, dep]]); }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const erpRpc = (fn, args, book) => Cloud.rest('POST', 'rpc/' + fn, Object.assign({}, args || {}, {p_book:N(book)}));
+  async function erpBookPost(book, entries, quiet){
+    const tot = {queued:0, unchanged:0, reposting:0, cancelling:0, held:0, refused:0};
+    for(let i = 0; i < Math.max(entries.length, 1); i += 500){ const r = await erpRpc('fc_erp_post', {p_entries:entries.slice(i, i + 500)}, book); Object.keys(tot).forEach(k => tot[k] += N(r[k])); }
+    if(!quiet) toast(erpResultMsg(tot), tot.refused > 0);
+    return tot;
+  }
+  // suggest an ERPNext account for each code of the app's chart
+  function erpSuggest(row, A, M){
+    const [code, name, type] = row, k = Object.keys(M).find(x => M[x] === code), leaf = A.filter(a => !N(a.is_group)), by = f => (leaf.find(f) || {}).name;
+    const sim = (rt, words) => by(a => a.root_type === rt && words.some(w => new RegExp(w, 'i').test(a.account_name)));
+    if(leaf.find(a => a.account_name.toLowerCase() === String(name).toLowerCase())) return leaf.find(a => a.account_name.toLowerCase() === String(name).toLowerCase()).name;
+    if(type === 'Cash') return by(a => a.account_type === 'Cash');
+    if(type === 'Bank') return by(a => a.account_type === 'Bank' && a.account_name.toLowerCase().includes(String(name).toLowerCase().split(' ')[0])) || by(a => a.account_type === 'Bank');
+    if(k === 'ar') return by(a => a.account_type === 'Receivable'); if(k === 'vat') return sim('Liability', ['vat', 'output', 'tax']);
+    if(k === 'salesLabour') return sim('Income', ['service', 'labour']) || sim('Income', ['^sales']); if(k === 'salesParts') return sim('Income', ['parts', 'goods']) || sim('Income', ['^sales']);
+    if(k === 'accDep') return sim('Asset', ['accumulated depreciation']); if(k === 'depExp') return sim('Expense', ['^depreciation']);
+    if(k === 'suspense') return sim('Asset', ['suspense', 'temporary']) || sim('Liability', ['suspense']);
+    if(type === 'Income') return sim('Income', [String(name).split(/[ —-]/)[0]]);
+    return sim('Expense', [String(name).split(/[ /—(-]/)[0]]) || null;
+  }
+  function erpBookHtml(s, book){
+    const adm = can('admin'), M = (s.map || {}).codes || {}, meta = s.meta || {}, A = meta.accounts || [], leaf = A.filter(a => !N(a.is_group)).map(a => a.name), coa = chartOfAccounts(), base = acctMap();
+    const opt = (sel, blank) => `<option value="">${esc(blank)}</option>` + leaf.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    const cnt = s.counts || {}, unmapped = coa.filter(r => !M[r[0]]).length;
+    const curWarn = s.currency && s.currency !== curCode(book) ? `<p class="rf-note" style="color:#B45309">⚠ The ERPNext company's currency is ${esc(s.currency)} but this company uses ${esc(curCode(book))}.</p>` : '';
+    return `<p>${s.status === 'ok' ? '🟢 Connected' : s.status === 'checking' ? '🟡 Checking the connection…' : '🔴 Not working'} — <b>${esc(s.url)}</b>${s.user ? ' as ' + esc(s.user) : ''}${s.managed ? ' · managed by Robotik Fix' : ''}</p>
+      ${s.last_error ? `<p class="rf-note" style="color:#B91C1C">⛔ ${esc(s.last_error)}</p>` : ''}${curWarn}
+      <div class="rf-kpis">${[['Posted', cnt.posted || 0], ['Queued', (cnt.queued || 0) + (cnt.cancel || 0)], ['Waiting', cnt.held || 0], ['Failed', cnt.failed || 0]].map(([l, v]) => `<div class="rf-kpi"><div class="l">${l}</div><div class="v">${nf(v)}</div></div>`).join('')}</div>
+      <div class="rf-tools"><button class="rf-btn green" id="ebPost">⬆ Post to ERPNext now</button><button class="rf-btn grey" id="ebReload">↻ Refresh</button>${cnt.failed ? '<button class="rf-btn grey" id="ebRetry">Retry failed</button>' : ''}</div>
+      ${(s.failed || []).length ? `<h3 style="font-size:12.5px;color:#1F3864">Not posted</h3>${s.failed.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m" style="color:#B91C1C">${esc(x.error || '')}</div></div>`).join('')}` : ''}
+      ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${esc(s.url)}/app/journal-entry/${encodeURIComponent(x.erp_name)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
+      ${erpExtraHtml(Object.assign({book}, s))}
+      <h3 style="font-size:12.5px;color:#1F3864">Settings</h3>${adm ? '' : '<p class="rf-note">Only an admin can change these.</p>'}
+      <fieldset ${adm ? '' : 'disabled'} style="border:0;padding:0;margin:0">
+      ${(meta.companies || []).length > 1 || !s.company ? `<div class="field"><label for="ebCo">ERPNext company</label><select id="ebCo"><option value="">— choose —</option>${(meta.companies || []).map(c => `<option${c.name === s.company ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : `<p class="rf-note">ERPNext company: <b>${esc(s.company)}</b> (${esc(s.currency || '')})</p>`}
+      ${s.company && !A.length ? '<p class="rf-note">Reading the chart of accounts… press Refresh in a moment.</p>' : ''}
+      ${A.length ? `<details ${unmapped ? 'open' : ''}><summary><b>Accounts</b> ${unmapped ? `<span style="color:#B91C1C">— ${unmapped} not chosen</span>` : '— all chosen ✓'}</summary>
+        <table class="rf-table"><tr><th>In this app</th><th>ERPNext account</th></tr>${coa.map(r => `<tr><td>${esc(r[1])} <span class="rf-note">${esc(r[0])}</span></td><td><select data-ebm="${esc(r[0])}">${opt(M[r[0]], '— choose —')}</select></td></tr>`).join('')}</table>
+        ${adm ? '<div class="rf-tools"><button class="rf-btn grey" id="ebAuto">✨ Match automatically</button><button class="rf-btn grey" id="ebMk">＋ Create missing income &amp; expense accounts in ERPNext</button></div>' : ''}</details>
+        ${(meta.customer_groups || []).length ? `<div class="field"><label for="ebCg">Customer group for new customers</label><select id="ebCg">${meta.customer_groups.map(g => `<option${g.name === s.customer_group ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : ''}` : ''}
+      <div class="field"><label for="ebStart">Post records dated from</label><input type="date" id="ebStart" value="${esc(String(s.start_date || '').slice(0, 10))}"></div>
+      <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="ebAutoPost" ${s.auto ? 'checked' : ''}> Post new and changed records automatically (every few hours while an admin or cashier uses the app)</label>
+      ${adm ? '<div class="rf-tools"><button class="rf-btn green" id="ebSave">Save settings</button><button class="rf-btn grey" id="ebConn">Change connection</button><button class="rf-btn grey" id="ebOff">Disconnect</button></div>' : ''}</fieldset>
+      <p class="rf-note">Each invoice, parts sale, customer payment, expense, other income, transfer and month's depreciation becomes a Journal Entry; customers are created in ERPNext when missing. A record changed after posting is cancelled and posted again; a deleted one is cancelled.${EDITION === 'global' ? '' : ` <a href="${EDITION === 'robotik' ? '' : '../'}docs/erpnext.html" target="_blank" rel="noopener">How it works</a>`}</p>`;
+  }
+  function erpBookConnectHtml(s, book){
+    const co = (COMPANIES[book] || {}).name || 'this company';
+    return `<p>Post ${esc(co)}'s invoices, payments and expenses straight into <b>ERPNext</b>, the free open-source accounting system — no files to import.</p>
+      ${EDITION === 'robotik' ? '' : `<div class="card" style="background:#F0F7FF;border:1px solid #BFDBFE;box-shadow:none"><b>No accounting software yet?</b><p class="rf-note">${EDITION === 'global' ? 'ERPNext can be hosted on Frappe Cloud from about $5 a month, with no per-user fees.' : 'Robotik Fix can set up ERPNext for your garage and look after it — hosting is about $5–$50 a month; no per-user fees.'}</p>
+        ${EDITION === 'global' ? '' : '<div class="rf-tools"><button class="rf-btn wa" id="ebAsk">💬 Ask Robotik Fix to set it up</button></div>'}</div>`}
+      ${can('admin') ? `<div class="field"><label for="ebUrl">ERPNext address</label><input id="ebUrl" placeholder="https://yourcompany.frappe.cloud" value="${esc((s && s.url) || '')}"></div>
+      <div class="field"><label for="ebKey">API key</label><input id="ebKey" autocomplete="off"></div><div class="field"><label for="ebSec">API secret</label><input id="ebSec" type="password" autocomplete="new-password" placeholder="${s && s.url ? 'leave empty to keep the saved secret' : ''}"></div>
+      <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager</b> role → open the user → Settings → API Access → Generate Keys. The secret is kept only in your database and is never shown again.</p>
+      <div class="rf-tools"><button class="rf-btn green" id="ebGo">Connect</button>${s && s.url ? '<button class="rf-btn grey" id="ebCancel">Cancel</button>' : ''}</div>` : '<p class="rf-note">An admin connects ERPNext.</p>'}`;
+  }
+  const ebState = {};
+  async function erpBookCard(host, book, force){
+    if(typeof mode === 'undefined' || mode !== 'cloud'){ host.innerHTML = '<p class="rf-note">ERPNext needs ' + (EDITION === 'partner' ? 'the Robotik Partner Cloud or your own team database' : 'the team database (Setup → Team database)') + ': the connection runs there so the ERPNext password never sits on phones.</p>'; return; }
+    if(force || !ebState[book]){ try{ ebState[book] = await erpRpc('fc_erp_status', {}, book); }catch(e){ ebState[book] = {error:/fc_erp_status|function/i.test(e.message) ? 'Ask your admin to run ' + (EDITION === 'partner' ? 'partner-cloud-erpnext.sql (Partner Cloud) or garage-db-erpnext.sql (own database)' : 'garage-db-erpnext.sql') + ' in the database to use ERPNext.' : e.message}; } }
+    const s = ebState[book], again = f => erpBookCard(host, book, f !== false);
+    if(s.error){ host.innerHTML = '<p class="rf-note">' + esc(s.error) + '</p>'; return; }
+    host.innerHTML = !s.connected || host.dataset.edit ? erpBookConnectHtml(s.connected ? s : null, book) : erpBookHtml(s, book);
+    const q = id => host.querySelector('#' + id);
+    if(q('ebAsk')) q('ebAsk').onclick = () => openWhatsApp('2348032516258', 'Hello Robotik Fix, please set up ERPNext accounting for ' + ((COMPANIES[book] || {}).name || 'our garage') + '.');
+    if(q('ebGo')) q('ebGo').onclick = async () => { try{ await erpRpc('fc_erp_connect', {p_url:q('ebUrl').value, p_key:q('ebKey').value, p_secret:q('ebSec').value}, book); delete host.dataset.edit; toast('Connecting to ERPNext…'); setTimeout(again, 4000); again(); }catch(e){ toast(e.message, true); } };
+    if(q('ebCancel')) q('ebCancel').onclick = () => { delete host.dataset.edit; again(false); };
+    if(q('ebConn')) q('ebConn').onclick = () => { host.dataset.edit = '1'; again(false); };
+    if(q('ebReload')) q('ebReload').onclick = async () => { try{ if(can('admin')) await erpRpc('fc_erp_refresh', {}, book); }catch(e){} toast('Refreshing…'); setTimeout(again, 3000); };
+    if(q('ebOff')) q('ebOff').onclick = async () => { if(!(await askConfirm('Disconnect ERPNext for this company? Entries already posted stay in ERPNext.'))) return; try{ await erpRpc('fc_erp_disconnect', {}, book); again(); }catch(e){ toast(e.message, true); } };
+    if(q('ebRetry')) q('ebRetry').onclick = async () => { try{ await erpRpc('fc_erp_retry', {}, book); toast('Trying again…'); setTimeout(again, 3000); }catch(e){ toast(e.message, true); } };
+    if(q('ebAuto')) q('ebAuto').onclick = () => { const A = (s.meta || {}).accounts || [], base = acctMap(), flat = {}; BASE_ACCTS.forEach(([k]) => flat[k] = base[k]);
+      chartOfAccounts().forEach(r => { const sel = host.querySelector(`[data-ebm="${CSS.escape(r[0])}"]`); if(sel && !sel.value){ const v = erpSuggest(r, A, flat); if(v) sel.value = v; } }); toast('Suggestions filled in — check them, then Save settings.'); };
+    if(q('ebMk')) q('ebMk').onclick = async () => { const have = new Set(((s.meta || {}).accounts || []).map(a => a.account_name.toLowerCase())), M = (s.map || {}).codes || {};
+      const names = chartOfAccounts().filter(r => ['Income', 'Expense', 'Cost of sales'].includes(r[2]) && !M[r[0]] && !have.has(String(r[1]).toLowerCase())).map(r => ({name:r[1], root:r[2] === 'Income' ? 'Income' : 'Expense'}));
+      if(!names.length) return toast('Every income and expense account already exists in ERPNext.');
+      try{ const r = await erpRpc('fc_erp_create_accounts', {p_names:names}, book); toast('Creating ' + r.creating + ' account(s) under ' + r.under + '…'); setTimeout(async () => { ebState[book] = await erpRpc('fc_erp_status', {}, book);
+        const A2 = ebState[book].meta.accounts || [], codes = Object.assign({}, (ebState[book].map || {}).codes || {}); chartOfAccounts().forEach(r => { const a = A2.find(x => x.account_name.toLowerCase() === String(r[1]).toLowerCase()); if(!codes[r[0]] && a) codes[r[0]] = a.name; });
+        await erpRpc('fc_erp_settings', {p:{map:Object.assign({}, ebState[book].map || {}, {codes})}}, book); again(); }, 5000); }catch(e){ toast(e.message, true); } };
+    if(q('ebSave')) q('ebSave').onclick = async () => { const codes = {}; host.querySelectorAll('[data-ebm]').forEach(el => { if(el.value) codes[el.dataset.ebm] = el.value; });
+      const p = {map:Object.assign({}, s.map || {}, {codes}), auto:q('ebAutoPost').checked, start_date:q('ebStart').value}; if(q('ebCo') && q('ebCo').value) p.company = q('ebCo').value; if(q('ebCg')) p.customer_group = q('ebCg').value;
+      try{ await erpRpc('fc_erp_settings', {p}, book); toast('ERPNext settings saved.'); again(); }catch(e){ toast(e.message, true); } };
+    if(s.connected) erpExtraWire(host, Object.assign({book}, s), (fn, a) => erpRpc(fn, a, book), again);
+    if(q('ebPost')) q('ebPost').onclick = async () => { const b = q('ebPost'); b.disabled = true; try{ await erpBookPost(book, erpBookEntries(book, String(s.start_date || '').slice(0, 10), today())); setTimeout(again, 4000); }catch(e){ toast(e.message, true); } b.disabled = false; };
+  }
+  renderAcct = (orig => function(){ const r = orig.apply(this, arguments);
+    try{ const box = $('rfAcct'); if(!box) return r; const book = acCo === 'all' ? null : N(acCo), on = book != null && erpBookOn(book), name = book != null ? (COMPANIES[book] || {}).name : '';
+      box.insertAdjacentHTML('afterbegin', `<div class="card" id="ebEngine"><h2>ACCOUNTING ENGINE${name ? ' — ' + esc(name).toUpperCase() : ''}</h2>
+        ${book == null ? '<p class="rf-note">Choose one company below to set its accounting engine.</p>' : `<div class="dv-per">${[['files', '📄 Files (QuickBooks, Xero, Sage, Zoho)'], ['erpnext', '🧮 ERPNext']].map(([k, l]) => `<button data-eben="${k}" class="${(k === 'erpnext') === on ? 'on' : ''}"${can('admin') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+        ${on ? '<div id="ebBody"><div class="rf-empty">Loading…</div></div>' : '<p class="rf-note">Download the files below and import them into your accounting software. No accounting software? Switch this company to ERPNext.</p>'}`}</div>`);
+      box.querySelectorAll('[data-eben]').forEach(b => b.onclick = () => { const e = Object.assign({}, Store.setting().erpBooks || {}); e[book] = b.dataset.eben === 'erpnext'; Store.saveSetting({erpBooks:e}); delete ebState[book]; renderAcct(); });
+      if(on) erpBookCard($('ebBody'), book, false);
+    }catch(e){ console.error(e); } return r; })(renderAcct);
+  // automatic posting for every company switched to ERPNext, at most every 6 hours, while an admin or cashier has the app open
+  async function erpBooksAuto(){
+    try{ if(typeof mode === 'undefined' || mode !== 'cloud' || !can('cashier')) return;
+      for(const book of erpBooksOn()){ const key = 'rf3_erp_auto_' + book; if(Date.now() - N(localStorage.getItem(key)) < 6 * 3600e3) continue; localStorage.setItem(key, String(Date.now()));
+        const s = await erpRpc('fc_erp_status', {}, book); if(!s.connected || !s.auto || s.status !== 'ok' || !s.company) continue;
+        const have = s.srcs || {}, E = erpBookEntries(book, String(s.start_date || '').slice(0, 10), today()).filter(e => !have[e.src] || have[e.src][1] !== e.hash || have[e.src][0] === 'cancelled');
+        if(E.length || Object.values(have).some(x => x[0] === 'posted')) await erpBookPost(book, E, true); }
+    }catch(e){}
+  }
+  setTimeout(erpBooksAuto, 25000); setInterval(erpBooksAuto, 30 * 60000);
+  Object.assign(window.RF = window.RF || {}, {erpBookEntries:window.erpBookEntries, erpSuggest});
+}
+
+/* ---------- Robotik Fix HQ: ERPNext of Partner Cloud garages (same card as for fleet clients) ---------- */
+if(EDITION === 'robotik'){
+  fleetCloudPanel = (orig => async function(box, keys, which){ const r = await orig.apply(this, arguments); try{ if(which !== 'partner') return r; const c = fcHqCfg('partner'); if(!c.url || !c.reg || $('pcErp')) return r;
+      const d = document.createElement('div'); d.innerHTML = `<div class="card" id="pcErp"><h2>🧮 ERPNEXT ACCOUNTING — PARTNER GARAGES</h2><div id="pcErpL"><div class="rf-empty">Loading…</div></div>
+        <details><summary><b>Connect a garage's ERPNext site</b></summary><p class="rf-note">Same steps as for fleet clients: Frappe Cloud site → setup wizard → API user with Accounts Manager → Generate Keys.</p>
+          <div class="field"><label for="pcErpCode">Garage code (Partner Cloud)</label><input id="pcErpCode"></div><div class="field"><label for="pcErpUrl">ERPNext site address</label><input id="pcErpUrl" placeholder="https://garage.frappe.cloud"></div>
+          <div class="field"><label for="pcErpKey">API key</label><input id="pcErpKey" autocomplete="off"></div><div class="field"><label for="pcErpSec">API secret</label><input id="pcErpSec" type="password" autocomplete="new-password"></div>
+          <div class="rf-tools"><button class="rf-btn green" id="pcErpGo">Connect the garage's site</button></div></details></div>`;
+      box.appendChild(d.firstElementChild);
+      const load = async () => { const L = $('pcErpL'); try{ const E = await fcRpc(c, 'fc_erp_hq', {p_key:c.reg});
+          L.innerHTML = E.map(e => { const n = e.counts || {}; return `<div class="rf-row"><div class="t"><span>${e.status === 'ok' ? '🟢' : e.status === 'checking' ? '🟡' : '🔴'} ${esc(e.name)} <span class="rf-note">${esc(e.code)}</span></span><span>${e.managed ? 'managed' : 'own ERPNext'}</span></div>
+            <div class="m"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.url)}</a> · ${esc(e.company || 'no company chosen')} · posted ${nf(n.posted || 0)}${n.failed ? ' · <b style="color:#B91C1C">' + nf(n.failed) + ' failed</b>' : ''}${e.last_error ? '<br>⛔ ' + esc(e.last_error) : ''}</div></div>`; }).join('') || '<p class="rf-note">No partner garage uses ERPNext yet.</p>'; }
+        catch(e){ L.innerHTML = '<p class="rf-note">' + esc(/fc_erp_hq|function/i.test(e.message) ? 'Run partner-cloud-erpnext.sql in the Partner Cloud to use ERPNext.' : e.message) + '</p>'; } };
+      $('pcErpGo').onclick = async () => { try{ await fcRpc(c, 'fc_erp_hq_connect', {p_key:c.reg, p_code:$('pcErpCode').value, p_url:$('pcErpUrl').value, p_api_key:$('pcErpKey').value, p_secret:$('pcErpSec').value}); $('pcErpSec').value = ''; toast('Connected — checking the site…'); setTimeout(load, 4000); }catch(e){ toast(e.message, true); } };
+      load(); }catch(e){} return r; })(fleetCloudPanel);
+}
+/* ===================== v9.7 CONTROLS (all editions) =====================
+   • Different currencies are never added together: with companies in different currencies the reports and the
+     accounting export work one company at a time (H17, H14).
+   • Job costing keeps the parts cost of the day the invoice was made (E06, E07).
+   • Stock adjustments need an admin or cashier and a reason (F09); also enforced by garage-db-9.7.sql.
+   • Country calling code for phone numbers and WhatsApp (H03, H04): Setup → Business, global edition. */
+function mixedCurrencies(){ try{ return new Set(COMPANIES.map((c, i) => curCode(i))).size > 1; }catch(e){ return false; } }
+if(!FLEET){
+  // reports and accounting: one company at a time when currencies differ
+  if(typeof renderBooks === 'function') renderBooks = (orig => function(){ if(mixedCurrencies() && bkCo === 'all') bkCo = '0'; const r = orig.apply(this, arguments);
+    try{ if(mixedCurrencies()){ const o = document.querySelector('#bkCo option[value="all"]'); if(o) o.remove(); const s = $('bkCo'); if(s && !s.parentNode.querySelector('.mixcur')) s.insertAdjacentHTML('afterend', '<span class="rf-note mixcur">Your companies use different currencies, so they are reported separately.</span>'); } }catch(e){}
+    return r; })(renderBooks);
+  if(typeof renderAcct === 'function') renderAcct = (orig => function(){ if(mixedCurrencies() && acCo === 'all') acCo = '0'; const r = orig.apply(this, arguments);
+    try{ if(mixedCurrencies()){ const o = document.querySelector('#acC option[value="all"]'); if(o) o.remove(); } }catch(e){} return r; })(renderAcct);
+  // parts cost snapshot on each invoice line, so later price changes do not rewrite old job costs
+  const snapCost = o => (o && (o.type || '').toUpperCase() === 'INVOICE' && Array.isArray(o.parts) && o.parts.some(p => p && p.desc && p.costAt == null))
+    ? Object.assign({}, o, {parts:o.parts.map(p => { if(!p || !p.desc || p.costAt != null) return p; const it = typeof findItemByName === 'function' ? findItemByName(p.desc) : null; return it && N(it.costPrice) ? Object.assign({}, p, {costAt:N(it.costPrice)}) : p; })}) : o;
+  window.RF = Object.assign(window.RF || {}, {snapCost});
+  if(typeof window.postToSheets === 'function') window.postToSheets = (orig => function(payload){ try{ if(payload && payload.action === 'save' && payload.doc) payload = Object.assign({}, payload, {doc:snapCost(payload.doc)}); }catch(e){} return orig.call(this, payload); })(window.postToSheets);
+  Store.put = (orig => function(kind, o){
+    if(kind === 'stockmove' && o && o.type === 'adjust' && !(o.id && Store.get('stockmove', o.id))){
+      if(!can('cashier')){ const e = new Error('Only an admin or cashier can adjust stock.'); e.rfAccess = true; toast(e.message, true); throw e; }
+      if(String(o.note || '').trim().length < 3){ const e = new Error('Give the reason for the stock adjustment.'); e.rfAccess = true; toast(e.message, true); throw e; }
+      o = Object.assign({}, o, {by:myName() || '', at:nowIso()}); }
+    return orig.apply(this, [kind, o].concat([].slice.call(arguments, 2))); })(Store.put);
+  if(typeof docPartsCost === 'function') docPartsCost = (orig => function(d){ const r = orig.apply(this, arguments);
+    try{ if((d.parts || []).some(p => p && p.costAt != null)){ const jpNames = new Set(r.jps.map(x => lc(String(x.desc || '').trim()))); let stockCost = 0, unknown = 0;
+        (d.parts || []).forEach(p => { if(!p.desc || jpNames.has(lc(String(p.desc).trim()))) return; const c = p.costAt != null ? N(p.costAt) : N((findItemByName(p.desc) || {}).costPrice); if(c) stockCost += N(p.qty) * c; else unknown++; });
+        return Object.assign({}, r, {stockCost, unknown}); } }catch(e){} return r; })(docPartsCost);
+  if(typeof adjustItem === 'function') adjustItem = (orig => function(id){ if(!can('cashier')) return toast('Only an admin or cashier can adjust stock.', true); const r = orig.apply(this, arguments);
+    try{ const lab = [...document.querySelectorAll('#rfModal label')].find(l => /^Note/.test(l.textContent)); if(lab) lab.textContent = 'Reason (required)'; }catch(e){} return r; })(adjustItem);
+}
+// calling code (global edition) in Setup
+if(EDITION === 'global'){
+  renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-sync'); if(v && can('admin') && !$('dialCard')){
+      const d = document.createElement('div'); d.innerHTML = `<div class="card" id="dialCard"><h2>📞 PHONE NUMBERS</h2><div class="field"><label for="dialIn">Country calling code (for WhatsApp and calls)</label><input id="dialIn" inputmode="numeric" placeholder="e.g. 233 for Ghana" value="${esc(String(Store.setting().dialCode || dialCode() || ''))}"></div>
+        <p class="rf-note">Numbers typed with a leading 0 get this code; numbers typed with + or 00 are used as they are.</p><div class="rf-tools"><button class="rf-btn grey" id="dialSave">Save</button></div></div>`;
+      v.appendChild(d.firstElementChild); $('dialSave').onclick = () => { Store.saveSetting({dialCode:$('dialIn').value.replace(/\D/g, '')}); toast('Saved.'); }; } }catch(e){} return r; })(renderSetup);
+}
+Object.assign(window.RF = window.RF || {}, {waPhone, dialCode, mixedCurrencies});
 
 })();
 </script>

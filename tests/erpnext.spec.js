@@ -97,7 +97,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   });
   await step('posting again sends nothing new; a changed record is re-posted', async () => {
     await F.evaluate(() => { localStorage.removeItem('fleet:rf3_erp_auto_at'); localStorage.removeItem('rf3_erp_auto_at'); }); await hc(F, '#erpPost'); await F.waitForTimeout(1200);
-    let t = await F.evaluate(() => [...document.querySelectorAll('.rf-toast,#rfToast,.toast')].map(e => e.textContent).join(' | ')); if(!/up to date/.test(t)) throw new Error(t);
+    let t = await F.evaluate(() => [...document.querySelectorAll('.rf-toast,#rfToast,.toast')].map(e => e.textContent).join(' | ')); if(!/Nothing new to post/.test(t)) throw new Error(t);
     const h = await F.evaluate(() => { const x = RF.Store.list('fcost')[0]; const a = RF.erpEntries().find(e => e.src === x.id).hash; RF.Store.put('fcost', Object.assign({}, x, {amount:125000})); return [a, RF.erpEntries().find(e => e.src === x.id).hash]; });
     if(h[0] === h[1]) throw new Error('hash did not change');
     await hc(F, '#erpPost'); await F.waitForTimeout(1200); t = await F.evaluate(() => [...document.querySelectorAll('.rf-toast,#rfToast,.toast')].map(e => e.textContent).join(' | ')); if(!/1 changed/.test(t)) throw new Error(t);

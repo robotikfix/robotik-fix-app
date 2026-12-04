@@ -119,6 +119,25 @@ const srv = http.createServer((req, res) => {
       if(!u) return send(res, 400, {error_description:'Invalid login credentials'});
       return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
     const u = userByTok(req.headers.authorization);
+    // ERPNext engine of a team database (garage-db-erpnext.sql): one book per company; answers as if ERPNext had replied
+    if(p.startsWith('/rest/v1/rpc/fc_erp_')){ const fn = p.slice(13), b = Number(body.p_book || 0), r0 = role(u); global.WSERP = global.WSERP || {books:{}, posts:[]}; const W = global.WSERP, E = W.books[b];
+      if(!['admin', 'cashier'].includes(r0)) return send(res, 400, {message:'Only an admin or cashier can post to ERPNext.'});
+      if(['fc_erp_connect', 'fc_erp_settings', 'fc_erp_create_accounts', 'fc_erp_disconnect', 'fc_erp_refresh'].includes(fn) && r0 !== 'admin') return send(res, 400, {message:'Only an admin can set up ERPNext.'});
+      const acc = (n, rt, at, g) => ({name:n + ' - RFX', account_name:n, root_type:rt, account_type:at || '', is_group:g || 0});
+      if(fn === 'fc_erp_status'){ if(!E) return send(res, 200, {connected:false, book:b});
+        return send(res, 200, {connected:true, book:b, url:E.url, status:'ok', user:'api@rfx', company:E.company, currency:'NGN', cost_center:'Main - RFX', receivable:'Debtors - RFX', customer_group:E.cg || 'Individual', map:E.map, auto:E.auto, start_date:E.start, meta:E.meta,
+          counts:{posted:Object.keys(E.docs).length}, failed:[], posted:Object.entries(E.docs).map(([src, d]) => ({src, date:d.date, erp_name:d.name, desc:d.desc})), srcs:Object.fromEntries(Object.entries(E.docs).map(([k, d]) => [k, ['posted', d.hash, d.name]]))}); }
+      if(fn === 'fc_erp_connect'){ if(!/^https:\/\//.test(body.p_url || '')) return send(res, 400, {message:'Enter the ERPNext address starting with https://'}); W.secret = body.p_secret;
+        W.books[b] = {url:body.p_url.replace(/\/$/, ''), company:'Robotik Fix Ltd', map:{}, auto:true, start:'2026-01-01', docs:{}, meta:{companies:[{name:'Robotik Fix Ltd'}], customer_groups:[{name:'Commercial'}, {name:'Individual'}],
+          accounts:[acc('Direct Income', 'Income', '', 1), acc('Indirect Expenses', 'Expense', '', 1), acc('Cash', 'Asset', 'Cash'), acc('Access Bank', 'Asset', 'Bank'), acc('Debtors', 'Asset', 'Receivable'), acc('Sales', 'Income'), acc('Service', 'Income'), acc('VAT', 'Liability', 'Tax'),
+            acc('Rent', 'Expense'), acc('Salaries & wages', 'Expense'), acc('Miscellaneous Expenses', 'Expense'), acc('Accumulated Depreciation', 'Asset', 'Accumulated Depreciation'), acc('Depreciation', 'Expense', 'Depreciation')]}}; return send(res, 200, {ok:true}); }
+      if(!E) return send(res, 400, {message:'Connect ERPNext first.'});
+      if(fn === 'fc_erp_settings'){ const q = body.p; if(q.map) E.map = q.map; if(q.auto != null) E.auto = q.auto; if(q.start_date) E.start = q.start_date; if(q.customer_group) E.cg = q.customer_group; return send(res, 200, {ok:true}); }
+      if(fn === 'fc_erp_create_accounts'){ (body.p_names || []).forEach(x => E.meta.accounts.push(acc(x.name, x.root))); W.created = body.p_names; return send(res, 200, {ok:true, creating:body.p_names.length, under:'Direct Income - RFX, Indirect Expenses - RFX'}); }
+      if(fn === 'fc_erp_post'){ const t = {ok:true, queued:0, unchanged:0, reposting:0, cancelling:0}; W.posts.push({book:b, entries:body.p_entries});
+        (body.p_entries || []).forEach(x => { if(x.date < E.start) return; const d = E.docs[x.src]; if(d && d.hash === x.hash) t.unchanged++; else { d ? t.reposting++ : t.queued++; E.docs[x.src] = Object.assign({}, x, {name:'ACC-JV-' + String(Object.keys(E.docs).length + 1).padStart(5, '0')}); } }); return send(res, 200, t); }
+      return send(res, 200, {ok:true}); }
+    if(p === '/__wserp') return send(res, 200, global.WSERP || {});
     if(p.startsWith('/storage/v1/object/public/rf-media/')){ const m = media.get(p.slice('/storage/v1/object/public/rf-media/'.length)); if(!m){ res.writeHead(404); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
     if(p === '/storage/v1/object/rf-media' && req.method === 'DELETE'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); (body.prefixes || []).forEach(k => media.delete(k)); return send(res, 200, []); }
     if(p.startsWith('/storage/v1/object/rf-media/') && req.method === 'POST'){ if(!role(u)) return send(res, 403, {message:'new row violates row-level security policy'}); if(raw.length > 52428800) return send(res, 413, {message:'Payload too large'});

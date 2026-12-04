@@ -1,11 +1,19 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager — ERPNext financial engine</title>
 <style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
-<h1>ERPNext financial engine</h1><p class="v">Robotik Fleet Manager 9.5 · Fleet Cloud update 9.4 · for the company admin and the accountant</p>
+<h1>ERPNext financial engine</h1><p class="v">Robotik Fix apps 9.6 · Fleet Manager, workshop, partner garage and garage apps · for the company admin and the accountant</p>
 <p>A company can choose how its fleet costs reach its books, in <b>Reports → Accounting export → Accounting engine</b>:</p>
 <table><tr><th>Engine</th><th>For</th><th>How</th></tr>
 <tr><td><b>Files</b></td><td>Companies with QuickBooks, Sage or other software</td><td>Download a journal CSV, QuickBooks Online or Sage file each month and import it</td></tr>
 <tr><td><b>ERPNext</b></td><td>Companies with ERPNext — or with no accounting software at all</td><td>Every fuel entry, service invoice, tyre job and cost is posted to ERPNext automatically as a submitted Journal Entry</td></tr></table>
 <p>The company can switch between them at any time. ERPNext is free, open-source accounting and ERP software (GPL v3); there are no per-user fees.</p>
+<h2>Workshop, partner garage and garage apps</h2>
+<p>In <b>Money → Accounting</b>, choose a company and switch its <b>Accounting engine</b> to ERPNext. Each company in the app is its own “book”: it can post to its own ERPNext site, or to its own company in one ERPNext site.</p>
+<table><tr><th>App record</th><th>Journal Entry in ERPNext</th></tr>
+<tr><td>Invoice (workshop) and parts sale</td><td>Debit the customer (receivable, customer created if missing); credit Sales — labour &amp; services, Sales — parts, and output VAT</td></tr>
+<tr><td>Payment received</td><td>Debit the cash / bank / POS account it was paid into; credit the customer</td></tr>
+<tr><td>Expense</td><td>Debit the expense account; credit the cash or bank account it was paid from</td></tr>
+<tr><td>Other income, transfer, monthly depreciation</td><td>As in the journal file of Money → Accounting</td></tr></table>
+<p>Map each account of the app (the account codes of Money → Accounting) to an ERPNext account — <i>Match automatically</i> suggests them, and <i>Create missing income &amp; expense accounts</i> adds the rest. Database update: <code>garage-db-erpnext.sql</code> in the team database, or <code>partner-cloud-erpnext.sql</code> in the Robotik Partner Cloud.</p>
 <h2>No accounting software yet?</h2>
 <p>Robotik Fix can set up ERPNext for the company and look after it: hosting on Frappe Cloud costs about $5–$50 a month depending on size. Robotik Fix creates the site, sets up the company and chart of accounts, connects it to the fleet app and invites the company's accountant. Ask on WhatsApp <b>0803 251 6258</b> or press <i>Ask Robotik Fix to set it up</i> in the app.</p>
 <h2>Connect your own ERPNext</h2>
@@ -15,7 +23,7 @@
 <li>Choose the company (if ERPNext has more than one), then choose an ERPNext account for each fleet cost — or press <b>Create fleet accounts in ERPNext</b> to add them under Indirect Expenses.</li>
 <li>Choose the account credited when there is no supplier (e.g. Cash), the VAT account (optional), and a cost centre for each department.</li>
 <li>Choose the date posting starts from, save, and press <b>Post to ERPNext now</b>.</li></ol>
-<h2>What is posted</h2>
+<h2>Fleet Manager: what is posted</h2>
 <table><tr><th>Fleet record</th><th>Debit</th><th>Credit</th></tr>
 <tr><td>Fuel entry (card company transaction)</td><td>Fuel account, cost centre of the vehicle's department</td><td>The card company as supplier (default payable account)</td></tr>
 <tr><td>Fuel paid in cash</td><td>Fuel account</td><td>The account chosen for “paid without a supplier”</td></tr>
@@ -32,6 +40,6 @@
 <h2>Security</h2>
 <ul><li>The app talks to ERPNext through the Robotik Fleet Cloud, not from phones: the API secret is stored only in the Fleet Cloud, is never sent to phones and is never shown again.</li>
 <li>Give the API user only the Accounts Manager role. To revoke access, regenerate or remove its keys in ERPNext, or press Disconnect in the app.</li>
-<li>Only the company admin can connect and change settings; admins and cashiers can post. Drivers have no access.</li></ul>
-<p class="v">Requires Fleet Cloud update 9.4 (pg_net and pg_cron switched on). ERPNext version 14 or later.</p>
+<li>Only the company admin can connect and change settings; admins and cashiers can post. Drivers and technicians have no access.</li></ul>
+<p class="v">Requires pg_net and pg_cron in the database, and the update for that database: fleet-cloud-9.4.sql (Fleet Cloud), partner-cloud-erpnext.sql (Partner Cloud) or garage-db-erpnext.sql (team database). ERPNext version 14 or later.</p>
 <p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>
