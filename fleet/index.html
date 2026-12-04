@@ -2719,12 +2719,14 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.7';
+const RF_VERSION = '9.8';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'fleet';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
 const GARAGE = EDITION !== 'robotik';   // partner + global editions: the garage's own app, own branding
 const GLOBAL = EDITION === 'global';
+const HQ_JOBS = true;   // false in the global Fleet Manager: no Robotik Fix workshop tab (the build script switches it)
+const INTL = GLOBAL || !HQ_JOBS;   // international editions: currency, tax and phone numbers are not assumed Nigerian
 /* Robotik Fix's own database: partner garages send orders here (insert-only) and read the trade price list. */
 const HQ = {url:'https://pispfmbqjxewonqswcmr.supabase.co', key:'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo', name:'Robotik Fix', wa:'2348032516258',
   appUrl:'https://robotikfix.github.io/robotik-fix-app/'};
@@ -2744,7 +2746,7 @@ function fmtHrs(min){ min = Math.round(N(min)); return Math.floor(min / 60) + 'h
 const DIAL_BY_CUR = {NGN:'234', GHS:'233', KES:'254', UGX:'256', TZS:'255', RWF:'250', ZAR:'27', ZMW:'260', EGP:'20', MAD:'212', ETB:'251', GBP:'44', INR:'91', AED:'971', SAR:'966', QAR:'974', USD:'1', CAD:'1', LRD:'231', SLE:'232', GMD:'220', CVE:'238', AOA:'244', MZN:'258', BRL:'55', MXN:'52'};
 function dialCode(idx){
   try{ const c = typeof coOf === 'function' ? coOf(idx) : null; if(c && c.dialCode) return String(c.dialCode).replace(/\D/g, ''); const s = Store.setting().dialCode; if(s) return String(s).replace(/\D/g, ''); }catch(e){}
-  if(typeof EDITION === 'undefined' || EDITION !== 'global') return '234';
+  if(!INTL) return '234';
   try{ return DIAL_BY_CUR[curCode(idx)] || ''; }catch(e){ return ''; }
 }
 function waPhone(p, idx){
@@ -3146,10 +3148,10 @@ const REGION_CUR = {NG:'NGN', US:'USD', GB:'GBP', GH:'GHS', KE:'KES', ZA:'ZAR', 
 function guessCurrency(){ try{ const loc = Intl.DateTimeFormat().resolvedOptions().locale || navigator.language || ''; const m = /-([A-Z]{2})\b/.exec(loc) || /-([A-Z]{2})\b/.exec(navigator.language || ''); return (m && REGION_CUR[m[1]]) || 'USD'; }catch(e){ return 'USD'; } }
 function activeCoIdx(){ const s = document.getElementById('companySelect'); const i = s ? parseInt(s.value, 10) || 0 : 0; return Math.min(Math.max(0, i), Math.max(0, COMPANIES.length - 1)); }
 function coOf(idx){ return COMPANIES[idx == null ? activeCoIdx() : Math.min(Math.max(0, parseInt(idx, 10) || 0), Math.max(0, COMPANIES.length - 1))] || COMPANIES[0] || {}; }
-function curCode(idx){ const c = coOf(idx).currency; return CURRENCIES[c] ? c : (EDITION === 'global' ? 'USD' : 'NGN'); }
+function curCode(idx){ const c = coOf(idx).currency; return CURRENCIES[c] ? c : (INTL ? 'USD' : 'NGN'); }
 function curSym(idx){ return CURRENCIES[curCode(idx)][0]; }
 function curDecimals(idx){ const d = CURRENCIES[curCode(idx)][2]; return d == null ? 2 : d; }
-function taxRate(idx){ const c = coOf(idx); const r = c.taxRate; return r === '' || r == null || !isFinite(parseFloat(r)) ? (EDITION === 'global' ? 0 : 7.5) : parseFloat(r); }
+function taxRate(idx){ const c = coOf(idx); const r = c.taxRate; return r === '' || r == null || !isFinite(parseFloat(r)) ? (INTL ? 0 : 7.5) : parseFloat(r); }
 function taxName(idx){ return (coOf(idx).taxName || 'VAT').trim() || 'VAT'; }
 function vatRate(idx){ return taxRate(idx) / 100; }
 function vatLabel(idx){ return taxName(idx) + ' (' + +taxRate(idx).toFixed(3) + '%)'; }
@@ -3572,6 +3574,7 @@ const TABS = EDITION === 'fleet'
   : [['home', '🏠 Home'], ['doc', 'Document'], ['quick', 'Quick Invoice'], ['search', 'Records'], ['crm', 'Customers', 'need-cashier'], ['stock', 'Stock'], ['book', 'Bookings'], ['workshop', 'Workshop'],
      ['money', 'Money', 'need-cashier'], ['partners', 'Partners', 'need-cashier'], ['fleet', 'Fleet'], ['team', 'Team'], ['sync', 'Setup']];
 const NEW_VIEWS = EDITION === 'fleet' ? ['home', 'fvehicles', 'fdrivers', 'fchecks', 'fhealth', 'fincidents', 'ffuel', 'fservice', 'fleet', 'freports', 'frobotik', 'system', 'team'] : GLOBAL ? ['home', 'crm', 'letters', 'sales', 'quick', 'system', 'assets', 'tech', 'stock', 'book', 'workshop', 'money', 'fleet', 'team'] : EDITION === 'partner' ? ['home', 'crm', 'letters', 'sales', 'quick', 'send', 'system', 'assets', 'tech', 'stock', 'workshop', 'money', 'team'] : ['home', 'crm', 'letters', 'sales', 'system', 'plugins', 'assets', 'tech', 'quick', 'stock', 'book', 'workshop', 'money', 'partners', 'fleet', 'team'];
+if(!HQ_JOBS) [TABS, NEW_VIEWS].forEach(a => { const i = a.findIndex(x => (Array.isArray(x) ? x[0] : x) === 'frobotik'); if(i >= 0) a.splice(i, 1); });   // global Fleet Manager: no Robotik Fix tab
 if(EDITION !== 'fleet') NEW_VIEWS.push('acdoc');   // AC Gauge Doctor (all apps except fleet)
 let curTab = 'doc';
 const segState = {partners:'orders', stock:'items', book:'day', money:'reports', fleet:'trucks', team:'clock', workshop:'jobs'};
@@ -6292,7 +6295,7 @@ async function checkForUpdate(){
 }
 /* Refresh & update: always goes to the server, past the phone's web cache and the offline copy.
    Only this app's offline copy is cleared — saved records, settings and logins stay on the phone. */
-const CACHE_PREFIX = EDITION === 'global' ? 'robotik-garage-' : EDITION === 'partner' ? 'partner-garage-' : 'robotik-fix-';
+const CACHE_PREFIX = EDITION === 'global' ? 'robotik-garage-' : EDITION === 'partner' ? 'partner-garage-' : EDITION === 'fleet' ? (HQ_JOBS ? 'robotik-fleet-' : 'robotik-fleetg-') : 'robotik-fix-';
 async function forceUpdate(known){
   if(!navigator.onLine){ toast('You are offline. Connect to the internet (data or Wi-Fi), then tap Refresh again.', true); return; }
   toast('Checking for the newest version…');
@@ -10651,10 +10654,10 @@ if(GARAGE && EDITION !== 'fleet'){
 let fcLogo = null;
 function fleetCompanyHtml(){
   if(mode === 'cloud' && !can('admin')) return '';
-  const b = brandSetting() || {}, c = (b.companies || [])[0] || {}, logo = fcLogo || b.logo || '', cur = CURRENCIES[c.currency] ? c.currency : 'NGN';
+  const b = brandSetting() || {}, c = (b.companies || [])[0] || {}, logo = fcLogo || b.logo || '', cur = CURRENCIES[c.currency] ? c.currency : (INTL ? 'USD' : 'NGN');
   const f = (id, label, v, ph, type) => `<div class="field"><label for="${id}">${label}</label><input id="${id}"${type ? ' type="' + type + '"' : ''} value="${esc(v == null ? '' : v)}" placeholder="${esc(ph || '')}"></div>`;
   return `<div class="card" id="rfFleetCo"><h2 class="red">COMPANY INFORMATION</h2>
-    ${brandSetting() ? '' : '<div class="banner">Welcome to Robotik Fleet Manager! Enter your fleet company details once. Everything you record stays inside your company — only jobs you send to Robotik Fix leave the app.</div>'}
+    ${brandSetting() ? '' : '<div class="banner">Welcome to Robotik Fleet Manager! Enter your fleet company details once. Everything you record stays inside your company — ' + (HQ_JOBS ? 'only jobs you send to Robotik Fix leave the app.' : 'nothing leaves the app unless you share it.') + '</div>'}
     <div class="rf-tools"><img id="fcLogoPrev" src="${esc(logo)}" alt="" style="height:64px;max-width:120px;border:1px solid #ddd;border-radius:6px;background:#fff;${logo ? '' : 'display:none'}"><label class="rf-btn grey" style="cursor:pointer">📷 ${logo ? 'Change logo' : 'Upload logo (optional)'}<input type="file" id="fcLogo" accept="image/*" style="display:none"></label>${logo ? '<button class="rf-btn grey" type="button" id="fcLogoDel">Remove</button>' : ''}</div>
     ${f('fcName', 'Fleet company name *', c.name, 'e.g. Lagos Haulage Ltd')}
     ${f('fcAddr', 'Address *', c.address, 'Street, area, city')}
@@ -10671,7 +10674,7 @@ function bindFleetCompany(){
     const v = id => ($(id).value || '').trim(), name = v('fcName'), addr = v('fcAddr');
     if(name.length < 2){ toast('Enter the fleet company name.', true); return; } if(!addr){ toast('Enter the company address.', true); return; }
     const prev = brandSetting() || {}, c0 = (prev.companies || [])[0] || {};
-    Store.saveSetting({lowTread:N(v('fcTread')) || 4, brand:Object.assign({}, prev, {short:name, logo:fcLogo !== null ? fcLogo : (prev.logo || ''), companies:[Object.assign({}, c0, {name, address:addr, tel:v('fcTel'), email:v('fcEmail'), currency:v('fcCur') || 'NGN', taxName:c0.taxName || 'VAT', taxRate:''})]})});
+    Store.saveSetting({lowTread:N(v('fcTread')) || 4, brand:Object.assign({}, prev, {short:name, logo:fcLogo !== null ? fcLogo : (prev.logo || ''), companies:[Object.assign({}, c0, {name, address:addr, tel:v('fcTel'), email:v('fcEmail'), currency:v('fcCur') || (INTL ? 'USD' : 'NGN'), taxName:c0.taxName || 'VAT', taxRate:''})]})});
     const first = !prev.companies; fcLogo = null; applyBrand(); try{ refreshCurrency(); }catch(e){} toast('Company information saved.');
     if(first) showTab('home'); else renderSetup();
   };
@@ -11299,7 +11302,7 @@ function renderHealthForm(v){
   const sysRow = ([k, label, safety]) => { const s = h.systems[k] || {}; return `<div class="fl-sys"><div class="n">${safety ? '🛑 ' : ''}${esc(label)}</div><select data-hs="${k}">${HEALTH_SCORES.map(([val, l]) => `<option value="${val}"${String(s.score == null ? '' : s.score) === val ? ' selected' : ''}>${l}</option>`).join('')}</select><input data-hc="${k}" placeholder="Comment" value="${esc(s.comment || '')}"></div>`; };
   v.innerHTML = `<div class="card"><h2 class="red">🩺 ${h.id ? 'EDIT' : 'NEW'} VEHICLE HEALTH ASSESSMENT</h2>
     <div class="grid2"><div class="field"><label for="haV">Vehicle *</label><select id="haV">${vehOpts('— choose —').map(([k, l]) => `<option value="${esc(k)}"${k === (h.vehicleId || '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div><div class="field"><label for="haD">Date</label><input id="haD" type="date" value="${esc(h.date)}"></div></div>
-    <div class="grid2"><div class="field"><label for="haK">Odometer (km)</label><input id="haK" type="number" value="${esc(String(h.km || ''))}"></div><div class="field"><label for="haO">Assessed by</label><select id="haO">${['In-house', 'Robotik Fix', 'Other workshop'].map(x => `<option${x === h.assessorOrg ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
+    <div class="grid2"><div class="field"><label for="haK">Odometer (km)</label><input id="haK" type="number" value="${esc(String(h.km || ''))}"></div><div class="field"><label for="haO">Assessed by</label><select id="haO">${(HQ_JOBS ? ['In-house', 'Robotik Fix', 'Other workshop'] : ['In-house', 'Other workshop']).map(x => `<option${x === h.assessorOrg ? ' selected' : ''}>${x}</option>`).join('')}</select></div></div>
     <div class="grid2"><div class="field"><label for="haA">Technician / assessor name *</label><input id="haA" value="${esc(h.assessor || myName() || '')}"></div><div class="field"><label for="haR">Job / report no.</label><input id="haR" value="${esc(h.ref || '')}"></div></div>
     <h3 class="fl-h3">System scores <span class="rf-note" style="font-weight:normal">— 🛑 safety-critical: “Bad” or “Failed” makes the vehicle UNSAFE whatever the overall score</span></h3>
     <div id="haSys">${HEALTH_SYSTEMS.map(sysRow).join('')}</div>
@@ -11406,7 +11409,7 @@ function renderIncidentForm(v){
     <div class="grid2">${f('in3N', 'Name', x.tpName)}${f('in3P', 'Phone', x.tpPhone, '', 'tel')}</div><div class="grid2">${f('in3V', 'Their vehicle / reg.', x.tpVehicle)}${f('in3I', 'Their insurer & policy', x.tpInsurer)}</div>
     <h3 class="fl-h3">Insurance claim</h3>
     <div class="grid2">${sel('inCS', 'Claim status', CLAIM_STATUS, x.claimStatus)}${f('inCR', 'Claim reference', x.claimRef)}</div><div class="grid2">${f('inCA', 'Amount claimed', x.claimAmount, '', 'number')}${f('inCP', 'Amount paid by insurer', x.claimPaid, '', 'number')}</div>
-    <h3 class="fl-h3">Repair</h3><div class="grid2">${f('inE', 'Repair estimate', x.estimate, 'Expected repair cost', 'number')}${f('inEB', 'Estimate from', x.estimateBy, 'e.g. Robotik Fix')}</div>
+    <h3 class="fl-h3">Repair</h3><div class="grid2">${f('inE', 'Repair estimate', x.estimate, 'Expected repair cost', 'number')}${f('inEB', 'Estimate from', x.estimateBy, HQ_JOBS ? 'e.g. Robotik Fix' : 'e.g. the garage')}</div>
     <h3 class="fl-h3">Vehicle downtime <span class="rf-note" style="font-weight:normal">— actual unavailable period</span></h3>
     <div class="grid2"><div class="field"><label for="inOF">Off road from</label><input id="inOF" type="datetime-local" value="${esc(dn ? dtLocal(dn.from) : '')}"></div><div class="field"><label for="inOT">Back in operation</label><input id="inOT" type="datetime-local" value="${esc(dn && dn.to ? dtLocal(dn.to) : '')}"></div></div>
     <h3 class="fl-h3">Investigation</h3><div class="field"><label for="inCause">Cause</label><textarea id="inCause" rows="2">${esc(x.cause || '')}</textarea></div>
@@ -11522,7 +11525,7 @@ function editApprovalPolicy(){
     <div class="field" style="margin-top:8px"><label for="apTol">Invoice may exceed the approved amount by up to (%) before it needs approval again</label><input id="apTol" type="number" value="${tol}"></div>
     <div class="rf-tools"><button class="rf-btn green" id="apSave">Save policy</button><button class="rf-btn grey" id="apX">Cancel</button></div>`);
   const q = s => box.querySelector(s);
-  const draw = () => { q('#apRows').innerHTML = lv.map((l, i) => `<div class="fl-rep" style="grid-template-columns:1.4fr 1fr 1.4fr auto"><input data-al="${i}" data-f="name" value="${esc(l.name)}" placeholder="Role"><input data-al="${i}" data-f="limit" type="number" value="${esc(String(l.limit))}" placeholder="Limit ₦"><input data-al="${i}" data-f="people" value="${esc(l.people || '')}" placeholder="Names (optional)"><button class="rf-btn grey" data-alx="${i}">✕</button></div>`).join('');
+  const draw = () => { q('#apRows').innerHTML = lv.map((l, i) => `<div class="fl-rep" style="grid-template-columns:1.4fr 1fr 1.4fr auto"><input data-al="${i}" data-f="name" value="${esc(l.name)}" placeholder="Role"><input data-al="${i}" data-f="limit" type="number" value="${esc(String(l.limit))}" placeholder="Limit ${curSym()}"><input data-al="${i}" data-f="people" value="${esc(l.people || '')}" placeholder="Names (optional)"><button class="rf-btn grey" data-alx="${i}">✕</button></div>`).join('');
     box.querySelectorAll('[data-al]').forEach(el => el.oninput = () => { lv[el.dataset.al][el.dataset.f] = el.dataset.f === 'limit' ? N(el.value) : el.value; });
     box.querySelectorAll('[data-alx]').forEach(b => b.onclick = () => { lv.splice(N(b.dataset.alx), 1); draw(); }); };
   draw(); q('#apAdd').onclick = () => { lv.push({name:'', limit:0, people:''}); draw(); }; q('#apX').onclick = closeModal;
@@ -11550,7 +11553,7 @@ function reqActionModal(r){
       if(v.workshop === 'Robotik Fix'){ robSeg = 'send'; window.__robVeh = r.vehicleId; window.__robSvc = 'diag'; window.__robNote = r.no + ': ' + r.fault; setTimeout(() => showTab('frobotik'), 300); } });
   if(r.stage === 'reviewed') return formModal(r.no + ' — workshop diagnosis', [{k:'diagnosis', label:'Diagnosis — what is the cause', type:'textarea', rows:3, req:true}, {k:'by', label:'Diagnosed by', req:true}], {by:r.workshop === 'In-house' ? myName() : r.workshop},
     v => save({diagnosis:v.diagnosis, diagBy:v.by}, 'diagnosed', v.diagnosis, v.by));
-  if(r.stage === 'diagnosed') return formModal(r.no + ' — repair estimate', [{k:'amount', label:'Estimated cost (₦)', type:'number', req:true, half:true}, {k:'quoteRef', label:'Quote / estimate no.', half:true}, {k:'work', label:'Work and parts', type:'textarea', rows:3}, {k:'by', label:'Estimate from', req:true}],
+  if(r.stage === 'diagnosed') return formModal(r.no + ' — repair estimate', [{k:'amount', label:'Estimated cost (' + curSym() + ')', type:'number', req:true, half:true}, {k:'quoteRef', label:'Quote / estimate no.', half:true}, {k:'work', label:'Work and parts', type:'textarea', rows:3}, {k:'by', label:'Estimate from', req:true}],
     {by:r.workshop}, v => { if(!(N(v.amount) > 0)) throw new Error('Enter the estimated cost.'); save({estimate:N(v.amount), quoteRef:v.quoteRef, work:v.work, estBy:v.by}, 'estimated', money(v.amount) + (v.work ? ' — ' + v.work : ''), v.by); });
   if(r.stage === 'estimated') return pickApprover(r.estimate, r.no + ' · ' + fvShort(t) + ' — ' + (r.diagnosis || r.fault)).then(ap => { if(!ap) return; save({approval:ap, approved:r.estimate}, 'approved', 'Approved ' + money(r.estimate) + ' by ' + ap.name + ' (' + ap.level + ')', ap.name); toast('Approved by ' + ap.name + ' — the workshop may proceed.'); renderView(curTab); });
   if(r.stage === 'approved') return formModal(r.no + ' — repair completed', [{k:'done', label:'Work done', type:'textarea', rows:3, req:true}, {k:'by', label:'Repaired by', req:true, half:true}, {k:'date', label:'Date completed', type:'date', half:true}], {by:r.estBy || '', date:today()},
@@ -11558,7 +11561,7 @@ function reqActionModal(r){
   if(r.stage === 'repaired') return formModal(r.no + ' — quality-control inspection', [{k:'result', label:'Result', type:'select', opts:[['pass', '✓ Passed — fault fixed, work to standard'], ['fail', '✗ Failed — send back for rework']]}, {k:'notes', label:'Inspection notes (road test, checks done)', req:true}, {k:'by', label:'Inspected by (not the repairer)', req:true}], {},
     v => { if(lc(v.by) === lc(r.repairBy || '')) throw new Error('Quality control must be done by someone other than the person who did the repair.');
       if(v.result === 'fail'){ save({qcFails:(r.qcFails || 0) + 1}, 'approved', 'QC failed: ' + v.notes, v.by); toast('Sent back for rework.', true); return; } save({qc:{by:v.by, notes:v.notes, at:nowIso()}}, 'qc', v.notes, v.by); });
-  if(r.stage === 'qc') return formModal(r.no + ' — release & reconcile invoice', [{k:'invoiceNo', label:'Invoice no.', req:true, half:true}, {k:'invoice', label:'Invoice amount (₦)', type:'number', req:true, half:true}, {k:'back', label:'Back in operation (date & time)', type:'datetime-local'}], {back:dtLocal()},
+  if(r.stage === 'qc') return formModal(r.no + ' — release & reconcile invoice', [{k:'invoiceNo', label:'Invoice no.', req:true, half:true}, {k:'invoice', label:'Invoice amount (' + curSym() + ')', type:'number', req:true, half:true}, {k:'back', label:'Back in operation (date & time)', type:'datetime-local'}], {back:dtLocal()},
     async v => { const tol = fsetting('fleetInvTol') == null ? 5 : N(fsetting('fleetInvTol')), appr = N(r.approved), inv = N(v.invoice), over = inv - appr;
       let extra = null;
       if(over > appr * tol / 100 + 0.5){ toast('The invoice is ' + money(over) + ' above the approved ' + money(appr) + ' — it needs approval for the full amount.', true);
@@ -11619,7 +11622,7 @@ function renderBudgets(v, bar){
   const m = periodOf('month'), costs = costEntries(m.f, m.t), by = fSumBy(costs, 'cat'), spent = costs.reduce((a, c) => a + c.amount, 0), fb = fsetting('fleetBudget') || {}, budget = N(fb.monthly), used = budget ? spent / budget : 0, lines = budgetLines();
   const ro = mode === 'cloud' && !can('admin');
   v.innerHTML = bar + `<div class="card"><h2 class="red">FLEET BUDGET CONTROLLER</h2><div class="rf-note">${esc(m.label)}</div>
-    <div class="field"><label for="bgM">Approved monthly budget (₦)</label><input id="bgM" type="number" value="${esc(String(fb.monthly || ''))}"${ro ? ' disabled' : ''}></div>
+    <div class="field"><label for="bgM">Approved monthly budget (${curSym()})</label><input id="bgM" type="number" value="${esc(String(fb.monthly || ''))}"${ro ? ' disabled' : ''}></div>
     <div class="grid2">${COST_CATS.map(c => `<div class="fl-k"><div class="l">${esc(c)} expenditure</div><div class="v" style="font-size:20px">${money(by[c] || 0)}</div></div>`).join('')}</div>
     <div class="grid2" style="margin-top:8px"><div class="fl-k"><div class="l">Total expenditure</div><div class="v" style="font-size:22px">${money(spent)}</div></div><div class="fl-k"><div class="l">Budget remaining</div><div class="v ${used > 1 ? 'bad' : 'good'}" style="font-size:22px">${budget ? money(budget - spent) : '—'}</div></div></div>
     ${budget ? `<div class="fl-bar"><i style="width:${Math.min(100, used * 100)}%;background:${used >= 1 ? '#dc2626' : used >= 0.9 ? '#d97706' : used >= 0.8 ? '#eab308' : '#16a34a'}"></i></div><div class="fl-rem ${used >= 1 ? 'bad' : used >= 0.8 ? 'warn' : 'good'}">${nf(used * 100, 1)}% of approved budget utilised</div>` : ''}
@@ -12275,13 +12278,13 @@ function loadDemoFleet(){
       km += dist; P('ffuel', {vehicleId:t.id, driverId:t.driverId, date:d(w * 7), time:'08:30', km, litres:Math.round(dist / eff * 10) / 10, cost:Math.round(dist / eff * (t.engine === 'Petrol' ? 900 : 1300)), full:true, receiptNo:'D' + i + w, station:'Demo station'});
       P('ftrip', {vehicleId:t.id, driverId:t.driverId, date:d(w * 7 - 1), from:'Lekki', to:['Apapa', 'Ikeja', 'Epe', 'Ibadan', 'Abeokuta'][w % 5], startKm:km - dist, endKm:km, purpose:'Demo trip'}); }
     Store.put('truck', Object.assign({}, Store.get('truck', t.id), {km, kmDate:today()}));
-    P('fservice', {vehicleId:t.id, date:d(40), km:km - 2500, type:'Routine service', vendor:i % 2 ? 'Robotik Fix' : 'In-house', desc:'Engine oil & filters', cost:[85000, 240000, 90000, 70000, 110000][i], items:['oil', 'airf'].concat(t.engine === 'Diesel' ? ['fuelf'] : [])});
+    P('fservice', {vehicleId:t.id, date:d(40), km:km - 2500, type:'Routine service', vendor:i % 2 ? (HQ_JOBS ? 'Robotik Fix' : 'Other garage') : 'In-house', desc:'Engine oil & filters', cost:[85000, 240000, 90000, 70000, 110000][i], items:['oil', 'airf'].concat(t.engine === 'Diesel' ? ['fuelf'] : [])});
     P('fcheck', {vehicleId:t.id, driverId:t.driverId, date:today(), at:nowIso(), km, items:Object.fromEntries(FCHECK_ITEMS.map(x => [x, i === 0 && x === 'Brakes' ? 'Fail' : 'Pass'])), defects:i === 0 ? 'Brakes: Grinding noise front left' : '', ok:i !== 0, safety:i === 0, by:'Demo driver'});
   });
   const h = V[0]; takeOffRoad(h.id, {cat:'Breakdown', reason:'Grounded: Brakes — grinding noise front left (sample)', grounded:true, defectId:(vlist('fcheck', h.id).find(c => c.vehicleId === h.id) || {}).id, status:'offroad'});
   Store.list('fdown').forEach(x => { if(!x.demo) Store.put('fdown', Object.assign({}, x, {demo:true})); });
   P('fincident', {no:'INC-DEMO-001', vehicleId:V[2].id, driverId:V[2].driverId, when:new Date(Date.now() - 20 * 864e5).toISOString(), type:'Accident / collision', location:'Ikate junction', desc:'Rear-ended by a bus at the junction (sample incident).', claimStatus:'Claim filed', claimRef:'DEMO-123', estimate:480000, status:'open'});
-  P('freq', {no:'WR-DEMO-001', vehicleId:V[1].id, driverId:V[1].driverId, fault:'Air leak on the rear brake chamber (sample)', priority:'High — fix this week', stage:'estimated', estimate:320000, workshop:'Robotik Fix', diagnosis:'Ruptured brake chamber diaphragm', reportedAt:nowIso(), history:[{stage:'reported', at:nowIso(), by:'Demo driver'}]});
+  P('freq', {no:'WR-DEMO-001', vehicleId:V[1].id, driverId:V[1].driverId, fault:'Air leak on the rear brake chamber (sample)', priority:'High — fix this week', stage:'estimated', estimate:320000, workshop:HQ_JOBS ? 'Robotik Fix' : 'Other garage', diagnosis:'Ruptured brake chamber diaphragm', reportedAt:nowIso(), history:[{stage:'reported', at:nowIso(), by:'Demo driver'}]});
   Store.saveSetting({fleetBudget:{monthly:3000000, annual:36000000}});
   toast('Sample fleet loaded — 5 vehicles, drivers, fuel, checks, a grounded vehicle and an incident. Remove it any time in Setup.');
 }
@@ -12316,7 +12319,7 @@ function showTrialWelcome(){
     if(o.querySelector('#twDemo').checked) loadDemoFleet();
     closeTrialOverlay(); applyBrand && applyBrand(); showTab('home'); trialBanner();
     // tell Robotik Fix (it appears under Fleet tab → Fleet jobs as a test-drive sign-up)
-    try{ await hqFetch('rf_partner_orders', {method:'POST', headers:{Prefer:'return=minimal'}, body:JSON.stringify({garage:co, data:{ref:'TD-' + Date.now().toString(36).toUpperCase(), fleet:true, trial:true, service:'fleet', qty:1, garage:co, contact:nm, contactPhone:ph, vehicles:'Fleet size: ' + o.querySelector('#twN').value, notes:'Started a ' + TRIAL_DAYS + '-day test drive of Robotik Fleet Manager', date:today()}})}); }catch(e){}
+    try{ await hqFetch('rf_partner_orders', {method:'POST', headers:{Prefer:'return=minimal'}, body:JSON.stringify({garage:co, data:{ref:'TD-' + Date.now().toString(36).toUpperCase(), fleet:true, trial:true, service:'fleet', qty:1, garage:co, contact:nm, contactPhone:ph, vehicles:'Fleet size: ' + o.querySelector('#twN').value, notes:HQ_JOBS ? 'Started a ' + TRIAL_DAYS + '-day test drive of Robotik Fleet Manager' : 'Started the global Robotik Fleet Manager (free, no time limit)', date:today()}})}); }catch(e){}
   };
 }
 function showTrialCode(locked){
@@ -14709,7 +14712,7 @@ function fcRequest(partnerId){
 function fcEditMyCard(){
   const c = fcMyCard(), h = fcHours(), ps = fcPartners();
   formModal('💳 Your fuel card', [{k:'partnerId', label:'Card company', type:'select', opts:[['', '— not a Fuel Connect partner / none —']].concat(ps.map(p => [p.id, p.name + (p.card ? ' — ' + p.card : '')]))},
-    {k:'other', label:'Or the name of your current card', ph:'e.g. a bank fuel card'}, {k:'since', label:'Using it since', type:'date', half:true}, {k:'discountPerL', label:'Your agreed discount (₦ per litre)', type:'number', half:true, hint:'Used to show your savings. Leave empty if you have no discount.'},
+    {k:'other', label:'Or the name of your current card', ph:'e.g. a bank fuel card'}, {k:'since', label:'Using it since', type:'date', half:true}, {k:'discountPerL', label:'Your agreed discount (' + curSym() + ' per litre)', type:'number', half:true, hint:'Used to show your savings. Leave empty if you have no discount.'},
     {k:'hoursOn', label:'Flag card fills outside working hours', type:'check'}, {k:'from', label:'Allowed from', type:'time', half:true}, {k:'to', label:'Allowed until', type:'time', half:true}],
     {partnerId:c.partnerId || '', other:c.other || '', since:c.since || '', discountPerL:c.discountPerL || (fcPartner(c.partnerId) || {}).discountPerL || '', hoursOn:h.on, from:h.from, to:h.to}, v => {
       if(!can('admin')) throw new Error('Only an admin can change the fuel card settings.');
@@ -14737,7 +14740,7 @@ function renderFuelConnect(v, bar){
   <div class="card"><h2>🚩 CARD TRANSACTIONS TO CHECK (${open.length})</h2>
     ${(L2 => L2.slice(0, 300).map(flagRow).join('') + (L2.length > 300 ? '<p class="rf-note">Showing the first 300 of ' + nf(L2.length) + ' — <button class="rf-btn grey sm" id="fcExcCsv">⬇ All exceptions (CSV)</button></p>' : ''))(flags.filter(z => z.sev >= 2 || z.ok)) || '<p class="rf-note">' + (tx.length ? 'Nothing to check — every card transaction fits the vehicle that made it.' : 'No card transactions in this period. Import a statement or connect a live feed.') + '</p>'}
     ${flags.some(z => z.sev < 2 && !z.ok) ? `<details><summary class="rf-note">${flags.filter(z => z.sev < 2 && !z.ok).length} card-only transaction(s) with no driver entry</summary>${flags.filter(z => z.sev < 2 && !z.ok).slice(0, 300).map(flagRow).join('')}</details>` : ''}</div>
-  <div class="card"><h2>🚚 PER VEHICLE</h2>${rows.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">Fills</th><th class="n">Litres</th><th class="n">Spend</th><th class="n">₦/L</th><th class="n">km/L</th><th class="n">To check</th></tr>${rows.map(r => `<tr><td>${esc(fvShort(r.tr))}</td><td class="n">${r.n}</td><td class="n">${nf(r.l, 1)}</td><td class="n">${money(r.a)}</td><td class="n">${r.ppl ? nf(r.ppl) : ''}</td><td class="n">${r.km ? nf(r.km, 1) : ''}</td><td class="n">${r.fl || ''}</td></tr>`).join('')}</table></div>` : '<p class="rf-note">No card transactions yet.</p>'}</div>
+  <div class="card"><h2>🚚 PER VEHICLE</h2>${rows.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">Fills</th><th class="n">Litres</th><th class="n">Spend</th><th class="n">${curSym()}/L</th><th class="n">km/L</th><th class="n">To check</th></tr>${rows.map(r => `<tr><td>${esc(fvShort(r.tr))}</td><td class="n">${r.n}</td><td class="n">${nf(r.l, 1)}</td><td class="n">${money(r.a)}</td><td class="n">${r.ppl ? nf(r.ppl) : ''}</td><td class="n">${r.km ? nf(r.km, 1) : ''}</td><td class="n">${r.fl || ''}</td></tr>`).join('')}</table></div>` : '<p class="rf-note">No card transactions yet.</p>'}</div>
   <div class="card"><h2>🤝 PARTNER FUEL CARDS</h2>
     <p class="rf-note">Robotik Fix negotiates fleet pricing with fuel card companies for Robotik Fleet Manager users. Tell us your fleet size and monthly litres and we will match you with the best card for your routes — free.</p>
     ${ps.map(p => `<div class="rf-row"><div class="t"><span><b>${esc(p.name)}</b>${p.card ? ' — ' + esc(p.card) : ''}</span><span>${p.status === 'soon' ? 'Coming soon' : '✅ Partner'}</span></div><div class="m">${p.offer ? esc(p.offer) + '<br>' : ''}${p.network ? esc(p.network) + ' · ' : ''}${[p.prepaid ? 'prepaid' : '', p.postpaid ? 'postpaid' : ''].filter(Boolean).join(' / ')}${p.feed === 'api' ? ' · live feed' : ''}</div>
@@ -14936,11 +14939,11 @@ function renderMaintAudit(v, bar){
     <div class="dv-per"><button id="maPrev">◀</button><button class="on">${esc(D.label)}</button><button id="maNext">▶</button></div>
     ${fleetKpis([['Maintenance this month', shortMoney(W.total)], ['vs last month', chTxt(ch(W.total, D.prev.total)) || (W.total && !D.prev.total ? 'none last month' : '—'), W.total > D.prev.total ? 'neg' : ''], ['Jobs', W.n], ['Cost per km', W.perKm ? money(W.perKm) : '—'], ['With an invoice', W.n ? Math.round(W.withInv * 100) + '%' : '—', W.withInv < .9 && W.n ? 'neg' : ''], ['Audit findings open', open.length, open.length ? 'neg' : '']])}
     <div class="rf-tools"><button class="rf-btn green" id="maSnap">📷 Snap invoice or quotation</button><button class="rf-btn grey" id="maPrint">🖨 Print / PDF</button><button class="rf-btn grey" id="maCsv">⬇ CSV</button></div></div>
-  <div class="card"><h2>📅 THIS MONTH COMPARED</h2><div style="overflow-x:auto"><table class="rf-table"><tr><th>Period</th><th class="n">Jobs</th><th class="n">Total</th><th class="n">Per month</th><th class="n">Parts</th><th class="n">Labour</th><th class="n">₦ / km</th><th class="n">Invoices<br>online / scanned / none</th></tr>
+  <div class="card"><h2>📅 THIS MONTH COMPARED</h2><div style="overflow-x:auto"><table class="rf-table"><tr><th>Period</th><th class="n">Jobs</th><th class="n">Total</th><th class="n">Per month</th><th class="n">Parts</th><th class="n">Labour</th><th class="n">${curSym()} / km</th><th class="n">Invoices<br>online / scanned / none</th></tr>
     ${D.wins.map(w => `<tr><td>${esc(w.label)}<br><span class="rf-note">${esc(fmtDate(w.f))} – ${esc(fmtDate(w.t))}</span></td><td class="n">${w.n}</td><td class="n">${money(w.total)}</td><td class="n">${money(w.total / w.months)}</td><td class="n">${w.parts ? money(w.parts) : ''}</td><td class="n">${w.labour ? money(w.labour) : ''}</td><td class="n">${w.perKm ? nf(w.perKm, 1) : ''}</td><td class="n">${w.src.online} / ${w.src.scanned} / ${w.src.none ? '<b style="color:#b91c1c">' + w.src.none + '</b>' : 0}</td></tr>`).join('')}</table></div>
     <p class="rf-note">${W.total ? 'This month is ' + (W.total > D.wins[2].total / 6 ? '<b>' + chTxt(ch(W.total, D.wins[2].total / 6)) + ' above</b>' : chTxt(ch(W.total, D.wins[2].total / 6)) + ' below') + ' the 6-month monthly average and ' + chTxt(ch(W.total, D.wins[3].total / 12)) + ' against the 12-month average.' : 'No maintenance cost recorded this month.'}</p>
     ${svgStacked(D.months, {title:'Maintenance and tyre cost by month — last 12 months'})}</div>
-  <div class="card"><h2>🚚 PER VEHICLE</h2>${D.vehicles.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">This month</th><th class="n">3-mo avg</th><th class="n">6-mo avg</th><th class="n">12-mo avg</th><th class="n">₦ / km (12 mo)</th><th class="n">Jobs (12 mo)</th></tr>
+  <div class="card"><h2>🚚 PER VEHICLE</h2>${D.vehicles.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">This month</th><th class="n">3-mo avg</th><th class="n">6-mo avg</th><th class="n">12-mo avg</th><th class="n">${curSym()} / km (12 mo)</th><th class="n">Jobs (12 mo)</th></tr>
     ${D.vehicles.map(r => `<tr><td>${r.spike ? '⚠ ' : ''}${esc(fvShort(r.v))}</td><td class="n">${r.month ? money(r.month) : ''}</td><td class="n">${r.avg3 ? money(r.avg3) : ''}</td><td class="n">${r.avg6 ? money(r.avg6) : ''}</td><td class="n">${r.avg12 ? money(r.avg12) : ''}</td><td class="n">${r.perKm ? nf(r.perKm, 1) : ''}</td><td class="n">${r.jobs12}</td></tr>`).join('')}</table></div><p class="rf-note">⚠ = this month is more than double the vehicle's 6-month average.</p>` : '<p class="rf-note">No maintenance recorded.</p>'}</div>
   <div class="card"><h2>🏭 BY WORKSHOP — LAST 12 MONTHS</h2>${maGroupTable(D.vendors, 'Workshop')}</div>
   <div class="card"><h2>🧰 BY TYPE OF WORK — LAST 12 MONTHS</h2>${maGroupTable(D.types, 'Work')}</div>
@@ -14971,9 +14974,9 @@ function maPrintHtml(D, audit){
   const tbl = (head, rows) => `<table style="border-collapse:collapse;width:100%;margin:6px 0 14px">${'<tr>' + head.map(h => `<th ${th}>${h}</th>`).join('') + '</tr>'}${rows.map(r => '<tr>' + r.map((c, i) => `<td ${i && typeof c === 'string' && /^[₦\d\-.,%▲▼ ]+$/.test(c) ? tdn : td}>${c}</td>`).join('') + '</tr>').join('')}</table>`;
   return `<div style="font-family:Arial,sans-serif;color:#111"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1F3864;padding-bottom:6px"><div><div style="font-size:18px;font-weight:700;color:#1F3864">${esc(b.bizFull || b.biz || 'Fleet')}</div><div style="font-size:12px">Vehicle Maintenance Cost &amp; Technical Audit — ${esc(D.label)}</div></div><div style="font-size:10px;text-align:right">Prepared ${esc(fmtDate(today()))}<br>${esc(myName() || '')}</div></div>
     <h3 style="color:#1F3864;font-size:13px">1. Summary</h3>
-    ${tbl(['Period', 'Jobs', 'Total', 'Per month', 'Parts', 'Labour', '₦/km', 'Online', 'Scanned', 'No invoice'], D.wins.map(w => [w.label, String(w.n), money(w.total), money(w.total / w.months), w.parts ? money(w.parts) : '', w.labour ? money(w.labour) : '', w.perKm ? nf(w.perKm, 1) : '', String(w.src.online), String(w.src.scanned), String(w.src.none)]))}
+    ${tbl(['Period', 'Jobs', 'Total', 'Per month', 'Parts', 'Labour', '' + curSym() + '/km', 'Online', 'Scanned', 'No invoice'], D.wins.map(w => [w.label, String(w.n), money(w.total), money(w.total / w.months), w.parts ? money(w.parts) : '', w.labour ? money(w.labour) : '', w.perKm ? nf(w.perKm, 1) : '', String(w.src.online), String(w.src.scanned), String(w.src.none)]))}
     <h3 style="color:#1F3864;font-size:13px">2. Per vehicle</h3>
-    ${tbl(['Vehicle', 'This month', '3-mo avg', '6-mo avg', '12-mo avg', '₦/km (12 mo)', 'Jobs (12 mo)'], D.vehicles.slice(0, 60).map(r => [(r.spike ? '⚠ ' : '') + esc(fvShort(r.v)), r.month ? money(r.month) : '', r.avg3 ? money(r.avg3) : '', r.avg6 ? money(r.avg6) : '', r.avg12 ? money(r.avg12) : '', r.perKm ? nf(r.perKm, 1) : '', String(r.jobs12)]))}
+    ${tbl(['Vehicle', 'This month', '3-mo avg', '6-mo avg', '12-mo avg', '' + curSym() + '/km (12 mo)', 'Jobs (12 mo)'], D.vehicles.slice(0, 60).map(r => [(r.spike ? '⚠ ' : '') + esc(fvShort(r.v)), r.month ? money(r.month) : '', r.avg3 ? money(r.avg3) : '', r.avg6 ? money(r.avg6) : '', r.avg12 ? money(r.avg12) : '', r.perKm ? nf(r.perKm, 1) : '', String(r.jobs12)]))}
     <h3 style="color:#1F3864;font-size:13px">3. By workshop (12 months)</h3>
     ${tbl(['Workshop', 'Jobs', 'Total', 'Average job', 'With invoice'], D.vendors.map(r => [esc(r.k), String(r.n), money(r.total), money(r.total / r.n), Math.round(r.inv / r.n * 100) + '%']))}
     <h3 style="color:#1F3864;font-size:13px">4. Technical audit findings</h3>
@@ -15945,14 +15948,49 @@ if(!FLEET){
   if(typeof adjustItem === 'function') adjustItem = (orig => function(id){ if(!can('cashier')) return toast('Only an admin or cashier can adjust stock.', true); const r = orig.apply(this, arguments);
     try{ const lab = [...document.querySelectorAll('#rfModal label')].find(l => /^Note/.test(l.textContent)); if(lab) lab.textContent = 'Reason (required)'; }catch(e){} return r; })(adjustItem);
 }
-// calling code (global edition) in Setup
-if(EDITION === 'global'){
+// calling code (global editions) in Setup
+if(INTL){
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-sync'); if(v && can('admin') && !$('dialCard')){
       const d = document.createElement('div'); d.innerHTML = `<div class="card" id="dialCard"><h2>📞 PHONE NUMBERS</h2><div class="field"><label for="dialIn">Country calling code (for WhatsApp and calls)</label><input id="dialIn" inputmode="numeric" placeholder="e.g. 233 for Ghana" value="${esc(String(Store.setting().dialCode || dialCode() || ''))}"></div>
         <p class="rf-note">Numbers typed with a leading 0 get this code; numbers typed with + or 00 are used as they are.</p><div class="rf-tools"><button class="rf-btn grey" id="dialSave">Save</button></div></div>`;
       v.appendChild(d.firstElementChild); $('dialSave').onclick = () => { Store.saveSetting({dialCode:$('dialIn').value.replace(/\D/g, '')}); toast('Saved.'); }; } }catch(e){} return r; })(renderSetup);
 }
 Object.assign(window.RF = window.RF || {}, {waPhone, dialCode, mixedCurrencies});
+/* ===================== GLOBAL FLEET MANAGER (fleet-global/) =====================
+   The Fleet Manager for fleets anywhere: no Robotik Fix workshop tab and no "send to Robotik Fix" buttons.
+   Free on one phone with no time limit (no test-drive lock). A fleet code from Robotik Fix still unlocks the
+   Robotik Fleet Cloud so a whole team can share the fleet. Currency, tax and calling code are set by the company.
+================================================================================== */
+if(FLEET && !HQ_JOBS){
+  // buttons that only make sense with the Robotik Fix workshop
+  const st = document.createElement('style');
+  st.textContent = '[data-fq="rob"],[data-fq="robjobs"],[data-fq="health"],[data-fx="rob"],[data-fsr],[data-fcrob],[data-rdb],#fhRob,#hvR,#inRob{display:none!important}';
+  document.head.appendChild(st);
+  { const i = FS_VENDORS.indexOf('Robotik Fix'); if(i >= 0) FS_VENDORS.splice(i, 1); }
+  ROLE_SAMPLES.forEach(r => { r.tabs = (r.tabs || []).filter(t => t !== 'frobotik'); });
+  // no link with the workshop: nothing is fetched from or shared with Robotik Fix about jobs
+  loadFleetFeed = async function(){ fleetFeed = null; return null; };
+  shareDueNow = async function(){ return null; };
+  const _show = showTab;
+  showTab = window.showTab = function(t){ return _show.call(this, t === 'frobotik' ? 'home' : t); };
+  // free, no time limit: the welcome screen (company details, optional sample fleet) shows once, then never locks
+  const _ts = trialState;
+  trialState = function(){ const s = _ts.apply(this, arguments); return s.state === 'trial' || s.state === 'expired' ? {state:'licensed'} : s; };
+  showTrialWelcome = (orig => function(){ const r = orig.apply(this, arguments); const o = $('flTrial'); if(!o) return r;
+    const head = o.querySelector('.fl-tw-head div'); if(head) head.innerHTML = 'Free — <b>no time limit</b>, no code needed';
+    const go = o.querySelector('#twGo'); if(go) go.textContent = 'Start';
+    o.querySelectorAll('.rf-note').forEach(n => { n.innerHTML = n.innerHTML.replace('to help you during the test drive.', 'to help you get started.').replace('Already have a fleet code from Robotik Fix?', 'Have a Fleet Cloud code from Robotik Fix?'); });
+    return r; })(showTrialWelcome);
+  // the home dashboard has no Robotik Fix card
+  renderFleetHome = (orig => function(){ const r = orig.apply(this, arguments);
+    document.querySelectorAll('#view-home .card').forEach(c => { const h = c.querySelector('h2'); if(h && /ROBOTIK FIX/.test(h.textContent) && !/CLOUD/.test(h.textContent)) c.remove(); });
+    return r; })(renderFleetHome);
+  // fuel cards: Robotik's partner cards are negotiated in Nigeria only
+  renderFuelConnect = (orig => function(){ const r = orig.apply(this, arguments);
+    document.querySelectorAll('.card h2').forEach(h => { if(/PARTNER FUEL CARDS/.test(h.textContent)) h.closest('.card').remove(); });
+    return r; })(renderFuelConnect);
+}
+Object.assign(window.RF = window.RF || {}, {HQ_JOBS, INTL, trialState, loadFleetFeed, FS_VENDORS});
 
 })();
 </script>
