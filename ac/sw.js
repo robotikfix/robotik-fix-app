@@ -1,4 +1,5 @@
-const CACHE='ac-doctor-v5';
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
+const CACHE='ac-doctor-v6';
 const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png',
  'fonts/barlow-latin-400-normal.woff2','fonts/barlow-latin-600-normal.woff2','fonts/barlow-latin-700-normal.woff2','fonts/barlow-condensed-latin-600-normal.woff2','fonts/barlow-condensed-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});

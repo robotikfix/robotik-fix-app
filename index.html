@@ -1,7 +1,8 @@
 <!DOCTYPE html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html -->
 
 <html lang="en">
-<head>
+<head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <meta name="referrer" content="no-referrer"/>
 <meta charset="utf-8"/>
@@ -2710,6 +2711,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
 <script>
 (function(){
 'use strict';
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ROBOTIK FIX v3 — OPERATIONS, TEAM & MULTI-USER =====================
    Adds: stock (parts/tyres/rims), labour price guide, bundles, purchase orders, bookings & bay
    schedule, WhatsApp service reminders, expenses & profit/loss, transfer confirmation,
@@ -2717,7 +2719,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.9';
+const RF_VERSION = '9.9.1';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -3128,6 +3130,7 @@ window.tryAutoConnect = function(){
   prevAuto();
   if(localStorage.getItem(LS_SHEETS_URL)) mode = 'sheets';
 };
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== MULTI-CURRENCY & TAX PER COMPANY / BRANCH =====================
    Each company profile carries currency (ISO code), taxName (VAT/GST/IVA…) and taxRate (%).
    Money shows in the currency of the company you are working in (the company selector). */
@@ -3188,6 +3191,7 @@ function startCurrencyWatch(){
 function refreshCurrency(){ applyTaxUi(); sweepCurrency(); try{ if(typeof calcAll === 'function') calcAll(); }catch(e){} }
 document.addEventListener('change', e => { if(e.target && e.target.id === 'companySelect') setTimeout(refreshCurrency, 0); });
 window.addEventListener('load', () => { startCurrencyWatch(); refreshCurrency(); });
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== Team database: start, sign in, approve, disconnect ===================== */
 async function startCloud(){
@@ -3332,6 +3336,7 @@ async function uploadPhotos(doc, prevCount){
   for(let i = 0; i < ph.length; i++) await Cloud.queue('photo', {id:'ph_' + doc.id + '_' + i, docId:doc.id, order:i, dataUrl:ph[i].dataUrl, caption:ph[i].caption || '', pid:ph[i].id});
   for(let i = ph.length; i < Math.max(N(prevCount), ph.length); i++) await Cloud.queue('photo', {id:'ph_' + doc.id + '_' + i, docId:doc.id, order:i, _deleted:true});
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== Small UI helpers: pop-up form ===================== */
 function modal(html){
@@ -3561,6 +3566,7 @@ function decorateDocScreen(){
   ['partsTable', 'labourTable'].forEach(t => { const el = $(t); if(el && !el.dataset.rf){ el.dataset.rf = 1; el.addEventListener('change', onLineDesc); } });
   renderTimeCard();
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== Navigation ===================== */
 const TABS = EDITION === 'fleet'
@@ -4256,6 +4262,7 @@ window.addEventListener('load', () => {
   buildNav(); decorateDocScreen(); ensureLists(); applyRoleClass(); updateStatusBadge();
 });
 window.RF = {Store, Cloud, version:RF_VERSION, get mode(){ return mode; }, get me(){ return me; }, stockMap, pnl, tyreState};
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== QUICK SERVICE INVOICES =====================
    One-screen invoices for counter jobs: Lube Service, Tyre & Wheel Service,
@@ -4705,6 +4712,7 @@ window.loadDoc = async function(id){
   }
   return prevLoadDoc5.apply(this, arguments);
 };
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== MY BUSINESS (branding for any garage) ===================== */
 const ORIGINAL_LOGO = ($('logoImg') || {}).src || '';
@@ -5155,6 +5163,7 @@ async function loadPriceEditor(){
 /* ---------- start-up ---------- */
 window.addEventListener('load', () => applyBrand());
 if(GARAGE) window.addEventListener('load', () => { setTimeout(() => { if(!brandSetting()) { showTab('sync'); toast(EDITION === 'fleet' ? 'Welcome! Please enter your fleet company details first.' : 'Welcome! Please enter your garage details first.'); } }, 300); });
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== BOOKKEEPING: cash book + activity reports ===================== */
 const pad2 = n => String(n).padStart(2, '0');
@@ -5436,6 +5445,7 @@ function renderCashbook(){
   $('cbPrint').onclick = () => printBooks('Cash book', p.label, body);
   $('cbCsv').onclick = () => { let r2 = sel ? (balRows.find(r => r.a.id === sel) || {before:0}).before : tot('before'); downloadCsv('cashbook_' + p.from + '_' + p.to + '.csv', [['Date', 'Account', 'Details', 'Reference', 'In', 'Out', 'Balance'], ['', '', 'Opening balance', '', '', '', r2]].concat(entries.map(x => { r2 += x.dir === 'in' ? x.amount : -x.amount; return [x.date, acctName(x.account), x.desc, x.ref, x.dir === 'in' ? x.amount : '', x.dir === 'out' ? x.amount : '', r2]; }))); };
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== WORKSHOP (v4.4): profit per job, markup, warranty & comebacks, towing, suppliers, mechanic pay, tools, corporate accounts ===================== */
 const wsSet = (k, d) => { const v = Store.setting()[k]; return v === undefined || v === null || v === '' ? d : v; };
@@ -6016,6 +6026,7 @@ itemFields = function(){ return prevItemFields().map(f => f.k === 'sellPrice' ? 
 window.RF.jobCosts = jobCosts; window.RF.supLedger = supLedger; window.RF.paySheet = paySheet; window.RF.corpStatus = corpStatus;
 const prevShowTab2 = window.showTab;
 window.showTab = function(tab){ const r = prevShowTab2.apply(this, arguments); if(tab === 'doc') setTimeout(renderWsDoc, 60); return r; };
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== HOME (v4.5): company landing page + service tiles ===================== */
 const IC = {
@@ -6234,6 +6245,7 @@ window.addEventListener('load', () => {
     else setDocCompany(homeCo);
   }catch(e){ console.error(e); }
 });
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.6: reliability, security, job tracking, dashboard, change log ===================== */
 
@@ -6561,6 +6573,7 @@ if(EDITION === 'robotik'){
     load();
   };
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.7: session security, backups, turnaround, profit by service ===================== */
 
@@ -6686,6 +6699,7 @@ jobsSeg = function(box){
   if(adm) adm.insertAdjacentHTML('beforebegin', html); else if(card) card.insertAdjacentHTML('beforeend', html);
   $('wsSvcCsv').onclick = () => downloadCsv('profit_by_service_' + f + '_' + t + '.csv', [['Service', 'Sales', 'Cost', 'Gross profit', 'Margin %']].concat(rows.map(r => [r.k, r.sales, r.cost, r.gp, r.sales ? Math.round(r.gp / r.sales * 100) : 0])));
 };
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.8 PLUG-INS: customer approval links, automatic reminders, Paystack ===================== */
 const fnUrl = name => Cloud.cfg.url.replace(/\/+$/, '') + '/functions/v1/' + name;
@@ -6906,6 +6920,7 @@ $cron$);</textarea><p class="rf-note">Reminders run every day at 08:00 Lagos tim
   $('plAcct').onclick = () => { segState.money = 'acct'; showTab('money'); };
   $('plBk').onclick = () => { sysSeg = 'backup'; showTab('system'); };
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.8: TOOLS, EQUIPMENT & ASSET REGISTER (HQ and partner apps) ===================== */
 const ASSET_TYPES = [['Tool', 3], ['Workshop equipment', 5], ['Diagnostic equipment', 3], ['Vehicle', 4], ['Generator / power', 5], ['IT & office', 3], ['Furniture & fittings', 5], ['Building & improvements', 10], ['Other', 5]];
@@ -7046,6 +7061,7 @@ function assetsUI(box){
 function bindAssetSub(box){ box.querySelectorAll('[data-asub]').forEach(b => b.onclick = () => { assetSub = b.dataset.asub; assetsUI(box); }); }
 toolsSeg = function(box){ assetsUI(box); };
 function renderAssetsView(){ const v = $('view-assets'); if(v) assetsUI(v); }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.8: ACCOUNTING SOFTWARE PLUG-INS (QuickBooks Online, Xero, Sage, Zoho Books, any package) ===================== */
 const ACCT_SOFT = [['qbo', 'QuickBooks Online'], ['xero', 'Xero'], ['sage', 'Sage Accounting'], ['zoho', 'Zoho Books'], ['generic', 'Other / my accountant (Excel)']];
@@ -7175,6 +7191,7 @@ function renderAcct(){
   if($('acSave')) $('acSave').onclick = () => { const m = {banks:{}, exp:{}}; box.querySelectorAll('[data-amb]').forEach(i => m.banks[i.dataset.amb] = i.value.trim()); box.querySelectorAll('[data-amk]').forEach(i => m[i.dataset.amk] = i.value.trim()); box.querySelectorAll('[data-ame]').forEach(i => m.exp[i.dataset.ame] = i.value.trim()); Store.saveSetting({acctMap:m}); toast('Account codes saved.'); re(); };
 }
 window.RF.pollApprovals = pollApprovals; window.RF.testAfterSave = d => afterSave(d, 0);
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v4.9: TECHNICAL SUPPORT (diagnosis reports, OBD-II scan tool, trouble codes, fluids) + asset photos ===================== */
 
@@ -7546,6 +7563,7 @@ function bindFluids(v){
 }
 window.addEventListener('load', () => { if(!$('rfMakeList')){ const d = document.createElement('datalist'); d.id = 'rfMakeList'; d.innerHTML = MAKES.map(m => `<option value="${m}">`).join(''); document.body.appendChild(d); } });
 window.RF.parseDtcResponse = parseDtcResponse; window.RF.parseVin = parseVin; window.RF.dtcInfo = dtcInfo; window.RF.codesIn = codesIn; window.RF.pdfText = pdfText;
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v5.0: TECHNICAL SUPPORT ASSISTANT — free built-in bot + AI (Claude) ===================== */
 const CHAT_KEY = 'rf3_techchat', AI_PREF = 'rf3_ai_on';
@@ -7738,6 +7756,7 @@ renderPlugins = function(){
   $('plAiOpen').onclick = () => { techOpen = null; techSeg = 'bot'; showTab('tech'); };
 };
 window.RF.parseVehicle = parseVehicle; window.RF.answerFree = answerFree; window.RF.mdLite = mdLite;
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.1: conflict review, trusted change log, reception & QC sign-off, partner tracking,
    approval revisions, stock reservations, financial summary, safety warnings, reminder consent ===================== */
 
@@ -8127,6 +8146,7 @@ sysSync = async function(box){
   box.insertAdjacentHTML('beforeend', wrap('REPAIR THIS DEVICE', '<p class="rf-note">If this phone is missing records that others can see, download everything again. Changes waiting to be sent are kept and sent first.</p><div class="rf-tools"><button class="rf-btn" id="syRepair">⟳ Re-download all records</button></div>'));
   $('syRepair').onclick = async () => { try{ await Cloud.flush(); await idbSetMeta('since:' + Cloud.cfg.url, '1970-01-01T00:00:00Z'); const ch = await Cloud.pull(); toast('Done — ' + (ch && ch.size ? 'records updated.' : 'everything was already up to date.')); renderSystem(); }catch(e){ toast(e.message, true); } };
 };
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.2: adverts for partner garages =====================
    HQ (admin/cashier) creates adverts in the Partners tile; partner apps show them in a floating box
    on Home and "Send work", with a WhatsApp "I'm interested" button. Views and taps are counted. */
@@ -8243,6 +8263,7 @@ if(EDITION === 'partner'){
   let adMo = null; new MutationObserver(m => { if(!m.some(x => x.target.id === 'rfModal')) return; clearTimeout(adMo); adMo = setTimeout(showAdBox, 60); }).observe(document.body, {attributes:true, subtree:true, attributeFilter:['class']});
 }
 Object.assign(window.RF = window.RF || {}, {fetchAds, showAdBox, liveAds});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.3: online payments (Paystack) reconciliation =====================
    Money → Online payments: every checkout link, whether Paystack paid it, whether it was posted to the invoice,
    and anything that needs a person to check. Closing a review never adds money to an invoice. */
@@ -8309,6 +8330,7 @@ select cron.schedule('rf-daily-reminders', '0 7 * * *', $cron$
 $cron$);</textarea>`; };
 }
 Object.assign(window.RF = window.RF || {}, {payRows});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.5 LETTERS ON COMPANY LETTERHEAD ===================== */
 /* Write, save, copy, print and share letters on either company's letterhead. Saved as kind 'letter'. */
 let letSeg = 'list', letDoc = null, letQ = '';
@@ -8537,6 +8559,7 @@ function bindLetters(v){
 }
 listeners.push(kinds => { if(curTab === 'letters' && letSeg === 'list' && (kinds.includes('*') || kinds.includes('letter'))) renderLetters(); });
 Object.assign(window.RF = window.RF || {}, {letterText, letterHtml, saveLetter, newLetter, letBodyHtml});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.5 PAYMENT RECEIPTS FROM INVOICES ===================== */
 /* One receipt per payment (or one for all payments). Kind 'receipt' keeps the number so a reprint shows the same number. */
 const RCT_METHODS = ['Cash', 'Bank transfer', 'Card payment (POS)'];
@@ -8676,6 +8699,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-qrct
 setupPayMethodSelect();
 try{ window.updateModeUI(); }catch(e){}
 Object.assign(window.RF = window.RF || {}, {newQuick, rctInfo, receiptHtml, nairaWords, issueReceipt, rctMethodKey});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.6 CRM: customers, follow-ups, sales pipeline, win-back ===================== */
 /* Customers are built from saved documents (name + phone) and enriched by 'customer' records (phone, email, tags, notes).
    Kinds: customer, crmtask, crmnote, deal. */
@@ -8924,6 +8948,7 @@ function bindCrm(v, idx){
 }
 listeners.push(kinds => { if(curTab === 'crm' && (kinds.includes('*') || kinds.some(k => ['doc', 'customer', 'crmtask', 'crmnote', 'deal'].includes(k)))){ const a = document.activeElement; if(!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && $('view-crm').contains(a))) renderCrm(); } });
 Object.assign(window.RF = window.RF || {}, {crmIndex, crmKey, crmWbList: () => crmWbList(crmIndex()), crmDueCount, nairaWords});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.7 CUSTOMER TRACKING PAGE: staff post updates, photos, videos =====================
    Customers open track.html, enter plate number + name, and see stage, promised date, these updates and (if shared) the quotation.
    Kind 'jobupdate' {rootId, text, media:[{url,path,type,name}], at, by}. Media goes to Supabase Storage bucket 'rf-media'. */
@@ -9018,6 +9043,7 @@ const prevRenderJobTrack23 = renderJobTrack;
 renderJobTrack = function(force){ prevRenderJobTrack23(force); try{ renderCustUpdates(); }catch(e){ console.error(e); } };
 listeners.push(kinds => { if(curTab === 'doc' && (kinds.includes('*') || kinds.includes('jobupdate') || kinds.includes('jobtrack'))) try{ renderCustUpdates(); }catch(e){} });
 Object.assign(window.RF = window.RF || {}, {portalLink, renderCustUpdates});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v5.8 COMPACT PRINT / PDF FOR INVOICES & QUOTATIONS =====================
    Keeps the letterhead header (#printHeader) and the brands footer (#rfMakesFooter); everything in between
    prints as one compact block: details side by side, one items table, totals beside notes & bank, signatures. */
@@ -9105,6 +9131,7 @@ window.generatePdfBlob = async function(){
   try{ return await prevGenPdf24.apply(this, arguments); } finally { compactDone(); }
 };
 Object.assign(window.RF = window.RF || {}, {compactPrep, compactHtml});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v6.1 DOCUMENT STYLES (garage editions): 5 header designs, 4 invoice/quotation layouts,
    letterhead design and brand colour. Stored in brand.style = {header, layout, letter, color}. ===================== */
 const HEADER_DESIGNS = [['classic', 'Classic'], ['centered', 'Centred'], ['banner', 'Colour banner'], ['minimal', 'Minimal'], ['split', 'Split']];
@@ -9209,6 +9236,7 @@ renderSetup = function(){
   bindDocumentStyle();
 };
 Object.assign(window.RF = window.RF || {}, {docHeaderHtml, docStyle, headerPrep});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FREE LOGO MAKER (v6.5: friendly redesign) =====================
    Setup → My Business → "✨ Make a free logo". 4 designs from the garage name, drawn here
    (no internet needed). Soft gradients, rounded shapes, clean lettering, filled workshop icons.
@@ -9435,6 +9463,7 @@ function openLogoMaker(){
   box.dataset.name = d.name; box.dataset.tag = d.tag; box.dataset.pic = 'mix'; lmLast = lmGenerate(d.name, d.tag, 'mix'); lmRender();
 }
 Object.assign(window.RF = window.RF || {}, {lmSvg, lmGenerate, lmParts, LM_DESIGNS, LM_PALETTES, LM_PARTS, LM_ABSTRACT, LM_APAL});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== SALES & SUPPLIES (v6.8) =====================
    Quotation, invoice and delivery note for spare parts, tools and equipment sold to customers
    (no vehicle needed). Kind 'sale' {type, no, date, companyIdx, cust{…}, items[{desc, partNo, qty, unit, price, itemId}],
@@ -9740,6 +9769,7 @@ receivables = (orig => function(){ const out = orig(); Store.list('sale').forEac
 if(typeof window.loadDoc === 'function'){ const _ld = window.loadDoc; window.loadDoc = function(id){ if(/^sal_/.test(String(id))) return openSale(id); return _ld.apply(this, arguments); }; }
 listeners.push(kinds => { if(curTab === 'sales' && salSeg === 'list' && (kinds.includes('*') || kinds.includes('sale'))) renderSales(); });
 Object.assign(window.RF = window.RF || {}, {saleHtml, saveSale, newSale, openSale, salTotals, salStatus, convertSale});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== USERS, ROLES & SYNC CHECK (v7.2) =====================
    • Admin creates staff accounts from the app (name, email, password, access level, role) — no self sign-up needed.
    • Custom roles (kind 'role'): a name, a base access level the SERVER enforces (admin / cashier / technician) and the
@@ -9957,6 +9987,7 @@ setTimeout(applyProfileUI, 0); window.addEventListener('load', () => setTimeout(
 
 // Home: hide group buttons (Money, Track…) that have no tiles for this person's role
 renderHome = (orig => function(){ const r = orig.apply(this, arguments); try{ if(myProfile()){ const ks = new Set(homeTiles().map(x => x.k)); document.querySelectorAll('#view-home [data-hg]').forEach(b => { if(b.dataset.hg !== 'all') b.style.display = ks.has(b.dataset.hg) ? '' : 'none'; }); } }catch(e){} return r; })(renderHome);
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ROBOTIK FLEET MANAGER (edition 'fleet', v7.4) =====================
    A free app for fleet managers. They run their own fleet here and send jobs to Robotik Fix.
    Records (all kept by the fleet itself, on its phone or its own team database):
@@ -10691,6 +10722,7 @@ if(EDITION === 'robotik'){
   renderView = function(v){ if(v === 'fleet'){ ensureLists(); try{ return renderFleetTabHQ(); }catch(e){ console.error(e); return renderFleet(); } } return _rv0.apply(this, arguments); };
 }
 Object.assign(window.RF = window.RF || {}, {fleetAlerts, fleetStats, serviceDue, curKm, kmIn, costEntries, periodOf, fleetDueList, loadFleetFeed, dailyCheck});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER v7.6: maintenance plans, real downtime, defect clearance, fuel anomalies =====================
    fplan   maintenance plan: {name, makeModel, vtype, engine, duty, severeFactor, items:[{key,label,km,months,cond}], confirmed, confirmedBy, confirmedAt, source}
            every item has its own last done / next due (date and km) and history; intervals must be confirmed against the manufacturer's handbook
@@ -11172,6 +11204,7 @@ fleetDueList = function(){
   return out;
 };
 Object.assign(window.RF = window.RF || {}, {dailyCheck, editService, editVehicle, maintStatus, planFor, downHours, fuelAnomaly, takeOffRoad, returnToService, isGrounded, clearDefect, serviceDue, fleetStats, fleetAlerts, fleetDueList});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER v7.7: corporate dashboard, budget, vehicle health assessments, incidents =====================
    fhealth    vehicle health assessment: systems scored 0–100; a safety-critical failure overrides the overall score and grounds the vehicle;
               photos, diagnostic trouble codes, technician comments, recommended repairs with estimates, signed report (a paid Robotik Fix service)
@@ -11478,6 +11511,7 @@ if(FLEET){
   renderView = function(v){ if(v === 'fhealth'){ ensureLists(); return renderFleetHealth(); } if(v === 'fincidents'){ ensureLists(); return renderFleetIncidents(); } if(v === 'home'){ ensureLists(); return renderFleetHome(); } return _rv2.apply(this, arguments); };
 }
 Object.assign(window.RF = window.RF || {}, {healthResult, dashKpis, latestHealth, incidentReportHtml, healthReportHtml});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER v7.8: approvals, budgets, fuel exceptions, tyre register, driver performance, cost of ownership =====================
    freq      maintenance request: reported → reviewed → diagnosed → estimated → approved → repaired → QC passed → released & invoice reconciled
              approval limits per approving officer (organisation's own policy); invoices above the approved amount need approval again
@@ -11961,6 +11995,7 @@ if(FLEET){
       open.forEach(a => Store.put('fassign', Object.assign({}, a, {to:today()}))); if(t.driverId) Store.put('fassign', {vehicleId:t.id, driverId:t.driverId, from:today(), by:myName() || ''}); }); });
 }
 Object.assign(window.RF = window.RF || {}, {fleetAlerts:() => fleetAlerts(), fuelAnomaly:v => fuelAnomaly(v), lowTyres:v => lowTyres(v), setSeg:(k, v) => { segState[k] = v; }, approvers, pickApprover, budgetLines, fuelExceptions, tyreLife, tyreForecast, dotDate, driverScore, tco, replacementFlags, newRequest, reqActionModal, editFuel, tyreAction:(...a) => tyreAction(...a), editDriver});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER v8.0 corrections =====================
    1. Daily inspection: every item must be answered Pass / Fail / N/A (nothing is pre-ticked); N/A is not allowed on safety items;
       a Fail needs a note; the driver must be identified (licence valid, PIN if set) and the odometer entered and validated.
@@ -12081,6 +12116,7 @@ function allocateInvoice(o){
   draw();
 }
 Object.assign(window.RF = window.RF || {}, {validateOdo, fuelIntervals:v => fuelIntervals(v), invoiceAllocated, allocateInvoice, dailyCheck});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ROBOTIK FLEET CLOUD (v8.1) + ROBOTIK PARTNER CLOUD (v8.6) =====================
    One Supabase project per kind of client, run by Robotik Fix: the Fleet Cloud for every fleet company, the Partner Cloud
    for every partner garage. Inside each, every company is sealed off by the database itself (column "fleet" = the company).
@@ -12249,6 +12285,7 @@ if(EDITION === 'robotik'){
     const holder = document.createElement('div'); if(!$('pcPanel') && $('view-partners')){ const pk = $('pkCard'); if(pk) pk.after(holder); else v.appendChild(holder); await fleetCloudPanel(holder, keys, 'partner'); } };
 }
 Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe, TC, fcRegister, fcHqCfg});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER: 4-DAY TEST DRIVE (v8.2) =====================
    The plain link robotikfix.github.io/robotik-fix-app/fleet/ (no code) starts a 4-day test drive on that phone:
    full app, optional sample fleet to explore, and Robotik Fix receives the visitor's contact as a lead.
@@ -12385,6 +12422,7 @@ if(EDITION === 'robotik'){
   poRowHtml = function(o){ const h = _prh.apply(this, arguments); return (o.data || {}).trial ? h.replace('🚚 <b>Fleet</b>', '🧪 <b>Test drive sign-up</b>') : h; };
 }
 Object.assign(window.RF = window.RF || {}, {trialState, loadDemoFleet, removeDemoFleet, trialGate});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET TEAM (v8.4) =====================
    The fleet app's Team tab has no workshop time clock, technician hours or workshop Home tiles
    (the driver time clock and hours report are in ops-37). Access levels are named for a fleet: Driver / Fleet manager / Fleet admin
@@ -12434,6 +12472,7 @@ if(FLEET){
     if(el && mode === 'cloud'){ let t = el.textContent; if(typeof fcOn === 'function' && fcOn()) t = t.replace('Team database', 'Fleet Cloud'); if(me && me.role) t = t.replace(new RegExp('· ' + me.role + '$'), '· ' + flLevel(me.role)); el.textContent = t; }
     return r; })(updateStatusBadge);
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET DRIVER TIME CLOCK & HOURS (v8.5) =====================
    Team tab of the fleet app:
    ⏱ Driver time clock — a driver clocks ON duty (vehicle + odometer), takes breaks, clocks OFF (odometer).
@@ -12628,6 +12667,7 @@ if(FLEET){
   }
   Object.assign(window.RF = window.RF || {}, {dutyMin, dutyAlerts, openDuty});
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== AC GAUGE DOCTOR (v8.6, global edition v8.7) =====================
    Robotik Fix, partner-garage and global (Robotik Garage Manager) apps; not the fleet app.
    The tool itself lives in /ac/ (also a stand-alone app for AC technicians) and opens here in a frame.
@@ -12683,6 +12723,7 @@ window.addEventListener('message', async e => {
   }
   toast('AC Gauge Doctor results added to a new ' + target.toLowerCase() + '. Check the details, then save.');
 });
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== COLOURFUL LOOK (v8.8) =====================
    A brighter, friendlier face for all four apps — screen only; printed and PDF documents are unchanged.
    · Every tab gets a glossy 3D icon in its own colour; the open tab lifts and glows.
@@ -12830,6 +12871,7 @@ document.addEventListener('pointermove', tilt, {passive:true});
 applySkin();
 setTimeout(() => { applySkin(); const bar = document.querySelector('.tabs'); if(bar && window.MutationObserver) new MutationObserver(() => { try{ decorateTabs(); }catch(e){} }).observe(bar, {childList:true, subtree:true}); }, 0);
 Object.assign(window.RF = window.RF || {}, {applySkin, skinPrefs, confetti});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== ROBOTIK FIX: FOUR OPERATING DIVISIONS (v8.9, Robotik Fix app only) =====================
    Every job card, quotation, invoice, quick invoice and report belongs to one division:
@@ -13003,6 +13045,7 @@ if(DIV_ON){
     return L; })(homeTiles);
 }
 Object.assign(window.RF = window.RF || {}, {DIVISIONS, guessDivision, docDivision});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v8.9: access, escalation, utilisation, replacement, fuel cards =====================
    1. Driver-to-vehicle access: each vehicle may list its authorised drivers and the licence class it needs. A driver who is
@@ -13423,6 +13466,7 @@ if(FLEET){
           const x = id ? fv(id) : fvList(true).find(z => lc(z.plate) === lc(String(plate || '').trim().toUpperCase())); if(x && N(x.replaceCost) !== val) Store.put('truck', Object.assign({}, x, {replaceCost:val || ''})); }; } }catch(e){} return r; })(editVehicle);
 }
 Object.assign(window.RF = window.RF || {}, {driverAccess, vehAuth, escState, escCfg, critDefects, ackDefect, utilRows, replacePlan, parseCsvText, cardDate, vehForCard, cardImport, dailyCheck:v => dailyCheck(v), accessModal});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.0: an action-first dashboard =====================
    The dashboard leads with what someone has to DO, in order of urgency, each with the button that does it:
@@ -13511,6 +13555,7 @@ if(FLEET){
     document.head.appendChild(s); })();
 }
 Object.assign(window.RF = window.RF || {}, {dashItems});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== PRIVACY & DATA PROTECTION (v9.0) — Nigeria Data Protection Act 2023 =====================
    Fleet Manager and partner-garage apps:
@@ -13706,6 +13751,7 @@ if(TENANT){
     if(ok) try{ Store.saveSetting({termsAccepted:{version:TERMS_VERSION, at:nowIso(), by:($('fcYou') || {}).value || ''}}); }catch(e){} return r; })(fcCreateAccount);
 }
 Object.assign(window.RF = window.RF || {}, {editDriver:id => editDriver(id), retentionPlan, applyRetention, driverNoticeHtml, signHtml, closeAccount, legalUrl});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.1: security controls =====================
    • Granular permissions per role (approve, costs, delete, clear defects, drivers, vehicles, odometer, export), enforced here
@@ -13924,6 +13970,7 @@ if(FLEET){
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ if(can('admin')){ const last = localStorage.getItem(BK_ENC_LAST); const age = last ? (Date.now() - new Date(last)) / 864e5 : 999; if(age > 7 && fvList().length) out.push({sev:1, icon:'💾', text:last ? 'No encrypted backup file for ' + Math.floor(age) + ' days — download one in Setup' : 'Download an encrypted backup file and keep it off this phone (Setup → Audit trail & backups)', act:['priv', '']}); } }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
 }
 Object.assign(window.RF = window.RF || {}, {PERMS, myPerms, canP, sha256Hex, pinHash, pinMatch, pinCheck, storePin, encryptBackup, decryptBackup, roleEditor:r => roleEditor(r)});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.1: data quality =====================
    • Odometer review and correction: every reading of a vehicle with the ones that go backwards or jump flagged;
@@ -14078,6 +14125,7 @@ if(FLEET){
   ACT_BTN.odo = 'Check odometer';
 }
 Object.assign(window.RF = window.RF || {}, {odoReadings, odoFlags, odoModal, applyOdo, dupOf, bulkImport});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.1: operations =====================
    • Branches and cost centres: each vehicle (and driver) belongs to a branch and a cost centre (the existing
@@ -14299,6 +14347,7 @@ if(FLEET){
   renderHome = renderFleetHome;
 }
 Object.assign(window.RF = window.RF || {}, {branches, curBranch, pmScan, checkTemplates, tplFor, checklistEditor, editPart, issuePart, editPO, editBooking, bookOverlap, renderPool});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.1: reports and registers =====================
    • Accounting export: a balanced journal (debit expense account, credit payment account) for every fuel entry,
@@ -14473,6 +14522,7 @@ if(FLEET){
   ACT_BTN.recall = 'Recalls & warranty'; ACT_BTN.claim = 'Claim';
 }
 Object.assign(window.RF = window.RF || {}, {journalLines, rbRun, setReport:d => { rbDef = d; }, claimOf, editClaim, warrantyState, recallModal, nhtsaRecalls, makeModelYear});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== FLEET MANAGER v9.1: notifications, scheduled reports, API and webhooks =====================
    Fleet Cloud (update 9.1) sends in the background, even when no phone is open:
@@ -14598,6 +14648,7 @@ if(EDITION === 'robotik'){
       const d = document.createElement('div'); d.innerHTML = offsiteCardHtml(); const after = $('fcSendCard') || $('fcPanel'); if(after) after.after(d.firstElementChild); else box.prepend(d.firstElementChild); offsiteWire(c); }catch(e){ console.error(e); } return r; })(fleetCloudPanel);
 }
 Object.assign(window.RF = window.RF || {}, {loadIntegrations, apiDocsUrl, webhookDeliveries});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ROBOTIK FUEL CONNECT (v9.2) =====================
    Fuel card partnership programme inside Robotik Fleet Manager.
    Fleet app (Fuel & trips → 🤝 Fuel Connect, managers only):
@@ -14861,6 +14912,7 @@ if(EDITION === 'robotik'){
   })(renderFleetTabHQ);
 }
 Object.assign(window.RF = window.RF || {}, {fcSandboxWire, fcPortalUrl, fcFlags, fcLinkFeed, fcRequest, fcRequestText, fcParseWa, fcPublicJson, fcPartners, fcLoadPartners, fcEstimate, cardTimeOf, renderFuelConnect, fcEditPartner, fcEditLead, fcMarkOk});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== MAINTENANCE COST & TECHNICAL AUDIT (v9.3) =====================
    • Snap invoices and quotations (camera or upload, several pages) on any service/repair, or from
      Service → 🧾 Quotes & invoices. Quotations wait for approval and are matched to the invoice.
@@ -15118,6 +15170,7 @@ if(FLEET){
   ACT_BTN.docs = 'Open';
 }
 Object.assign(window.RF = window.RF || {}, {editService:(id, p) => editService(id, p), maAudit, maStats, maReportData, invoiceSource, snapDoc, renderMaintAudit, maPrintHtml, quoteOf});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== SPARE-PARTS MAINTENANCE AUDITOR (v9.4) =====================
    Catalogue (kind fpcat): standard part names, aliases, unit, service life (km / months), warranty, benchmark
    price, quantity rule, compatibility (models, fuel, transmission) and labour standard hours.
@@ -15541,6 +15594,7 @@ if(FLEET){
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ const n = Store.list('fservice').filter(s => s.payStatus === 'awaiting').length; if(n && canP('approve')) out.push({sev:2, icon:'🛂', text:n + ' invoice(s) waiting for the pre-payment technical audit', act:['docs', '']}); }catch(e){} return out; })(fleetAlerts);
 }
 Object.assign(window.RF = window.RF || {}, {auditPct, specFieldOk, priceBook, editSpec, recoverOnce, pcSeed, pcMatch, lineFlags, parseLine, itemise, registerRows, workshopScores, componentLife, vehicleAuditHtml, vinDecode, vinLocal, specOf, resolveFinding});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== PLATFORM: error monitoring, recovery drill, accounting formats (v9.4) =====================
    • Technical error reports: uncaught errors are kept on the phone (last 50, Setup → App errors) and sent to the
      Fleet Cloud when one is connected — message, code location, version and screen only; emails, phone numbers
@@ -15636,6 +15690,7 @@ if(FLEET){
   readings = (orig => function(id){ return tickMemo('rdw|' + id, () => orig.apply(this, arguments)); })(readings);
   if(typeof odoReadings === 'function') odoReadings = (orig => function(vid){ return tickMemo('odo|' + vid, () => orig.apply(this, arguments)); })(odoReadings);
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ERPNEXT FINANCIAL ENGINE (v9.5) =====================
    A company chooses its accounting engine in Reports → Accounting export:
    • Files — journal CSV, QuickBooks Online, Sage (as before), or
@@ -15802,6 +15857,7 @@ if(EDITION === 'robotik'){
       load(); }catch(e){} return r; })(fleetCloudPanel);
 }
 Object.assign(window.RF = window.RF || {}, {erpEntries, erpHash, acctEngine});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ERPNEXT FOR THE WORKSHOP, GARAGE AND PARTNER BOOKS (v9.6) =====================
    Money → Accounting → Accounting engine: Files (QuickBooks, Xero, Sage, Zoho, Excel) or ERPNext.
    With ERPNext, each company in the app is a "book": its invoices (workshop and parts sales), customer payments,
@@ -15967,6 +16023,7 @@ if(EDITION === 'robotik'){
       $('pcErpGo').onclick = async () => { try{ await fcRpc(c, 'fc_erp_hq_connect', {p_key:c.reg, p_code:$('pcErpCode').value, p_url:$('pcErpUrl').value, p_api_key:$('pcErpKey').value, p_secret:$('pcErpSec').value}); $('pcErpSec').value = ''; toast('Connected — checking the site…'); setTimeout(load, 4000); }catch(e){ toast(e.message, true); } };
       load(); }catch(e){} return r; })(fleetCloudPanel);
 }
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== v9.7 CONTROLS (all editions) =====================
    • Different currencies are never added together: with companies in different currencies the reports and the
      accounting export work one company at a time (H17, H14).
@@ -16007,6 +16064,7 @@ if(INTL){
       v.appendChild(d.firstElementChild); $('dialSave').onclick = () => { Store.saveSetting({dialCode:$('dialIn').value.replace(/\D/g, '')}); toast('Saved.'); }; } }catch(e){} return r; })(renderSetup);
 }
 Object.assign(window.RF = window.RF || {}, {waPhone, dialCode, mixedCurrencies});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== GLOBAL FLEET MANAGER (fleet-global/) =====================
    The Fleet Manager for fleets anywhere: no Robotik Fix workshop tab and no "send to Robotik Fix" buttons.
    Free on one phone with no time limit (no test-drive lock). A fleet code from Robotik Fix still unlocks the
@@ -16042,6 +16100,32 @@ if(FLEET && !HQ_JOBS){
     return r; })(renderFuelConnect);
 }
 Object.assign(window.RF = window.RF || {}, {HQ_JOBS, INTL, trialState, loadFleetFeed, FS_VENDORS});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== COPYRIGHT, LICENCE AND CREDIT (v9.9.1) =====================
+   © 2026 Robotik Fix Automobile Services Ltd. All rights reserved. See legal/licence.html.
+   Every edition shows the copyright notice and licence in Setup. The free editions (Garage Manager, Partner App,
+   Fleet Manager) also show "Powered by Robotik Fix" under the title and on printed documents and reports.
+==================================================================================== */
+const RF_COPY = '© 2026 Robotik Fix Automobile Services Ltd. All rights reserved.';
+const RF_FREE = EDITION !== 'robotik';                 // the free editions carry the credit; the HQ app is Robotik Fix's own
+const RF_LEGAL = (EDITION === 'robotik' ? '' : '../') + 'legal/';
+const rfCredit = (sz) => `<div class="rf-credit" style="text-align:center;font-size:${sz || 9}px;color:#888;margin-top:6px">Powered by Robotik Fix · ${RF_COPY}</div>`;
+try{ console.info('%cRobotik apps', 'font-weight:bold;color:#1F3864', '\n' + RF_COPY + '\nFree to use. Copying, modifying, rebranding or reselling this software is not permitted without written permission. Licence: ' + location.origin + '/robotik-fix-app/legal/licence.html'); }catch(e){}
+// title strip: "Powered by Robotik Fix" (the partner app already adds its own)
+if(RF_FREE && EDITION !== 'partner') window.addEventListener('load', () => setTimeout(() => { if($('rfPowered')) return; const tb = $('syncStatus'); if(!tb) return;
+  const s = document.createElement('div'); s.id = 'rfPowered'; s.style.cssText = 'font-size:10px;opacity:.75;font-weight:normal'; s.textContent = 'Powered by Robotik Fix'; tb.parentNode.appendChild(s); }, 60));
+// printed customer documents (garage edition; the partner app already credits its receipts)
+if(EDITION === 'global') footerStripHtml = (orig => function(){ return (orig.apply(this, arguments) || '') + rfCredit(); })(footerStripHtml);
+// printed reports and letters in the free editions
+if(RF_FREE) printHtmlDoc = (orig => function(inner, title, a5){ return orig.call(this, String(inner || '') + rfCredit(), title, a5); })(printHtmlDoc);
+// Setup: copyright and licence card, in every edition
+renderSetup = (orig => function(){ const r = orig.apply(this, arguments); const box = $('tab-sync') || $('rfSetupCards');
+  if(box && !$('rfCopyCard')){ const c = document.createElement('div'); c.className = 'card'; c.id = 'rfCopyCard';
+    c.innerHTML = `<h2>© COPYRIGHT AND LICENCE</h2><p class="rf-note"><b>${esc(RF_COPY)}</b><br>${RF_FREE ? 'This app is free to use. ' : ''}It is protected by the Copyright Act 2022. Copying, modifying, rebranding or reselling it — or removing this notice or the “Powered by Robotik Fix” credit — is not permitted without written permission from Robotik Fix.</p>
+      <p class="rf-note">Version ${esc(typeof RF_VERSION !== 'undefined' ? RF_VERSION : '')} · <a href="${RF_LEGAL}licence.html" target="_blank" rel="noopener">Licence</a> · <a href="${RF_LEGAL}terms.html" target="_blank" rel="noopener">Terms of use</a> · <a href="${RF_LEGAL}privacy.html" target="_blank" rel="noopener">Privacy policy</a><br>Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · WhatsApp 0803 251 6258</p>`;
+    box.appendChild(c); }
+  return r; })(renderSetup);
+Object.assign(window.RF = window.RF || {}, {RF_COPY, rfCredit, printHtmlDoc, footerStripHtml});
 
 })();
 </script>

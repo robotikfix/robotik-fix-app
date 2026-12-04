@@ -38,10 +38,10 @@ const { chromium } = require('playwright');
     const a = await page.textContent('#companyAddress'); if(!a.startsWith('Lomé branch')) throw new Error(a);
     const lbl = await page.$$eval('th', t => t.map(x => x.textContent).join('|')); if(lbl.includes('₦')) throw new Error('naira label ' + lbl.slice(0, 200));
   });
-  await step('no Robotik Fix branding or naira on main screens', async () => {
+  await step('no Robotik Fix branding or naira on main screens (apart from the copyright notice and credit)', async () => {
     const seen = [];
     for(const tab of ['home', 'doc', 'quick', 'search', 'crm', 'stock', 'book', 'workshop', 'money', 'fleet', 'sync']){ await page.evaluate(t => showTab(t), tab); await page.waitForTimeout(300);
-      const txt = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && e.children.length === 0).map(e => e.textContent).join(' '));
+      const txt = (await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && e.children.length === 0).map(e => e.textContent).join(' '))).replace(/Powered by Robotik Fix/g, '').replace(/© 2026 Robotik Fix Automobile Services Ltd\. All rights reserved\./g, '').replace(/Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · WhatsApp 0803 251 6258/g, '').replace(/written permission from Robotik Fix/g, '');   // v9.9.1: the copyright notice and credit are deliberate
       const m = txt.match(/.{0,40}(Robotik Fix|ROBOTIK FIX|₦).{0,40}/); if(m) seen.push(tab + ': ' + m[0]); }
     if(seen.length) throw new Error(seen.join(' || '));
   });
