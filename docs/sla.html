@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager — service level agreement (draft)</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
+<h1>Service level agreement</h1><p class="v">Robotik Fleet Manager · Fleet Cloud subscription · <b>DRAFT for legal review — not yet binding</b></p>
+<p>This agreement is between Robotik Fix Automobile Services Ltd (“Robotik Fix”) and the subscribing company (“the Customer”). It sets the service levels for the Robotik Fleet Cloud and support. It forms part of the subscription agreement; where they differ, the subscription agreement prevails.</p>
+<h2>1. Service covered</h2>
+<p>The Robotik Fleet Cloud (data storage, sync, backups, API and Fuel Connect) and the Robotik Fleet Manager app as served from the official address. Not covered: the Customer's phones and internet connection, third-party services (fuel card companies, WhatsApp, email providers, accounting software) and features marked beta.</p>
+<h2>2. Availability</h2>
+<table><tr><th>Measure</th><th>Target</th></tr>
+<tr><td>Fleet Cloud monthly availability</td><td>99.5% (about 3.6 hours of unplanned downtime a month at most)</td></tr>
+<tr><td>Planned maintenance</td><td>Announced 48 hours ahead, outside 06:00–20:00 West Africa Time, at most 4 hours a month; not counted as downtime</td></tr>
+<tr><td>Offline working</td><td>The app keeps working without internet and syncs when the connection returns; an outage does not stop drivers recording checks, fuel and trips</td></tr></table>
+<p>Availability = (minutes in the month − minutes of unplanned outage) ÷ minutes in the month. An outage is a period when the Fleet Cloud does not accept sign-ins or sync for all customers, confirmed by Robotik Fix monitoring.</p>
+<h2>3. Support response times</h2>
+<table><tr><th>Priority</th><th>Meaning</th><th>First response</th><th>Target to fix or work around</th></tr>
+<tr><td>P1 Critical</td><td>Fleet Cloud down, data cannot be saved, suspected data breach</td><td>1 hour, every day 07:00–22:00 WAT</td><td>4 hours</td></tr>
+<tr><td>P2 High</td><td>A main function fails for many users (fuel, checks, sync, reports) with no workaround</td><td>4 business hours</td><td>2 business days</td></tr>
+<tr><td>P3 Normal</td><td>A function fails with a workaround, or affects one user</td><td>1 business day</td><td>Next app release</td></tr>
+<tr><td>P4 Request</td><td>Questions, training, feature requests</td><td>2 business days</td><td>Planned with the Customer</td></tr></table>
+<p>Business hours: Monday to Friday 08:00–18:00 and Saturday 09:00–14:00 WAT, except Nigerian public holidays. Report through WhatsApp 0803 251 6258 or robotikfix@gmail.com.</p>
+<h2>4. Data protection and recovery</h2>
+<table><tr><th>Measure</th><th>Commitment</th></tr>
+<tr><td>Backups</td><td>Encrypted snapshot of every company each night, kept 14 days; an encrypted off-site copy kept outside the cloud provider</td></tr>
+<tr><td>Recovery point (most data that can be lost)</td><td>24 hours for the cloud as a whole; records already synced from phones are not lost by a phone failure</td></tr>
+<tr><td>Recovery time</td><td>8 hours to restore a company's data after a cloud failure</td></tr>
+<tr><td>Testing</td><td>Weekly automatic backup test and monthly full recovery drill (every record and photo checked); results visible to the company admin</td></tr>
+<tr><td>Isolation</td><td>Each company sees only its own data, enforced by the database; tested before every release</td></tr>
+<tr><td>Breach notice</td><td>The Customer is told within 48 hours of Robotik Fix confirming a personal-data breach affecting it, in line with the Nigeria Data Protection Act 2023</td></tr></table>
+<h2>5. Service credits</h2>
+<table><tr><th>Monthly availability</th><th>Credit on that month's subscription fee</th></tr>
+<tr><td>99.0% – below 99.5%</td><td>10%</td></tr><tr><td>95.0% – below 99.0%</td><td>25%</td></tr><tr><td>Below 95.0%</td><td>50%</td></tr></table>
+<p>The Customer claims a credit in writing within 30 days of the month's end. Credits are deducted from the next invoice, are the Customer's only remedy for missed availability, and do not apply to free or trial use, to outages caused by the Customer, or to events beyond reasonable control (force majeure).</p>
+<h2>6. Customer responsibilities</h2>
+<ul><li>Keep sign-in details private; remove users who leave; give each person their own account.</li>
+<li>Keep phones updated and allow the app to update itself.</li>
+<li>Check that imported data (vehicles, catalogue prices, account codes) is correct; audit findings are decision support and the Customer decides what to pay.</li></ul>
+<h2>7. Reporting and review</h2>
+<p>On request, Robotik Fix sends a monthly report of availability, incidents and support tickets. Both parties review this agreement each year.</p>
+<p class="v"><b>Note for review:</b> figures in sections 2–5 are proposed starting points. Before signing, have a lawyer check this draft against the subscription agreement, the Nigeria Data Protection Act 2023 and the cloud provider's own commitments (Supabase's availability depends on the plan chosen).</p>
+<p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>

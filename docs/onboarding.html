@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager — company onboarding and support</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
+<h1>Company onboarding and support</h1><p class="v">Robotik Fleet Manager 9.4 · for the fleet manager, the company admin and IT</p>
+<p>This guide takes a company from sign-up to a fleet that runs on the app in about two weeks. Each step names the screen in the app. Robotik Fix helps with every step at no charge during onboarding.</p>
+<h2>Week 1 — set up</h2>
+<table><tr><th>Day</th><th>Step</th><th>Where in the app</th><th>Who</th></tr>
+<tr><td>1</td><td>Open the fleet edition on each phone and install it to the home screen</td><td><a href="../fleet/">robotikfix.github.io/robotik-fix-app/fleet/</a> → browser menu → Add to Home screen</td><td>Admin</td></tr>
+<tr><td>1</td><td>Company name, logo, currency and tax (VAT rate and name)</td><td>Setup → My Business</td><td>Admin</td></tr>
+<tr><td>1</td><td>Connect the company to the Robotik Fleet Cloud with the company code from Robotik Fix — this turns on team use, backups and the audit trail</td><td>Setup → Robotik Fleet Cloud</td><td>Admin</td></tr>
+<tr><td>2</td><td>Import vehicles and drivers from Excel (save as CSV; a template is provided)</td><td>Vehicles → ⬆ Import CSV (Drivers the same)</td><td>Admin</td></tr>
+<tr><td>2</td><td>Decode VINs and set each vehicle's technical spec (oil capacity, cylinders, axles, fuel, gearbox)</td><td>Service → 🔩 Catalogue → vehicle spec</td><td>Fleet manager</td></tr>
+<tr><td>3</td><td>Invite users: admin, fleet manager, accounts, drivers. Each sees only what their role allows</td><td>Team tab → Staff accounts and roles</td><td>Admin</td></tr>
+<tr><td>3</td><td>Driver PINs and which drivers may drive which vehicles</td><td>Drivers → driver → PIN; Vehicles → authorised drivers</td><td>Fleet manager</td></tr>
+<tr><td>4</td><td>Service schedules, budgets per vehicle and department, approval limit for invoices before payment</td><td>Service; Reports → 💰 Budgets; Reports → Maintenance audit → Pre-payment audit settings</td><td>Fleet manager, accounts</td></tr>
+<tr><td>5</td><td>Account codes for the accounting export (numeric codes if you use Sage)</td><td>Reports → Accounting export → Account codes</td><td>Accounts</td></tr></table>
+<h2>Week 2 — run</h2>
+<ul><li><b>Drivers</b> do the daily check and record fuel and trips from their phones.</li>
+<li><b>Workshops</b> send itemised invoices; the fleet manager snaps quotations and invoices under the service record. The parts auditor checks every line before payment.</li>
+<li><b>Fuel cards:</b> import the card statement each week, or ask your card company to connect the live feed (Fuel Connect).</li>
+<li><b>Month end:</b> download the Maintenance Cost &amp; Technical Audit and the journal file for QuickBooks Online or Sage (Reports).</li></ul>
+<h2>Checklist before going live</h2>
+<ul><li>All vehicles and drivers imported; every vehicle has a spec and a current odometer.</li>
+<li>Every user has signed in once with their own account; nobody shares a login.</li>
+<li>Setup → Audit trail &amp; backups shows a backup from last night and a passed recovery test.</li>
+<li>The company admin has read the privacy page and the data processing terms.</li></ul>
+<h2>Support</h2>
+<table><tr><th>Channel</th><th>For</th></tr>
+<tr><td>WhatsApp <b>0803 251 6258</b></td><td>Fastest — questions, problems, screenshots</td></tr>
+<tr><td>robotikfix@gmail.com</td><td>Account changes, invoices, data requests, anything needing a written record</td></tr>
+<tr><td>In the app: Setup → App errors → Send to Robotik on WhatsApp</td><td>Technical errors; error reports are also sent automatically (no personal data)</td></tr></table>
+<p>When you report a problem, say which company, which screen, what you expected and what happened, and send a screenshot. Response times are in the <a href="sla.html">service level agreement</a>.</p>
+<h2>For IT</h2>
+<ul><li>The app is a progressive web app: no installation, works offline, updates itself. Phones need a current Chrome, Safari or Edge.</li>
+<li>Data is stored in the Robotik Fleet Cloud (Supabase, PostgreSQL) with row-level security per company, encrypted nightly snapshots and a monthly full recovery drill.</li>
+<li>Integration: <a href="api.html">API</a> · <a href="fuel-connect.html">Fuel Connect for card companies</a>.</li></ul>
+<p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>

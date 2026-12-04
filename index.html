@@ -2,7 +2,7 @@
 
 <html lang="en">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <meta name="referrer" content="no-referrer"/>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0" name="viewport"/>
@@ -694,7 +694,8 @@ let sheetsUrl = null, cloudConnected = false;
 let recordsCache = []; // populated from Google Sheets when connected
 let pollTimer = null;
 
-function todayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+let TD_C = '', TD_T = 0;
+function todayISO(){ const n = Date.now(); if(n - TD_T < 1000) return TD_C; TD_T = n; const d=new Date(n); return TD_C = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function fmtMoney(n){ n = Number.isFinite(Number(n)) ? Number(n) : 0; return '₦' + n.toLocaleString('en-NG', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 
 /* ===================== Multi-company setup ===================== */
@@ -2716,7 +2717,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.2';
+const RF_VERSION = '9.4';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2734,7 +2735,8 @@ const today = () => todayISO();
 const nowIso = () => new Date().toISOString();
 const lc = s => String(s || '').trim().toLowerCase();
 function addDays(iso, days){ const d = new Date((iso || today()) + 'T12:00:00'); d.setDate(d.getDate() + N(days)); return d.toISOString().slice(0, 10); }
-function fmtDate(iso){ if(!iso) return ''; const d = new Date(String(iso).length <= 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? String(iso) : d.toLocaleDateString('en-NG', {day:'numeric', month:'short', year:'numeric'}); }
+const FD_NF = new Intl.DateTimeFormat('en-NG', {day:'numeric', month:'short', year:'numeric'}), FD_C = new Map();
+function fmtDate(iso){ if(!iso) return ''; const k = String(iso); let r = FD_C.get(k); if(r !== undefined) return r; const d = new Date(k.length <= 10 ? k + 'T12:00:00' : k); r = isNaN(d) ? k : FD_NF.format(d); if(FD_C.size > 5000) FD_C.clear(); FD_C.set(k, r); return r; }
 function fmtHrs(min){ min = Math.round(N(min)); return Math.floor(min / 60) + 'h ' + String(min % 60).padStart(2, '0') + 'm'; }
 function waPhone(p){
   let d = String(p || '').replace(/[^0-9+]/g, '');
@@ -2807,7 +2809,7 @@ window.rfFitImages = async function(root){
   });
   return () => undo.reverse().forEach(f => f());
 };
-const LOCAL_KINDS = ['fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
+const LOCAL_KINDS = ['fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
 function loadLocal(){
   LOCAL_KINDS.forEach(k => {
     const b = bucket(k); b.clear();
@@ -3141,9 +3143,11 @@ function taxRate(idx){ const c = coOf(idx); const r = c.taxRate; return r === ''
 function taxName(idx){ return (coOf(idx).taxName || 'VAT').trim() || 'VAT'; }
 function vatRate(idx){ return taxRate(idx) / 100; }
 function vatLabel(idx){ return taxName(idx) + ' (' + +taxRate(idx).toFixed(3) + '%)'; }
+const FMTCUR_NF = {};
 function fmtCur(n, idx){
   n = Number.isFinite(Number(n)) ? Number(n) : 0; const code = curCode(idx), dp = curDecimals(idx), sym = CURRENCIES[code][0];
-  const s = Math.abs(n).toLocaleString(code === 'NGN' ? 'en-NG' : 'en-US', {minimumFractionDigits:dp, maximumFractionDigits:dp});
+  const fk = code + dp; let nfm = FMTCUR_NF[fk]; if(!nfm) nfm = FMTCUR_NF[fk] = new Intl.NumberFormat(code === 'NGN' ? 'en-NG' : 'en-US', {minimumFractionDigits:dp, maximumFractionDigits:dp});
+  const s = nfm.format(Math.abs(n));
   return (n < 0 ? '-' : '') + (sym.length > 1 && /^[A-Z]/.test(sym) ? sym + ' ' : sym) + s;
 }
 window.fmtMoney = function(n){ return fmtCur(n); };
@@ -9978,7 +9982,8 @@ function fd(id){ return Store.get('fdriver', id); }
 function fdList(){ return tickMemo('fdList', () => Store.list('fdriver').filter(d => d.status !== 'left').sort((a, b) => FD_COLL.compare(String(a.name), String(b.name)))).slice(); }
 function vehOpts(blank){ return (blank ? [['', blank]] : []).concat(fvList().map(t => [t.id, fvShort(t) + (t.model ? ' ' + t.model : '')])); }
 function drvOpts(blank){ return (blank ? [['', blank]] : []).concat(fdList().map(d => [d.id, d.name])); }
-function daysTo(d){ if(!d) return null; return Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5); }
+const DT_CACHE = new Map(); let DT_DAY = '';
+function daysTo(d){ if(!d) return null; const td = today(); if(td !== DT_DAY){ DT_DAY = td; DT_CACHE.clear(); } let r = DT_CACHE.get(d); if(r === undefined){ r = Math.round((new Date(d + 'T00:00:00') - new Date(td + 'T00:00:00')) / 864e5); if(DT_CACHE.size > 20000) DT_CACHE.clear(); DT_CACHE.set(d, r); } return r; }
 function addMonths(d, m){ const [y, mo, da] = String(d).slice(0, 10).split('-').map(Number), t = new Date(Date.UTC(y, mo - 1 + N(m), 1)), last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(da, last)); return t.toISOString().slice(0, 10); }
 function fInR(d, f, t){ d = String(d || '').slice(0, 10); return d >= f && d <= t; }
 // one formatter per precision (creating it each call made large fleets slow)
@@ -9997,7 +10002,8 @@ function vlist(kind, vid, key){
 function tickMemo(key, fn){ if(!VIDX){ VIDX = {}; setTimeout(() => { VIDX = null; }, 0); } const k = '#' + key; if(!(k in VIDX)) VIDX[k] = fn(); return VIDX[k]; }
 Store.put = (orig => function(){ VIDX = null; CE_CACHE = null; try{ return orig.apply(this, arguments); } finally { VIDX = null; CE_CACHE = null; } })(Store.put);
 Store.remove = (orig => function(){ VIDX = null; CE_CACHE = null; try{ return orig.apply(this, arguments); } finally { VIDX = null; CE_CACHE = null; } })(Store.remove);
-function readings(id){
+function readings(id){ return tickMemo('rd|' + id, () => readings0(id)); }
+function readings0(id){
   const r = [];
   const t = fv(id); if(t && N(t.km)) r.push([String(t.kmDate || t.updatedAt || t.createdAt || today()).slice(0, 10), N(t.km)]);
   vlist('ffuel', id).forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
@@ -11582,6 +11588,9 @@ renderFleetService = function(){
 };
 /* ====================== 2. BUDGETS: fleet, department, vehicle — month and year ====================== */
 function spentIn(f, t, filter){ return costEntries(f, t).filter(c => !filter || filter(c)).reduce((a, c) => a + c.amount, 0); }
+// costs of one period grouped by vehicle, worked out once per screen update
+function ceByVeh(f, t){ return tickMemo('ceBV|' + f + '|' + t, () => { const m = new Map(); costEntries(f, t).forEach(c => { let a = m.get(c.vehicleId); if(!a) m.set(c.vehicleId, a = []); a.push(c); }); return m; }); }
+const vehSpent = (f, t, id) => (ceByVeh(f, t).get(id) || []).reduce((a, c) => a + c.amount, 0);
 function budgetLines(){
   const m = periodOf('month'), y = periodOf('year'), fb = fsetting('fleetBudget') || {}, db = fsetting('fleetDeptBudgets') || {}, out = [];
   const add = (scope, name, period, budget, spent) => { if(N(budget) > 0) out.push({scope, name, period, budget:N(budget), spent, pct:spent / N(budget)}); };
@@ -11589,7 +11598,7 @@ function budgetLines(){
   COST_CATS.forEach(c => add('Category', c, 'month', fb[c], spentIn(m.f, m.t, x => x.cat === c)));
   const vdept = id => (fv(id) || {}).dept || '';
   Object.entries(db).forEach(([d, b]) => { add('Department', d, 'month', b.monthly, spentIn(m.f, m.t, c => vdept(c.vehicleId) === d)); add('Department', d, 'year', b.annual, spentIn(y.f, y.t, c => vdept(c.vehicleId) === d)); });
-  fvList().forEach(t => { add('Vehicle', fvShort(t), 'month', t.budgetMonthly, spentIn(m.f, m.t, c => c.vehicleId === t.id)); add('Vehicle', fvShort(t), 'year', t.budgetAnnual, spentIn(y.f, y.t, c => c.vehicleId === t.id)); });
+  fvList().forEach(t => { add('Vehicle', fvShort(t), 'month', t.budgetMonthly, vehSpent(m.f, m.t, t.id)); add('Vehicle', fvShort(t), 'year', t.budgetAnnual, vehSpent(y.f, y.t, t.id)); });
   return out;
 }
 function budgetLevel(p){ return p >= 1 ? 100 : p >= 0.9 ? 90 : p >= 0.8 ? 80 : 0; }
@@ -11624,11 +11633,12 @@ fuelAnomaly = function(vid){
 };
 function fuelExceptions(){
   const out = [], fills = Store.list('ffuel'), add = (f, kind, sev, text) => out.push({fill:f, kind, sev, text, vehicleId:f.vehicleId});
+  const byVeh = new Map(); fills.forEach(f => { let a = byVeh.get(f.vehicleId); if(!a) byVeh.set(f.vehicleId, a = []); a.push(f); });
   const byRec = {}; fills.forEach(f => { const k = String(f.receiptNo || '').trim().toUpperCase(); if(k) (byRec[k] = byRec[k] || []).push(f); });
   Object.values(byRec).filter(l => l.length > 1).forEach(l => l.slice(1).forEach(f => add(f, 'Duplicate receipt', 3, 'Receipt ' + f.receiptNo + ' entered ' + l.length + ' times')));
   const seen = {}; fills.forEach(f => { const k = [f.vehicleId, f.date, N(f.litres), N(f.cost)].join('|'); if(seen[k] && !String(f.receiptNo || '').trim()) add(f, 'Possible duplicate', 2, 'Same vehicle, date, litres and amount as another entry'); seen[k] = 1; });
   fvList(true).forEach(t => {
-    const fs = fills.filter(f => f.vehicleId === t.id).sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || ''))) || N(a.km) - N(b.km)), tank = N(t.tankL), ex = expectedKmpl(t.id);
+    const fs = (byVeh.get(t.id) || []).slice().sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || ''))) || N(a.km) - N(b.km)), tank = N(t.tankL), ex = expectedKmpl(t.id);
     fs.forEach((f, i) => { const p = fs[i - 1];
       if(tank && N(f.litres) > tank * 1.02) add(f, 'Exceeds tank capacity', 3, nf(f.litres, 1) + ' L bought — tank holds ' + nf(tank) + ' L');
       if(!N(f.km)) add(f, 'No odometer reading', 1, 'Fuel entered without the odometer');
@@ -11864,7 +11874,7 @@ function tco(t){
   const y = periodOf('year'), yrsOwned = t.purchaseDate ? Math.max(0, (Date.now() - new Date(t.purchaseDate).getTime()) / (365.25 * 864e5)) : null;
   const life = N(t.lifeYears) || (HEAVY_TYPES.includes(t.type) ? 8 : 5), cost = N(t.cost), resid = cost * (t.residualPct === '' || t.residualPct == null ? 20 : N(t.residualPct)) / 100;
   const depYear = cost ? (cost - resid) / life : 0, book = cost ? Math.max(resid, cost - depYear * (yrsOwned || 0)) : null;
-  const last12f = addDays(today(), -365), ce = costEntries(last12f, today()).filter(c => c.vehicleId === t.id), oth = vlist('fcost', t.id).filter(c => c.vehicleId === t.id && fInR(c.date, last12f, today()));
+  const last12f = addDays(today(), -365), ce = ceByVeh(last12f, today()).get(t.id) || [], oth = vlist('fcost', t.id).filter(c => c.vehicleId === t.id && fInR(c.date, last12f, today()));
   const fuel = ce.filter(c => c.cat === 'Fuel').reduce((a, c) => a + c.amount, 0), maint = ce.filter(c => c.cat === 'Maintenance').reduce((a, c) => a + c.amount, 0), tyres = ce.filter(c => c.cat === 'Tyres').reduce((a, c) => a + c.amount, 0);
   const ins = oth.filter(c => c.category === 'Insurance premium').reduce((a, c) => a + N(c.amount), 0), fin = oth.filter(c => c.category === 'Finance / loan interest').reduce((a, c) => a + N(c.amount), 0), other = oth.reduce((a, c) => a + N(c.amount), 0) - ins - fin;
   const km = kmIn(t.id, last12f, today()), annual = depYear + fuel + maint + tyres + ins + fin + other, resale = N(t.marketValue) || book;
@@ -12787,7 +12797,7 @@ renderHome = (orig => function(){ const r = orig.apply(this, arguments); try{ sk
 if(typeof renderFleetHome === 'function') renderFleetHome = (orig => function(){ const r = orig.apply(this, arguments); try{ skinHome(); }catch(e){} return r; })(renderFleetHome);
 const prevShowTabSkin = window.showTab;
 window.showTab = function(tab){ const r = prevShowTabSkin.apply(this, arguments);
-  try{ if(skinOn() && skinMotion()){ const v = document.getElementById(tab === 'doc' ? 'view-doc' : 'view-' + tab) || null; if(v){ v.classList.remove('rf-enter'); void v.offsetWidth; v.classList.add('rf-enter'); } }
+  try{ if(skinOn() && skinMotion()){ const v = document.getElementById(tab === 'doc' ? 'view-doc' : 'view-' + tab) || null; if(v && v.getElementsByTagName('*').length < 2500){ v.classList.remove('rf-enter'); void v.offsetWidth; v.classList.add('rf-enter'); } }
     decorateTabs(); const b = document.querySelector('.tabs button.active'); if(b && b.scrollIntoView && skinOn()) b.scrollIntoView({block:'nearest', inline:'center', behavior:skinMotion() ? 'smooth' : 'auto'}); }catch(e){}
   return r; };
 document.addEventListener('pointerdown', ripple, true);
@@ -13347,7 +13357,9 @@ if(FLEET){
   vehicleCard = (orig => function(t){ const h = orig.apply(this, arguments); return h.replace('<div class="rf-tools" style="flex-wrap:wrap">', accessLine(t) + '<div class="rf-tools" style="flex-wrap:wrap">'); })(vehicleCard);
   renderFleetVehicles = (orig => function(){ const r = orig.apply(this, arguments); const v = $('view-fvehicles'); if(v) v.querySelectorAll('[data-facc]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); accessModal(a.dataset.facc); })); return r; })(renderFleetVehicles);
   renderFleetDrivers = (orig => function(){ const r = orig.apply(this, arguments); const v = $('view-fdrivers'); if(!v) return r;
-    v.querySelectorAll('[data-fdf]').forEach(row => { const d = fd(row.dataset.fdf); if(!d) return; const may = fvList().filter(t => vehAuth(t).length && (vehAuth(t).includes(d.id) || t.driverId === d.id)), not = fvList().filter(t => !driverAccess(d.id, t.id).ok);
+    // only vehicles with an authorised-driver list or a licence class can refuse a driver who is otherwise in order
+    const all = fvList(), restricted = all.filter(t => vehAuth(t).length || t.reqClass), authOf = new Map(); restricted.forEach(t => { const a = vehAuth(t); if(a.length) a.concat(t.driverId ? [t.driverId] : []).forEach(id => { let l = authOf.get(id); if(!l) authOf.set(id, l = new Set()); l.add(t); }); });
+    v.querySelectorAll('[data-fdf]').forEach(row => { const d = fd(row.dataset.fdf); if(!d) return; const may = [...(authOf.get(d.id) || [])], hardOut = all.length && !driverAccess(d.id, all[0].id).ok && driverAccess(d.id, all[0].id).block.some(x => x.indexOf(d.name) === 0 && !/authorised|needs a class/.test(x)), not = hardOut ? all : restricted.filter(t => !driverAccess(d.id, t.id).ok);
       if(may.length || not.length) row.insertAdjacentHTML('beforeend', `<div class="m">🔐 ${may.length ? 'Authorised for ' + may.map(t => esc(fvShort(t))).join(', ') : ''}${may.length && not.length ? ' · ' : ''}${not.length ? 'may not drive ' + not.length + ' vehicle' + (not.length === 1 ? '' : 's') : ''}</div>`); });
     return r; })(renderFleetDrivers);
 
@@ -13433,7 +13445,7 @@ renderFleetHome = function(){
       ${hTile('Maintenance overdue', k.overdueV, k.overdueV ? 'vehicle' + (k.overdueV === 1 ? '' : 's') : 'none', k.overdueV ? 'bad' : 'good', 'fservice')}
       ${hTile('Spent this month', shortMoney(spent), b ? nf(spent / b * 100) + '% of budget' : 'no budget set', b ? (spent > b ? 'bad' : spent > b * 0.9 ? 'warn' : 'good') : '', 'freports')}</div>
     <div class="rf-tools fl-quick"><button class="rf-btn green" data-fq="check">📋 Daily check</button><button class="rf-btn" data-fq="fuel">⛽ Fuel</button><button class="rf-btn" data-fq="svc">🔧 Service</button><button class="rf-btn" data-fq="inc">⚠ Incident</button><button class="rf-btn red" data-fq="rob">📤 Job to Robotik Fix</button></div></div>`;
-  h += `<div class="card fl-urgent"><h2>ACT NOW — IMMEDIATE MANAGEMENT ATTENTION${G.now.length ? ' (' + G.now.length + ')' : ''}</h2>${G.now.map(a => actRow(a, true)).join('') || '<p class="rf-note">✅ Nothing needs immediate attention.</p>'}</div>`;
+  h += `<div class="card fl-urgent"><h2>ACT NOW — IMMEDIATE MANAGEMENT ATTENTION${G.now.length ? ' (' + G.now.length + ')' : ''}</h2>${G.now.slice(0, window.__flNowAll ? 1e9 : 25).map(a => actRow(a, true)).join('') || '<p class="rf-note">✅ Nothing needs immediate attention.</p>'}${G.now.length > 25 && !window.__flNowAll ? `<div class="rf-tools"><button class="rf-btn grey" id="flNowMore">Show all ${G.now.length}</button></div>` : ''}</div>`;
   if(G.week.length) h += `<div class="card fl-week"><h2>THIS WEEK (${G.week.length})</h2>${G.week.slice(0, 8).map(a => actRow(a)).join('')}${G.week.length > 8 ? `<details><summary>${G.week.length - 8} more</summary>${G.week.slice(8).map(a => actRow(a)).join('')}</details>` : ''}</div>`;
   const rob = (fleetFeed && fleetFeed.orders) || [], openJobs = rob.filter(o => !['done', 'cancelled'].includes(o.status)), pq = ((fleetFeed && fleetFeed.quotes) || []).filter(q => q.status === 'pending');
   h += `<details class="card fl-more"><summary>📊 More — all indicators, spending, Robotik Fix${G.later.length ? ' and ' + G.later.length + ' lower-priority notice' + (G.later.length === 1 ? '' : 's') : ''}</summary>
@@ -13441,12 +13453,13 @@ renderFleetHome = function(){
       ${kTile('Grounded', k.grounded, k.grounded ? 'bad' : 'good')}${kTile('Availability', fPct(k.availPct), goodCls(k.availPct, 0.9, 0.8), 'this month')}${kTile('PM compliance', fPct(k.pm), goodCls(k.pm, 0.9, 0.75), 'vehicles with no overdue maintenance')}
       ${kTile('Service overdue', k.overdueV, k.overdueV ? 'bad' : 'good')}${kTile('Checks completed', fPct(k.checks), goodCls(k.checks, 0.9, 0.6), 'today, vehicles in service')}${kTile('Documents expiring', k.docs, k.docs ? 'warn' : 'good', 'within 30 days or expired')}</div>
     ${budgetHtml()}
-    ${G.later.length ? wrap('LOWER-PRIORITY NOTICES', G.later.map(a => actRow(a)).join('')) : ''}
+    ${G.later.length ? wrap('LOWER-PRIORITY NOTICES', G.later.slice(0, 40).map(a => actRow(a)).join('') + (G.later.length > 40 ? '<p class="rf-note">… and ' + nf(G.later.length - 40) + ' more — see the Vehicles and Service tabs.</p>' : '')) : ''}
     <div class="card"><h2>SPENDING — LAST 6 MONTHS</h2>${svgStacked(months.map(m => ({label:m.label, parts:fSumBy(all6.filter(c => fInR(c.date, m.f, m.t)), 'cat')})), {title:'Fleet spending by month and category'})}
       ${svgBars(k.s.rows.filter(r => r.cost).sort((a, b) => b.cost - a.cost).map(r => [fvShort(r.v), r.cost]), {title:'This month: spending per vehicle (top 10)'})}<p class="rf-note">Daily, weekly, monthly and annual reports are in the <b>Reports</b> tab.</p></div>
     ${wrap('🔧 ROBOTIK FIX', !partnerCode() ? '<p class="rf-note">Enter the code Robotik Fix gave you (Robotik Fix tab) to send jobs and follow them here.</p>' :
       `${fleetKpis([['Open jobs', openJobs.length], ['Quotes to approve', pq.length, pq.length ? 'neg' : ''], ['Owed to Robotik Fix', money((fleetFeed && fleetFeed.balance) || 0)]])}<div class="rf-tools"><button class="rf-btn" data-fq="robjobs">Open jobs & quotes</button><button class="rf-btn grey" data-fq="health">🩺 Book a health assessment</button></div>`)}</details>`;
   v.innerHTML = h; try{ applyRoleClass(); }catch(e){}
+  if($('flNowMore')) $('flNowMore').onclick = () => { window.__flNowAll = true; renderFleetHome(); };
   bindDash(v); if(crit) bindEsc(v);
   if($('fbSet')) $('fbSet').onclick = editBudget;
   try{ const more = v.querySelector('.fl-more'); const open = localStorage.getItem('rf3_dash_more') === '1'; if(open) more.open = true; more.addEventListener('toggle', () => { try{ localStorage.setItem('rf3_dash_more', more.open ? '1' : '0'); }catch(e){} }); }catch(e){}
@@ -14677,8 +14690,9 @@ function renderFuelConnect(v, bar){
   const [f, t, label] = fcRange(fcPer), tx = fcCardTx(f, t), flags = fcFlags(tx), open = flags.filter(x => !x.ok && x.sev >= 2), my = fcMyCard(), mp = fcPartner(my.partnerId);
   const L = tx.reduce((a, x) => a + N(x.cardLitres), 0), A = tx.reduce((a, x) => a + N(x.cardAmount), 0), disc = N(my.discountPerL), feed = Store.list('ffuel').filter(x => String(x._by || '').startsWith('API:')).map(x => x.cardDate || x.date).sort().pop();
   const reqs = Store.list('fcreq').sort((a, b) => String(b.date).localeCompare(String(a.date))), ps = fcPartners().filter(p => p.status !== 'hidden'), per = [['month', 'This month'], ['lastmonth', 'Last month'], ['last90', 'Last 90 days']];
-  const rows = fvList(true).map(tr => { const xs = tx.filter(x => x.vehicleId === tr.id); if(!xs.length) return null; const l = xs.reduce((a, x) => a + N(x.cardLitres), 0), a = xs.reduce((s, x) => s + N(x.cardAmount), 0), iv = fuelIntervals(tr.id).filter(i => fInR(i.fill.date, f, t)), km = iv.length ? iv.reduce((s, i) => s + i.kmpl, 0) / iv.length : 0;
-    return {tr, n:xs.length, l, a, ppl:l ? a / l : 0, km, fl:flags.filter(z => z.fill.vehicleId === tr.id && !z.ok && z.sev >= 2).length}; }).filter(Boolean).sort((p, q) => q.a - p.a);
+  const txV = new Map(), flV = new Map(); tx.forEach(x => { let a = txV.get(x.vehicleId); if(!a) txV.set(x.vehicleId, a = []); a.push(x); }); flags.forEach(z => { if(!z.ok && z.sev >= 2) flV.set(z.fill.vehicleId, (flV.get(z.fill.vehicleId) || 0) + 1); });
+  const rows = fvList(true).map(tr => { const xs = txV.get(tr.id) || []; if(!xs.length) return null; const l = xs.reduce((a, x) => a + N(x.cardLitres), 0), a = xs.reduce((s, x) => s + N(x.cardAmount), 0), iv = fuelIntervals(tr.id).filter(i => fInR(i.fill.date, f, t)), km = iv.length ? iv.reduce((s, i) => s + i.kmpl, 0) / iv.length : 0;
+    return {tr, n:xs.length, l, a, ppl:l ? a / l : 0, km, fl:flV.get(tr.id) || 0}; }).filter(Boolean).sort((p, q) => q.a - p.a);
   const flagRow = z => `<div class="rf-row${z.ok ? ' fc-ok' : ''}"><div class="t"><span>${z.sev >= 3 ? '🔴' : z.sev === 2 ? '🟠' : '⚪'} ${esc(fvShort(fv(z.fill.vehicleId)))} · ${esc(fmtDate(z.fill.cardDate || z.fill.date))}${z.fill.cardTime ? ' ' + esc(z.fill.cardTime) : ''}</span><span>${money(z.amount)}</span></div>
     <div class="m">${z.flags.map(g => `<b>${esc(g[1])}</b> — ${esc(g[2])}`).join('<br>')}${z.fill.cardStation ? '<br>Station: ' + esc(z.fill.cardStation) : ''}${z.ok ? '<br>✔ Checked by ' + esc(z.fill.fcOk.by || '') + (z.fill.fcOk.note ? ': ' + esc(z.fill.fcOk.note) : '') : ''}</div>
     <div class="rf-tools"><button class="rf-btn ${z.ok ? 'grey' : 'green'}" data-fcok="${esc(z.fill.id)}">${z.ok ? 'Undo' : '✔ Checked'}</button><button class="rf-btn grey" data-fcopen="${esc(z.fill.id)}">Open</button></div></div>`;
@@ -14689,8 +14703,8 @@ function renderFuelConnect(v, bar){
     <div class="rf-tools"><button class="rf-btn green" id="fcImp">⬆ Import card statement</button><button class="rf-btn grey" id="fcCard">💳 ${mp ? esc(mp.name) : my.other ? esc(my.other) : 'Your fuel card'}</button><button class="rf-btn grey" id="fcCsv">⬇ Monthly summary (CSV)</button></div>
     <p class="rf-note">${feed ? '🟢 Live feed from your card company — last transaction ' + esc(fmtDate(feed)) + '.' : 'Statements: import the CSV from your card portal each week. Live feed: if your card company can send transactions automatically, create an API key in <b>Setup → Notifications &amp; integrations</b> and give it to them (guide: <a href="' + esc(apiDocsUrl()) + '#fuel-feed" target="_blank" rel="noopener">fuel card feed</a>).'}</p></div>
   <div class="card"><h2>🚩 CARD TRANSACTIONS TO CHECK (${open.length})</h2>
-    ${flags.filter(z => z.sev >= 2 || z.ok).map(flagRow).join('') || '<p class="rf-note">' + (tx.length ? 'Nothing to check — every card transaction fits the vehicle that made it.' : 'No card transactions in this period. Import a statement or connect a live feed.') + '</p>'}
-    ${flags.some(z => z.sev < 2 && !z.ok) ? `<details><summary class="rf-note">${flags.filter(z => z.sev < 2 && !z.ok).length} card-only transaction(s) with no driver entry</summary>${flags.filter(z => z.sev < 2 && !z.ok).map(flagRow).join('')}</details>` : ''}</div>
+    ${(L2 => L2.slice(0, 300).map(flagRow).join('') + (L2.length > 300 ? '<p class="rf-note">Showing the first 300 of ' + nf(L2.length) + ' — <button class="rf-btn grey sm" id="fcExcCsv">⬇ All exceptions (CSV)</button></p>' : ''))(flags.filter(z => z.sev >= 2 || z.ok)) || '<p class="rf-note">' + (tx.length ? 'Nothing to check — every card transaction fits the vehicle that made it.' : 'No card transactions in this period. Import a statement or connect a live feed.') + '</p>'}
+    ${flags.some(z => z.sev < 2 && !z.ok) ? `<details><summary class="rf-note">${flags.filter(z => z.sev < 2 && !z.ok).length} card-only transaction(s) with no driver entry</summary>${flags.filter(z => z.sev < 2 && !z.ok).slice(0, 300).map(flagRow).join('')}</details>` : ''}</div>
   <div class="card"><h2>🚚 PER VEHICLE</h2>${rows.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">Fills</th><th class="n">Litres</th><th class="n">Spend</th><th class="n">₦/L</th><th class="n">km/L</th><th class="n">To check</th></tr>${rows.map(r => `<tr><td>${esc(fvShort(r.tr))}</td><td class="n">${r.n}</td><td class="n">${nf(r.l, 1)}</td><td class="n">${money(r.a)}</td><td class="n">${r.ppl ? nf(r.ppl) : ''}</td><td class="n">${r.km ? nf(r.km, 1) : ''}</td><td class="n">${r.fl || ''}</td></tr>`).join('')}</table></div>` : '<p class="rf-note">No card transactions yet.</p>'}</div>
   <div class="card"><h2>🤝 PARTNER FUEL CARDS</h2>
     <p class="rf-note">Robotik Fix negotiates fleet pricing with fuel card companies for Robotik Fleet Manager users. Tell us your fleet size and monthly litres and we will match you with the best card for your routes — free.</p>
@@ -14706,6 +14720,7 @@ function renderFuelConnect(v, bar){
   bind(v, '[data-fcdone]', 'click', el => { const r = Store.get('fcreq', el.dataset.fcdone); if(!r) return; Store.put('fcreq', Object.assign({}, r, {status:'issued', issuedAt:today()})); const p = fcPartner(r.partnerId); if(p && !fcMyCard().partnerId) Store.saveSetting({fcMyCard:Object.assign({}, fcMyCard(), {partnerId:p.id, since:today(), discountPerL:fcMyCard().discountPerL || p.discountPerL || ''})}); toast('Great — record your cards per vehicle and import the first statement.'); renderFleetFuel(); });
   bind(v, '[data-fcwd]', 'click', el => { const r = Store.get('fcreq', el.dataset.fcwd); if(!r || !confirm('Withdraw this request and stop sharing it with Robotik Fix?')) return; Store.put('fcreq', Object.assign({}, r, {status:'declined', shared:false, hqNote:'Withdrawn by the fleet'})); renderFleetFuel(); });
   $('fcImp').onclick = cardImport; $('fcCard').onclick = fcEditMyCard;
+  if($('fcExcCsv')) $('fcExcCsv').onclick = () => downloadCsv('fuel_connect_exceptions_' + f + '_' + t + '.csv', [['Vehicle', 'Date', 'Time', 'Station', 'Amount', 'Severity', 'Checked', 'Findings']].concat(flags.filter(z => z.sev >= 2 || z.ok).map(z => [fvShort(fv(z.fill.vehicleId)), z.fill.cardDate || z.fill.date, z.fill.cardTime || '', z.fill.cardStation || '', N(z.amount).toFixed(2), z.sev >= 3 ? 'High' : 'Medium', z.ok ? 'Yes' : 'No', z.flags.map(g => g[1] + ': ' + g[2]).join(' | ')])));
   $('fcCsv').onclick = () => downloadCsv('fuel_connect_' + f + '_' + t + '.csv', [['Vehicle', 'Card fills', 'Litres', 'Spend', 'Price per litre', 'km per litre', 'To check']].concat(rows.map(r => [fvShort(r.tr), r.n, r.l.toFixed(1), r.a.toFixed(2), r.ppl ? r.ppl.toFixed(2) : '', r.km ? r.km.toFixed(2) : '', r.fl]))
     .concat([[], ['Transaction', 'Date', 'Vehicle', 'Litres', 'Amount', 'Station', 'Checks', 'Checked by', 'Note']]).concat(flags.map(z => [z.fill.cardRef, z.fill.cardDate || z.fill.date, fvShort(fv(z.fill.vehicleId)), z.fill.cardLitres, z.fill.cardAmount, z.fill.cardStation || '', z.flags.map(g => g[1]).join('; '), z.ok ? z.fill.fcOk.by : '', z.ok ? z.fill.fcOk.note : ''])));
   fcLoadPartners().then(j => { if(EDITION !== 'robotik' && JSON.stringify(j.partners) !== JSON.stringify(ps) && $('fcMain') && segState.ffuel === 'connect') renderFleetFuel(); });
@@ -14802,6 +14817,702 @@ if(EDITION === 'robotik'){
   })(renderFleetTabHQ);
 }
 Object.assign(window.RF = window.RF || {}, {fcSandboxWire, fcPortalUrl, fcFlags, fcLinkFeed, fcRequest, fcRequestText, fcParseWa, fcPublicJson, fcPartners, fcLoadPartners, fcEstimate, cardTimeOf, renderFuelConnect, fcEditPartner, fcEditLead, fcMarkOk});
+/* ===================== MAINTENANCE COST & TECHNICAL AUDIT (v9.3) =====================
+   • Snap invoices and quotations (camera or upload, several pages) on any service/repair, or from
+     Service → 🧾 Quotes & invoices. Quotations wait for approval and are matched to the invoice.
+   • Invoices are “online” (Robotik Fix invoices received in the app, or sent by the company's own system
+     through the API), “scanned” (photo of the paper invoice) or missing.
+   • Reports → 🔧 Maintenance audit: one month compared with the last 3, 6 and 12 months — per vehicle,
+     per workshop and per type of work — and a technical audit of every job: missing or duplicate invoices,
+     invoice above the quotation, parts + labour not adding up, repeat repairs, work paid during a
+     warranty, early services, unusually expensive jobs, missing odometer or description.
+   • Print / PDF and CSV of the monthly report. */
+const MA_WINDOWS = [[1, 'This month'], [3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months']];
+let maMonth = '', maAuditWin = 1;
+const maRange = (n, m) => { const end = addDays(addMonths(m, 1), -1); return [addMonths(m, -(n - 1)), end]; };
+function invoiceSource(s){
+  if(s.invoiceSource === 'online' || String(s._by || '').startsWith('API:') || (s.vendor === 'Robotik Fix' && s.ref && /Robotik/i.test(s.desc || ''))) return 'online';
+  if((s.invoicePhotos || []).length) return 'scanned';
+  return 'none';
+}
+const SRC_LABEL = {online:'🌐 Online', scanned:'📷 Scanned', none:'⛔ No invoice'};
+function maJobs(f, t){ return Store.list('fservice').filter(s => fInR(s.date, f, t) && N(s.cost) > 0); }
+function quoteOf(s){ const q = s.quoteId ? Store.get('fquote', s.quoteId) : null; return q ? {amount:N(q.amount), ref:q.ref, photos:q.photos || [], q} : N(s.quoteAmount) ? {amount:N(s.quoteAmount), ref:s.quoteRef || '', photos:s.quotePhotos || []} : null; }
+function median(a){ if(!a.length) return 0; const b = a.slice().sort((x, y) => x - y), i = Math.floor(b.length / 2); return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; }
+
+/* ---------- the technical audit of each job ---------- */
+function maAudit(f, t){
+  const year = maJobs(addDays(t, -365), t), byType = {};
+  year.forEach(s => (byType[s.type] = byType[s.type] || []).push(N(s.cost)));
+  const all = Store.list('fservice'), out = [];
+  maJobs(f, t).forEach(s => {
+    const flags = [], v = fv(s.vehicleId) || {}, src = invoiceSource(s), cost = N(s.cost);
+    if(src === 'none' && s.vendor !== 'In-house') flags.push([2, 'No invoice', 'Neither an online invoice nor a scanned copy — ask ' + (s.vendor || 'the workshop') + ' for it']);
+    const pl = N(s.partsCost) + N(s.labourCost) + N(s.otherCost);
+    if(pl && Math.abs(pl - cost) > Math.max(100, cost * .01)) flags.push([2, 'Parts + labour do not add up', 'Parts ' + money(s.partsCost) + ' + labour ' + money(s.labourCost) + (N(s.otherCost) ? ' + other ' + money(s.otherCost) : '') + ' = ' + money(pl) + ', invoice ' + money(cost)]);
+    const q = quoteOf(s); if(q && q.amount && cost > q.amount * 1.05) flags.push([3, 'Invoice above the quotation', money(cost) + ' against a quotation of ' + money(q.amount) + ' (+' + Math.round((cost / q.amount - 1) * 100) + '%)']);
+    if(s.ref) { const d = all.find(o => o.id !== s.id && o.ref && lc(o.ref) === lc(s.ref) && lc(o.vendor || '') === lc(s.vendor || '') && !(o.vendor === 'Robotik Fix' && o.vehicleId !== s.vehicleId)); if(d) flags.push([3, 'Invoice number used twice', (s.vendor || '') + ' invoice ' + s.ref + ' is also on ' + fvShort(fv(d.vehicleId)) + ' (' + fmtDate(d.date) + ')']); }
+    const dup = all.find(o => o.id !== s.id && o.vehicleId === s.vehicleId && Math.abs(N(o.cost) - cost) < 1 && Math.abs((new Date(o.date) - new Date(s.date)) / 864e5) <= 3 && (!s.ref || !o.ref || lc(s.ref) !== lc(o.ref)));
+    if(dup) flags.push([2, 'Possible duplicate', 'Same amount on the same vehicle on ' + fmtDate(dup.date)]);
+    if(!['Routine service', 'Inspection'].includes(s.type)){
+      const rep = vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.type === s.type && o.date <= s.date && o.date >= addDays(s.date, -30) && N(o.cost) > 0 && !(o.date === s.date && o.id > s.id));
+      const repKm = !rep.length && N(s.km) ? vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.type === s.type && o.date < s.date && o.date >= addDays(s.date, -180) && N(o.km) && N(s.km) - N(o.km) >= 0 && N(s.km) - N(o.km) < 2000) : [];
+      const r = rep[0] || repKm[0]; if(r) flags.push([2, 'Repeat repair', s.type + ' again ' + (rep.length ? (r.date === s.date ? 'on the same day' : 'within ' + Math.round((new Date(s.date) - new Date(r.date)) / 864e5) + ' days') : 'within ' + nf(N(s.km) - N(r.km)) + ' km') + ' (' + fmtDate(r.date) + ', ' + (r.vendor || '') + ') — check the workmanship']);
+    }
+    const w = vlist('fservice', s.vehicleId).find(o => o.id !== s.id && o.type === s.type && o.date < s.date && (N(o.warrantyMonths) || N(o.warrantyKm)) && ((N(o.warrantyMonths) && s.date <= addMonths(o.date, N(o.warrantyMonths))) || (N(o.warrantyKm) && N(o.km) && N(s.km) && N(s.km) <= N(o.km) + N(o.warrantyKm))));
+    if(w) flags.push([3, 'Paid during a warranty', 'The ' + w.type.toLowerCase() + ' of ' + fmtDate(w.date) + ' by ' + (w.vendor || '') + ' was still under warranty — claim it back']);
+    if(s.type === 'Routine service' && N(v.svcKm) && N(s.km)){ const prev = vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.type === 'Routine service' && N(o.km) && N(o.km) < N(s.km)).sort((a, b) => N(b.km) - N(a.km))[0];
+      if(prev && N(s.km) - N(prev.km) < N(v.svcKm) * .5) flags.push([1, 'Serviced early', 'Only ' + nf(N(s.km) - N(prev.km)) + ' km since the last service (interval ' + nf(v.svcKm) + ' km)']); }
+    const ty = byType[s.type] || []; if(ty.length >= 5 && cost > median(ty) * 2) flags.push([2, 'Unusually expensive', money(cost) + ' — the usual ' + (s.type || '').toLowerCase() + ' costs about ' + money(median(ty))]);
+    if(!N(s.km)) flags.push([1, 'No odometer reading', 'Record the km on every job: it shows repeat repairs and service intervals']);
+    if(!String(s.desc || '').trim() && !(s.items || []).length) flags.push([1, 'No description', 'The invoice does not say what was done']);
+    if(flags.length) out.push({svc:s, flags:flags.sort((a, b) => b[0] - a[0]), sev:Math.max(...flags.map(x => x[0])), ok:!!s.auditOk});
+  });
+  return out.sort((a, b) => (a.ok - b.ok) || b.sev - a.sev || String(b.svc.date).localeCompare(String(a.svc.date)));
+}
+
+/* ---------- figures for a window ---------- */
+function maStats(f, t){
+  const jobs = maJobs(f, t), total = jobs.reduce((a, s) => a + N(s.cost), 0), km = fvList(true).reduce((a, v) => a + kmIn(v.id, f, t), 0), src = {online:0, scanned:0, none:0};
+  jobs.forEach(s => src[invoiceSource(s)]++);
+  return {jobs, n:jobs.length, total, parts:jobs.reduce((a, s) => a + N(s.partsCost), 0), labour:jobs.reduce((a, s) => a + N(s.labourCost), 0), km, perKm:km ? total / km : 0, src, withInv:jobs.length ? (src.online + src.scanned) / jobs.length : 0};
+}
+function maReportData(m){
+  const wins = MA_WINDOWS.map(([n, l]) => { const [f, t] = maRange(n, m); return Object.assign({months:n, label:l, f, t}, maStats(f, t)); });
+  const [pf, pt] = maRange(1, addMonths(m, -1)), prev = maStats(pf, pt);
+  const [y0, y1] = maRange(12, m), yJobs = wins[3].jobs, vehicles = fvList(true).map(v => {
+    const per = MA_WINDOWS.map(([n]) => { const [f, t] = maRange(n, m); return vlist('fservice', v.id).filter(s => fInR(s.date, f, t) && N(s.cost) > 0).reduce((a, s) => a + N(s.cost), 0); });
+    const km12 = kmIn(v.id, y0, y1), jobs12 = vlist('fservice', v.id).filter(s => fInR(s.date, y0, y1) && N(s.cost) > 0).length;
+    return {v, month:per[0], avg3:per[1] / 3, avg6:per[2] / 6, avg12:per[3] / 12, perKm:km12 ? per[3] / km12 : 0, jobs12, spike:per[0] > 0 && per[2] / 6 > 0 && per[0] > per[2] / 6 * 2};
+  }).filter(r => r.month || r.avg12).sort((a, b) => b.month - a.month || b.avg12 - a.avg12);
+  const group = key => { const g = {}; yJobs.forEach(s => { const k = s[key] || '—'; const x = g[k] = g[k] || {k, n:0, total:0, inv:0, qv:[], rep:0}; x.n++; x.total += N(s.cost); if(invoiceSource(s) !== 'none') x.inv++; const q = quoteOf(s); if(q && q.amount) x.qv.push(N(s.cost) / q.amount - 1); }); return Object.values(g).sort((a, b) => b.total - a.total); };
+  const months = Array.from({length:12}, (_, i) => { const mm = addMonths(m, i - 11), [f, t] = maRange(1, mm); const j = maJobs(f, t); return {label:new Date(mm + 'T12:00:00').toLocaleDateString('en-GB', {month:'short'}), parts:{Maintenance:j.filter(s => s.type !== 'Tyres').reduce((a, s) => a + N(s.cost), 0), Tyres:j.filter(s => s.type === 'Tyres').reduce((a, s) => a + N(s.cost), 0)}}; });
+  return {m, label:periodOf('month', m).label, wins, prev, vehicles, vendors:group('vendor'), types:group('type'), months};
+}
+
+/* ---------- the report screen ---------- */
+function renderMaintAudit(v, bar){
+  if(!canP('costs')){ v.innerHTML = bar + wrap('MAINTENANCE AUDIT', '<p>Your role cannot see costs.</p>'); return; }
+  if(!maMonth) maMonth = today().slice(0, 8) + '01';
+  const D = maReportData(maMonth), W = D.wins[0], [af, at] = maRange(maAuditWin, maMonth), audit = maAudit(af, at), open = audit.filter(a => !a.ok && a.sev >= 2);
+  const ch = (a, b) => b ? ((a - b) / b * 100) : null, chTxt = x => x == null ? '' : (x > 0 ? '▲ ' : x < 0 ? '▼ ' : '') + Math.abs(Math.round(x)) + '%';
+  const pend = Store.list('fquote').filter(q => q.status === 'pending');
+  const auditRow = a => { const s = a.svc, src = invoiceSource(s); return `<div class="rf-row${a.ok ? ' fc-ok' : ''}"><div class="t"><span>${a.sev >= 3 ? '🔴' : a.sev === 2 ? '🟠' : '⚪'} ${esc(fvShort(fv(s.vehicleId)))} · ${esc(fmtDate(s.date))} · ${esc(s.type || '')}</span><span>${money(s.cost)}</span></div>
+    <div class="m">${esc(s.vendor || '')}${s.ref ? ' · inv. ' + esc(s.ref) : ''} · ${SRC_LABEL[src]}<br>${a.flags.map(g => `<b>${esc(g[1])}</b> — ${esc(g[2])}`).join('<br>')}${a.ok ? '<br>✔ Reviewed by ' + esc(s.auditOk.by || '') + (s.auditOk.note ? ': ' + esc(s.auditOk.note) : '') : ''}</div>
+    <div class="rf-tools">${(s.invoicePhotos || []).length || (quoteOf(s) || {photos:[]}).photos.length ? `<button class="rf-btn grey" data-mav="${esc(s.id)}">📄 View</button>` : ''}<button class="rf-btn grey" data-mae="${esc(s.id)}">Open</button><button class="rf-btn ${a.ok ? 'grey' : 'green'}" data-mao="${esc(s.id)}">${a.ok ? 'Undo' : '✔ Reviewed'}</button></div></div>`; };
+  v.innerHTML = bar + `<div class="card" id="maMain"><h2 class="red">🔧 MAINTENANCE COST &amp; TECHNICAL AUDIT</h2>
+    <div class="dv-per"><button id="maPrev">◀</button><button class="on">${esc(D.label)}</button><button id="maNext">▶</button></div>
+    ${fleetKpis([['Maintenance this month', shortMoney(W.total)], ['vs last month', chTxt(ch(W.total, D.prev.total)) || (W.total && !D.prev.total ? 'none last month' : '—'), W.total > D.prev.total ? 'neg' : ''], ['Jobs', W.n], ['Cost per km', W.perKm ? money(W.perKm) : '—'], ['With an invoice', W.n ? Math.round(W.withInv * 100) + '%' : '—', W.withInv < .9 && W.n ? 'neg' : ''], ['Audit findings open', open.length, open.length ? 'neg' : '']])}
+    <div class="rf-tools"><button class="rf-btn green" id="maSnap">📷 Snap invoice or quotation</button><button class="rf-btn grey" id="maPrint">🖨 Print / PDF</button><button class="rf-btn grey" id="maCsv">⬇ CSV</button></div></div>
+  <div class="card"><h2>📅 THIS MONTH COMPARED</h2><div style="overflow-x:auto"><table class="rf-table"><tr><th>Period</th><th class="n">Jobs</th><th class="n">Total</th><th class="n">Per month</th><th class="n">Parts</th><th class="n">Labour</th><th class="n">₦ / km</th><th class="n">Invoices<br>online / scanned / none</th></tr>
+    ${D.wins.map(w => `<tr><td>${esc(w.label)}<br><span class="rf-note">${esc(fmtDate(w.f))} – ${esc(fmtDate(w.t))}</span></td><td class="n">${w.n}</td><td class="n">${money(w.total)}</td><td class="n">${money(w.total / w.months)}</td><td class="n">${w.parts ? money(w.parts) : ''}</td><td class="n">${w.labour ? money(w.labour) : ''}</td><td class="n">${w.perKm ? nf(w.perKm, 1) : ''}</td><td class="n">${w.src.online} / ${w.src.scanned} / ${w.src.none ? '<b style="color:#b91c1c">' + w.src.none + '</b>' : 0}</td></tr>`).join('')}</table></div>
+    <p class="rf-note">${W.total ? 'This month is ' + (W.total > D.wins[2].total / 6 ? '<b>' + chTxt(ch(W.total, D.wins[2].total / 6)) + ' above</b>' : chTxt(ch(W.total, D.wins[2].total / 6)) + ' below') + ' the 6-month monthly average and ' + chTxt(ch(W.total, D.wins[3].total / 12)) + ' against the 12-month average.' : 'No maintenance cost recorded this month.'}</p>
+    ${svgStacked(D.months, {title:'Maintenance and tyre cost by month — last 12 months'})}</div>
+  <div class="card"><h2>🚚 PER VEHICLE</h2>${D.vehicles.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">This month</th><th class="n">3-mo avg</th><th class="n">6-mo avg</th><th class="n">12-mo avg</th><th class="n">₦ / km (12 mo)</th><th class="n">Jobs (12 mo)</th></tr>
+    ${D.vehicles.map(r => `<tr><td>${r.spike ? '⚠ ' : ''}${esc(fvShort(r.v))}</td><td class="n">${r.month ? money(r.month) : ''}</td><td class="n">${r.avg3 ? money(r.avg3) : ''}</td><td class="n">${r.avg6 ? money(r.avg6) : ''}</td><td class="n">${r.avg12 ? money(r.avg12) : ''}</td><td class="n">${r.perKm ? nf(r.perKm, 1) : ''}</td><td class="n">${r.jobs12}</td></tr>`).join('')}</table></div><p class="rf-note">⚠ = this month is more than double the vehicle's 6-month average.</p>` : '<p class="rf-note">No maintenance recorded.</p>'}</div>
+  <div class="card"><h2>🏭 BY WORKSHOP — LAST 12 MONTHS</h2>${maGroupTable(D.vendors, 'Workshop')}</div>
+  <div class="card"><h2>🧰 BY TYPE OF WORK — LAST 12 MONTHS</h2>${maGroupTable(D.types, 'Work')}</div>
+  <div class="card"><h2>🔍 TECHNICAL AUDIT (${open.length})</h2>
+    <div class="dv-per">${MA_WINDOWS.map(([n, l]) => `<button data-maw="${n}" class="${n === maAuditWin ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+    ${audit.filter(a => a.sev >= 2 || a.ok).map(auditRow).join('') || '<p class="rf-note">No findings — every job has its invoice and nothing looks out of line.</p>'}
+    ${audit.some(a => a.sev < 2 && !a.ok) ? `<details><summary class="rf-note">${audit.filter(a => a.sev < 2 && !a.ok).length} minor finding(s): early services, missing odometer or description</summary>${audit.filter(a => a.sev < 2 && !a.ok).map(auditRow).join('')}</details>` : ''}
+    ${pend.length ? `<h3 class="fl-h3">Quotations waiting</h3>` + pend.map(q => `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(q.vehicleId)))} · ${esc(q.vendor || '')} · ${esc(fmtDate(q.date))}</span><span>${money(q.amount)}</span></div><div class="m">${esc(q.desc || q.type || '')}${daysTo(q.date) < -14 ? ' · <b style="color:#b45309">waiting ' + -daysTo(q.date) + ' days</b>' : ''}</div></div>`).join('') : ''}</div>
+  <div class="card"><h2>🧾 INVOICE REGISTER — ${esc(D.label.toUpperCase())}</h2>${W.jobs.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Date</th><th>Vehicle</th><th>Workshop</th><th>Invoice</th><th class="n">Amount</th><th>Copy</th></tr>
+    ${W.jobs.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(s => `<tr><td>${esc(fmtDate(s.date))}</td><td>${esc(fvShort(fv(s.vehicleId)))}</td><td>${esc(s.vendor || '')}</td><td>${esc(s.ref || '')}</td><td class="n">${money(s.cost)}</td><td>${invoiceSource(s) === 'scanned' ? `<button class="rf-btn grey sm" data-mav="${esc(s.id)}">📷 View</button>` : SRC_LABEL[invoiceSource(s)]}</td></tr>`).join('')}</table></div>` : '<p class="rf-note">No jobs this month.</p>'}</div>`;
+  $('maPrev').onclick = () => { maMonth = addMonths(maMonth, -1); renderFleetReports(); }; $('maNext').onclick = () => { maMonth = addMonths(maMonth, 1); renderFleetReports(); };
+  bind(v, '[data-maw]', 'click', el => { maAuditWin = N(el.dataset.maw); renderFleetReports(); });
+  bind(v, '[data-mae]', 'click', el => editService(el.dataset.mae)); bind(v, '[data-mav]', 'click', el => viewInvoice(el.dataset.mav));
+  bind(v, '[data-mao]', 'click', el => { const s = Store.get('fservice', el.dataset.mao); if(!s) return; if(s.auditOk){ const y = Object.assign({}, s); delete y.auditOk; Store.put('fservice', y); renderFleetReports(); return; }
+    const note = prompt('What did you find? (e.g. warranty claimed, refund agreed, invoice received)', ''); if(note == null) return; Store.put('fservice', Object.assign({}, s, {auditOk:{by:myName() || '', at:nowIso(), note:note.trim()}})); renderFleetReports(); });
+  $('maSnap').onclick = () => snapDoc(); $('maPrint').onclick = () => printHtmlDoc(maPrintHtml(D, audit), 'Maintenance audit ' + D.label);
+  $('maCsv').onclick = () => downloadCsv('maintenance_audit_' + maMonth.slice(0, 7) + '.csv', [['Date', 'Vehicle', 'Workshop', 'Type', 'Invoice no.', 'Invoice', 'Amount', 'Parts', 'Labour', 'Quotation', 'Odometer', 'Findings', 'Reviewed']]
+    .concat(maJobs(...maRange(12, maMonth)).sort((a, b) => String(a.date).localeCompare(String(b.date))).map(s => { const a = audit.find(x => x.svc.id === s.id) || maAudit(s.date, s.date).find(x => x.svc.id === s.id), q = quoteOf(s);
+      return [s.date, fvShort(fv(s.vehicleId)), s.vendor || '', s.type || '', s.ref || '', invoiceSource(s), N(s.cost), N(s.partsCost) || '', N(s.labourCost) || '', q ? q.amount : '', N(s.km) || '', a ? a.flags.map(g => g[1]).join('; ') : '', s.auditOk ? s.auditOk.by + ': ' + s.auditOk.note : '']; })));
+}
+function maGroupTable(rows, label){
+  if(!rows.length) return '<p class="rf-note">Nothing yet.</p>';
+  return `<div style="overflow-x:auto"><table class="rf-table"><tr><th>${label}</th><th class="n">Jobs</th><th class="n">Total</th><th class="n">Average job</th><th class="n">With invoice</th><th class="n">vs quotation</th></tr>
+    ${rows.map(r => `<tr><td>${esc(r.k)}</td><td class="n">${r.n}</td><td class="n">${money(r.total)}</td><td class="n">${money(r.total / r.n)}</td><td class="n">${Math.round(r.inv / r.n * 100)}%</td><td class="n">${r.qv.length ? (r.qv.reduce((a, x) => a + x, 0) / r.qv.length * 100 > 0 ? '+' : '') + Math.round(r.qv.reduce((a, x) => a + x, 0) / r.qv.length * 100) + '%' : ''}</td></tr>`).join('')}</table></div>`;
+}
+function maPrintHtml(D, audit){
+  const b = brandVals(), W = D.wins[0], td = 'style="border:1px solid #ccc;padding:4px 6px;font-size:11px"', tdn = 'style="border:1px solid #ccc;padding:4px 6px;font-size:11px;text-align:right"', th = 'style="border:1px solid #999;padding:4px 6px;font-size:11px;background:#1F3864;color:#fff;text-align:left"';
+  const tbl = (head, rows) => `<table style="border-collapse:collapse;width:100%;margin:6px 0 14px">${'<tr>' + head.map(h => `<th ${th}>${h}</th>`).join('') + '</tr>'}${rows.map(r => '<tr>' + r.map((c, i) => `<td ${i && typeof c === 'string' && /^[₦\d\-.,%▲▼ ]+$/.test(c) ? tdn : td}>${c}</td>`).join('') + '</tr>').join('')}</table>`;
+  return `<div style="font-family:Arial,sans-serif;color:#111"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1F3864;padding-bottom:6px"><div><div style="font-size:18px;font-weight:700;color:#1F3864">${esc(b.bizFull || b.biz || 'Fleet')}</div><div style="font-size:12px">Vehicle Maintenance Cost &amp; Technical Audit — ${esc(D.label)}</div></div><div style="font-size:10px;text-align:right">Prepared ${esc(fmtDate(today()))}<br>${esc(myName() || '')}</div></div>
+    <h3 style="color:#1F3864;font-size:13px">1. Summary</h3>
+    ${tbl(['Period', 'Jobs', 'Total', 'Per month', 'Parts', 'Labour', '₦/km', 'Online', 'Scanned', 'No invoice'], D.wins.map(w => [w.label, String(w.n), money(w.total), money(w.total / w.months), w.parts ? money(w.parts) : '', w.labour ? money(w.labour) : '', w.perKm ? nf(w.perKm, 1) : '', String(w.src.online), String(w.src.scanned), String(w.src.none)]))}
+    <h3 style="color:#1F3864;font-size:13px">2. Per vehicle</h3>
+    ${tbl(['Vehicle', 'This month', '3-mo avg', '6-mo avg', '12-mo avg', '₦/km (12 mo)', 'Jobs (12 mo)'], D.vehicles.slice(0, 60).map(r => [(r.spike ? '⚠ ' : '') + esc(fvShort(r.v)), r.month ? money(r.month) : '', r.avg3 ? money(r.avg3) : '', r.avg6 ? money(r.avg6) : '', r.avg12 ? money(r.avg12) : '', r.perKm ? nf(r.perKm, 1) : '', String(r.jobs12)]))}
+    <h3 style="color:#1F3864;font-size:13px">3. By workshop (12 months)</h3>
+    ${tbl(['Workshop', 'Jobs', 'Total', 'Average job', 'With invoice'], D.vendors.map(r => [esc(r.k), String(r.n), money(r.total), money(r.total / r.n), Math.round(r.inv / r.n * 100) + '%']))}
+    <h3 style="color:#1F3864;font-size:13px">4. Technical audit findings</h3>
+    ${audit.length ? tbl(['Date', 'Vehicle', 'Workshop / invoice', 'Amount', 'Findings', 'Reviewed'], audit.map(a => [esc(fmtDate(a.svc.date)), esc(fvShort(fv(a.svc.vehicleId))), esc((a.svc.vendor || '') + (a.svc.ref ? ' · ' + a.svc.ref : '')), money(a.svc.cost), a.flags.map(g => '<b>' + esc(g[1]) + '</b>: ' + esc(g[2])).join('<br>'), a.ok ? '✔ ' + esc(a.svc.auditOk.by || '') + (a.svc.auditOk.note ? ' — ' + esc(a.svc.auditOk.note) : '') : '']))
+      : '<p style="font-size:12px">No findings.</p>'}
+    <h3 style="color:#1F3864;font-size:13px">5. Invoice register — ${esc(D.label)}</h3>
+    ${tbl(['Date', 'Vehicle', 'Workshop', 'Invoice no.', 'Amount', 'Copy'], W.jobs.map(s => [esc(fmtDate(s.date)), esc(fvShort(fv(s.vehicleId))), esc(s.vendor || ''), esc(s.ref || ''), money(s.cost), invoiceSource(s)]))}</div>`;
+}
+function viewInvoice(id){
+  const s = Store.get('fservice', id) || Store.get('fquote', id); if(!s) return; const q = s.photos ? null : quoteOf(s);
+  const inv = s.photos || s.invoicePhotos || [], qp = q ? q.photos : [];
+  modal(`<h2 style="margin-top:0">📄 ${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} · ${money(s.cost || s.amount)}</h2>
+    ${inv.length ? '<h3 class="fl-h3">' + (s.photos ? 'Quotation' : 'Invoice') + (s.ref ? ' ' + esc(s.ref) : '') + '</h3>' + inv.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
+    ${qp.length ? '<h3 class="fl-h3">Quotation' + (q.ref ? ' ' + esc(q.ref) : '') + ' — ' + money(q.amount) + '</h3>' + qp.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
+    <div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+}
+
+/* ---------- snap an invoice or a quotation ---------- */
+async function docPhoto(file, root){ const du = await resizeImage(file, 1600); if(mode === 'cloud' && typeof uploadMedia === 'function'){ try{ const blob = await (await fetch(du)).blob(); const up = await uploadMedia(blob, root, 'jpg', 'image/jpeg'); return {src:up.url, path:up.path}; }catch(e){} } return {src:du}; }
+function snapDoc(preset){
+  if(!can('cashier')){ toast('Only a fleet manager or admin can record invoices and quotations.', true); return; }
+  preset = preset || {}; let pages = [];
+  const box = modal(`<h2 style="margin-top:0">📷 Snap invoice or quotation</h2>
+    <div class="field"><label for="sdK">This is</label><select id="sdK"><option value="invoice">An invoice for work done</option><option value="quote"${preset.kind === 'quote' ? ' selected' : ''}>A quotation (not yet approved)</option></select></div>
+    <div class="fl-photos" id="sdPh"></div><div class="rf-tools"><label class="rf-btn green" style="cursor:pointer">📷 Take photo<input type="file" id="sdCam" accept="image/*" capture="environment" style="display:none"></label><label class="rf-btn grey" style="cursor:pointer">🖼 Upload pages<input type="file" id="sdUp" accept="image/*" multiple style="display:none"></label></div>
+    <div class="grid2"><div class="field"><label for="sdV">Vehicle</label><select id="sdV">${vehOpts('— choose —').map(([k, l]) => `<option value="${esc(k)}"${k === (preset.vehicleId || '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div><div class="field"><label for="sdD">Date</label><input id="sdD" type="date" value="${esc(preset.date || today())}"></div></div>
+    <div class="grid2"><div class="field"><label for="sdW">Workshop / supplier</label><input id="sdW" list="sdWl" value="${esc(preset.vendor || '')}"><datalist id="sdWl">${[...new Set(FS_VENDORS.concat(Store.list('fservice').map(s => s.vendor).filter(Boolean)))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div><div class="field"><label for="sdR">Invoice / quotation no.</label><input id="sdR" value="${esc(preset.ref || '')}"></div></div>
+    <div class="grid2"><div class="field"><label for="sdT">Type of work</label><select id="sdT">${FS_TYPES.map(t => `<option${t === (preset.type || 'Repair') ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div><div class="field"><label for="sdA">Total (${esc(curSym())})</label><input id="sdA" type="number" inputmode="decimal" value="${esc(String(preset.amount || ''))}"></div></div>
+    <div class="grid2"><div class="field"><label for="sdP">Parts (${esc(curSym())})</label><input id="sdP" type="number" inputmode="decimal"></div><div class="field"><label for="sdL">Labour (${esc(curSym())})</label><input id="sdL" type="number" inputmode="decimal"></div></div>
+    <div class="field"><label for="sdKm">Odometer (km)</label><input id="sdKm" type="number" inputmode="numeric"></div>
+    <div class="field"><label for="sdDesc">What was done / quoted</label><textarea id="sdDesc" rows="2"></textarea></div>
+    <div class="field" id="sdLinkF"><label for="sdLink">Attach to</label><select id="sdLink"></select></div>
+    <div class="rf-tools"><button class="rf-btn green" id="sdSave">Save</button><button class="rf-btn grey" id="sdX">Cancel</button></div>`);
+  const q = s => box.querySelector(s), draw = () => { q('#sdPh').innerHTML = photoStrip(pages, 'sdx'); box.querySelectorAll('[data-sdx]').forEach(b => b.onclick = () => { pages.splice(N(b.dataset.sdx), 1); draw(); }); };
+  const add = async e => { for(const fl of [...e.target.files].slice(0, 8 - pages.length)){ try{ pages.push(await docPhoto(fl, 'invoice')); }catch(err){ toast('Could not read the photo.', true); } } e.target.value = ''; draw(); };
+  q('#sdCam').onchange = add; q('#sdUp').onchange = add;
+  const links = () => { const k = q('#sdK').value, vid = q('#sdV').value;
+    if(k === 'invoice'){ const jobs = vlist('fservice', vid).filter(s => invoiceSource(s) === 'none' && s.date >= addDays(today(), -90)).sort((a, b) => String(b.date).localeCompare(String(a.date))), qs = Store.list('fquote').filter(x => x.vehicleId === vid && ['pending', 'approved'].includes(x.status));
+      q('#sdLink').innerHTML = '<option value="">A new job</option>' + jobs.map(s => `<option value="s:${esc(s.id)}">Job of ${esc(fmtDate(s.date))} — ${esc(s.type)} ${money(s.cost)} (no invoice yet)</option>`).join('') + qs.map(x => `<option value="q:${esc(x.id)}">New job from quotation ${esc(x.ref || '')} of ${esc(fmtDate(x.date))} — ${money(x.amount)}</option>`).join('');
+      q('#sdLinkF').style.display = jobs.length || qs.length ? '' : 'none'; }
+    else { const jobs = vlist('fservice', vid).filter(s => !quoteOf(s) && s.date >= addDays(today(), -60));
+      q('#sdLink').innerHTML = '<option value="">Waiting for approval</option>' + jobs.map(s => `<option value="s:${esc(s.id)}">Quotation for the job of ${esc(fmtDate(s.date))} — ${esc(s.type)} ${money(s.cost)}</option>`).join('');
+      q('#sdLinkF').style.display = jobs.length ? '' : 'none'; } };
+  q('#sdK').onchange = links; q('#sdV').onchange = links; links(); draw();
+  q('#sdLink').onchange = () => { const [t, id] = q('#sdLink').value.split(':'), x = t === 's' ? Store.get('fservice', id) : t === 'q' ? Store.get('fquote', id) : null; if(!x) return;
+    if(t === 'q'){ q('#sdT').value = x.type || q('#sdT').value; if(!q('#sdW').value) q('#sdW').value = x.vendor || ''; if(!q('#sdDesc').value) q('#sdDesc').value = x.desc || ''; } };
+  q('#sdX').onclick = closeModal;
+  q('#sdSave').onclick = () => {
+    const k = q('#sdK').value, vid = q('#sdV').value, amt = N(q('#sdA').value), link = q('#sdLink').value, [lt, lid] = link.split(':');
+    if(!vid){ toast('Choose the vehicle.', true); return; } if(!pages.length){ toast('Take or upload a photo of the ' + (k === 'quote' ? 'quotation' : 'invoice') + '.', true); return; }
+    if(!(amt > 0)){ toast('Enter the total amount.', true); return; }
+    const base = {vehicleId:vid, date:q('#sdD').value || today(), vendor:q('#sdW').value.trim() || 'Other garage', ref:q('#sdR').value.trim(), type:q('#sdT').value, desc:q('#sdDesc').value.trim(), partsCost:N(q('#sdP').value) || '', labourCost:N(q('#sdL').value) || '', km:N(q('#sdKm').value) || ''};
+    if(base.km && checkOdo(vid, base.km, base.date) === false) return;
+    if(k === 'quote'){
+      const qr = Store.put('fquote', Object.assign({}, base, {amount:amt, photos:pages, status:lt === 's' ? 'invoiced' : 'pending', serviceId:lt === 's' ? lid : '', by:myName() || ''}));
+      if(lt === 's'){ const s = Store.get('fservice', lid); if(s) Store.put('fservice', Object.assign({}, s, {quoteId:qr.id})); }
+      closeModal(); toast('Quotation saved' + (lt === 's' ? ' and matched to the job.' : ' — approve it in Service → Quotes & invoices.')); refreshDocs(); return; }
+    if(lt === 's'){ const s = Store.get('fservice', lid); if(!s) return; Store.put('fservice', Object.assign({}, s, {invoicePhotos:(s.invoicePhotos || []).concat(pages), invoiceSource:'scanned', ref:s.ref || base.ref, partsCost:base.partsCost || s.partsCost || '', labourCost:base.labourCost || s.labourCost || '', cost:N(s.cost) || amt}));
+      if(Math.abs(N(s.cost) - amt) > 1 && N(s.cost)) toast('⚠ The invoice (' + money(amt) + ') is not the amount recorded for the job (' + money(s.cost) + ') — check it.', true); else toast('Invoice attached.'); }
+    else { const s = Store.put('fservice', Object.assign({}, base, {cost:amt, invoicePhotos:pages, invoiceSource:'scanned', quoteId:lt === 'q' ? lid : ''}));
+      if(lt === 'q'){ const x = Store.get('fquote', lid); if(x) Store.put('fquote', Object.assign({}, x, {status:'invoiced', serviceId:s.id})); if(x && amt > N(x.amount) * 1.05) toast('⚠ The invoice is ' + Math.round((amt / N(x.amount) - 1) * 100) + '% above the quotation.', true); }
+      const t = fv(vid); if(t && N(base.km) > N(t.km)) Store.put('truck', Object.assign({}, t, {km:N(base.km), kmDate:base.date})); toast('Invoice saved as a job for ' + fvShort(t) + '.'); }
+    closeModal(); refreshDocs();
+  };
+}
+function refreshDocs(){ try{ if(document.querySelector('#view-freports.on, #view-freports.active') || $('maMain')) renderFleetReports(); if($('qdMain')) renderFleetService(); }catch(e){} }
+
+/* ---------- Service → Quotes & invoices ---------- */
+function renderQuotesDocs(v, bar){
+  const qs = Store.list('fquote').sort((a, b) => String(b.date).localeCompare(String(a.date))), pend = qs.filter(x => x.status === 'pending'), appr = qs.filter(x => x.status === 'approved');
+  const missing = Store.list('fservice').filter(s => N(s.cost) > 0 && s.vendor !== 'In-house' && invoiceSource(s) === 'none' && s.date >= addDays(today(), -90)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const qRow = x => `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(x.vehicleId)))} · ${esc(x.vendor || '')}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${money(x.amount)}</span></div><div class="m">${esc(fmtDate(x.date))} · ${esc(x.type || '')}${x.desc ? ' — ' + esc(x.desc) : ''}${x.decidedBy ? '<br>' + esc(x.status) + ' by ' + esc(x.decidedBy) : ''}</div>
+    <div class="rf-tools"><button class="rf-btn grey" data-qdv="${esc(x.id)}">📄 View</button>${x.status === 'pending' && canP('approve') ? `<button class="rf-btn green" data-qda="${esc(x.id)}">Approve</button><button class="rf-btn grey" data-qdr="${esc(x.id)}">Reject</button>` : ''}${x.status === 'approved' ? `<button class="rf-btn green" data-qdi="${esc(x.id)}">📷 Invoice received</button>` : ''}</div></div>`;
+  v.innerHTML = bar + `<div class="card" id="qdMain"><h2 class="red">🧾 QUOTATIONS &amp; INVOICES</h2><p class="rf-note">Snap every quotation before work starts and every invoice when it is paid. The maintenance audit compares them and flags anything out of line.</p>
+    <div class="rf-tools"><button class="rf-btn green big" id="qdSnap">📷 Snap invoice or quotation</button></div></div>
+    <div class="card"><h2>WAITING FOR APPROVAL (${pend.length})</h2>${pend.map(qRow).join('') || '<p class="rf-note">None.</p>'}</div>
+    <div class="card"><h2>APPROVED — WAITING FOR THE INVOICE (${appr.length})</h2>${appr.map(qRow).join('') || '<p class="rf-note">None.</p>'}</div>
+    <div class="card"><h2>JOBS WITHOUT AN INVOICE — LAST 90 DAYS (${missing.length})</h2>${missing.map(s => `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')}</span><span>${money(s.cost)}</span></div><div class="m">${esc(fmtDate(s.date))} · ${esc(s.type || '')}${s.ref ? ' · ' + esc(s.ref) : ''}</div><div class="rf-tools"><button class="rf-btn green" data-qdm="${esc(s.id)}">📷 Add invoice</button></div></div>`).join('') || '<p class="rf-note">Every job has its invoice.</p>'}</div>
+    <div class="card"><h2>RECENT QUOTATIONS</h2>${qs.filter(x => !['pending', 'approved'].includes(x.status)).slice(0, 20).map(qRow).join('') || '<p class="rf-note">None yet.</p>'}</div>`;
+  $('qdSnap').onclick = () => snapDoc();
+  bind(v, '[data-qdv]', 'click', el => viewInvoice(el.dataset.qdv));
+  const decide = (id, st) => { const x = Store.get('fquote', id); if(!x) return; Store.put('fquote', Object.assign({}, x, {status:st, decidedBy:myName() || '', decidedAt:nowIso()})); renderFleetService(); };
+  bind(v, '[data-qda]', 'click', el => decide(el.dataset.qda, 'approved')); bind(v, '[data-qdr]', 'click', el => decide(el.dataset.qdr, 'rejected'));
+  bind(v, '[data-qdi]', 'click', el => { const x = Store.get('fquote', el.dataset.qdi); if(!x) return; snapDoc({vehicleId:x.vehicleId, vendor:x.vendor, type:x.type}); setTimeout(() => { const s = $('sdLink'); if(s){ s.value = 'q:' + x.id; s.onchange && s.onchange(); } }, 50); });
+  bind(v, '[data-qdm]', 'click', el => { const s = Store.get('fservice', el.dataset.qdm); if(!s) return; snapDoc({vehicleId:s.vehicleId, vendor:s.vendor, type:s.type, ref:s.ref, amount:s.cost, date:s.date}); setTimeout(() => { const l = $('sdLink'); if(l){ l.value = 's:' + s.id; } }, 50); });
+}
+
+if(FLEET){
+  // the service / repair form: invoice and quotation photos, parts and labour
+  editService = (orig => function(id, preset){
+    const r = orig.apply(this, arguments);
+    try{ const box = $('rfModal'), s = id ? Store.get('fservice', id) : null, btns = box && box.querySelector('.btns'); if(!btns || box.querySelector('#esInv')) return r;
+      let inv = (s && s.invoicePhotos || []).slice(), qph = (s && s.quotePhotos || []).slice();
+      btns.insertAdjacentHTML('beforebegin', `<div class="grid2"><div class="field"><label for="esPa">Parts (${esc(curSym())})</label><input id="esPa" type="number" value="${esc(String((s && s.partsCost) || ''))}"></div><div class="field"><label for="esLa">Labour (${esc(curSym())})</label><input id="esLa" type="number" value="${esc(String((s && s.labourCost) || ''))}"></div></div>
+        <div class="field"><label>Invoice ${s && invoiceSource(s) === 'online' ? '(🌐 received online)' : ''}</label><div id="esInv"></div><div class="rf-tools"><label class="rf-btn grey" style="cursor:pointer">📷 Snap invoice<input type="file" id="esInvIn" accept="image/*" capture="environment" style="display:none"></label><label class="rf-btn grey" style="cursor:pointer">🖼 Upload<input type="file" id="esInvUp" accept="image/*" multiple style="display:none"></label></div></div>
+        <div class="field"><label>Quotation</label><div id="esQph"></div><div class="grid2"><input id="esQa" type="number" placeholder="Quoted amount (${esc(curSym())})" value="${esc(String((s && s.quoteAmount) || ''))}"><label class="rf-btn grey" style="cursor:pointer;text-align:center">📷 Snap quotation<input type="file" id="esQIn" accept="image/*" capture="environment" multiple style="display:none"></label></div></div>`);
+      const draw = () => { box.querySelector('#esInv').innerHTML = photoStrip(inv, 'esi'); box.querySelector('#esQph').innerHTML = photoStrip(qph, 'esq');
+        box.querySelectorAll('[data-esi]').forEach(b => b.onclick = () => { inv.splice(N(b.dataset.esi), 1); draw(); }); box.querySelectorAll('[data-esq]').forEach(b => b.onclick = () => { qph.splice(N(b.dataset.esq), 1); draw(); }); };
+      const adder = list => async e => { for(const fl of [...e.target.files].slice(0, 8 - list.length)){ try{ list.push(await docPhoto(fl, 'invoice')); }catch(err){ toast('Could not read the photo.', true); } } e.target.value = ''; draw(); };
+      box.querySelector('#esInvIn').onchange = adder(inv); box.querySelector('#esInvUp').onchange = adder(inv); box.querySelector('#esQIn').onchange = adder(qph); draw();
+      const sv = box.querySelector('#rfMs'), h = sv.onclick;
+      sv.onclick = async function(){ const pa = N(box.querySelector('#esPa').value), la = N(box.querySelector('#esLa').value), qa = N(box.querySelector('#esQa').value), before = new Set(Store.list('fservice').map(x => x.id));
+        await h.apply(this, arguments);
+        const x = id ? Store.get('fservice', id) : Store.list('fservice').find(z => !before.has(z.id)); if(!x) return;
+        const extra = {partsCost:pa || '', labourCost:la || '', quoteAmount:qa || '', invoicePhotos:inv, quotePhotos:qph}; if(inv.length && invoiceSource(x) !== 'online') extra.invoiceSource = 'scanned';
+        if(JSON.stringify(['partsCost', 'labourCost', 'quoteAmount', 'invoicePhotos', 'quotePhotos', 'invoiceSource'].map(k => x[k] || '')) !== JSON.stringify(['partsCost', 'labourCost', 'quoteAmount', 'invoicePhotos', 'quotePhotos', 'invoiceSource'].map(k => extra[k] !== undefined ? extra[k] || '' : x[k] || ''))) Store.put('fservice', Object.assign({}, x, extra));
+        if(qa && N(x.cost) > qa * 1.05) toast('⚠ The invoice is ' + Math.round((N(x.cost) / qa - 1) * 100) + '% above the quotation.', true);
+        if(pa + la && Math.abs(pa + la - N(x.cost)) > Math.max(100, N(x.cost) * .01)) toast('⚠ Parts + labour (' + money(pa + la) + ') is not the total (' + money(x.cost) + ').', true); };
+    }catch(e){ console.error(e); }
+    return r; })(editService);
+
+  renderFleetService = (orig => function(){
+    const v = $('view-fservice'); if(!v) return; const sg = segState.fservice || 'requests';
+    const items = [['requests', '⚖ Requests'], ['due', 'Due'], ['history', 'History'], ['plans', 'Plans'], ['parts', '📦 Parts']].concat(can('cashier') ? [['docs', '🧾 Quotes & invoices']] : []);
+    if(sg === 'docs' && can('cashier')) return renderQuotesDocs(v, seg('fservice', items, 'docs'));
+    const r = orig.apply(this, arguments); const s0 = v.querySelector('.rf-seg'); if(s0) s0.outerHTML = seg('fservice', items, sg); return r; })(renderFleetService);
+
+  const REP_SEGS_MA = () => [['report', '📊 Reports'], ['budgets', '💰 Budgets'], ['tco', '🚚 Cost of ownership'], ['util', '📈 Utilisation'], ['builder', '🧩 Report builder'], ['acct', '📒 Accounting export'], ['maudit', '🔧 Maintenance audit']];
+  renderFleetReports = (orig => function(){ const v = $('view-freports'); if(!v) return;
+    if(segState.freports){ repSeg = segState.freports; segState.freports = ''; }
+    if(repSeg === 'maudit') return renderMaintAudit(v, seg('freports', REP_SEGS_MA(), 'maudit'));
+    const r = orig.apply(this, arguments); const s0 = v.querySelector('.rf-seg'); if(s0) s0.outerHTML = seg('freports', REP_SEGS_MA(), repSeg); return r; })(renderFleetReports);
+
+  // a job without an invoice is a dashboard reminder for managers
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ if(!can('cashier')) return out;
+      const miss = Store.list('fservice').filter(s => N(s.cost) > 0 && s.vendor !== 'In-house' && invoiceSource(s) === 'none' && s.date >= addDays(today(), -30)).length, pend = Store.list('fquote').filter(q => q.status === 'pending').length;
+      if(miss) out.push({sev:1, icon:'🧾', text:miss + ' maintenance job(s) in the last 30 days have no invoice — snap them', act:['docs', '']});
+      if(pend && canP('approve')) out.push({sev:2, icon:'🧾', text:pend + ' quotation(s) waiting for your approval', act:['docs', '']}); }catch(e){} return out; })(fleetAlerts);
+  bindAlertActs = (orig => function(v){ orig.apply(this, arguments); bind(v, '[data-fact="docs"]', 'click', () => { segState.fservice = 'docs'; showTab('fservice'); }); })(bindAlertActs);
+  ACT_BTN.docs = 'Open';
+}
+Object.assign(window.RF = window.RF || {}, {editService:(id, p) => editService(id, p), maAudit, maStats, maReportData, invoiceSource, snapDoc, renderMaintAudit, maPrintHtml, quoteOf});
+/* ===================== SPARE-PARTS MAINTENANCE AUDITOR (v9.4) =====================
+   Catalogue (kind fpcat): standard part names, aliases, unit, service life (km / months), warranty, benchmark
+   price, quantity rule, compatibility (models, fuel, transmission) and labour standard hours.
+   Vehicle specifications on each vehicle: oil, coolant and gearbox capacities, cylinders, axles, tyres,
+   batteries, transmission, engine — with VIN decoding.
+   Itemised invoices and quotations (lines: part / labour / other, qty, unit price, warranty), matched to the
+   catalogue through aliases. Each line is audited: duplicates in the invoice, quantity beyond what the vehicle
+   takes, oil above capacity, wrong part for the vehicle, price above same-model and fleet history or the
+   benchmark, part replaced before its service life, replaced again under warranty, labour duplicated, repeated
+   within 7 days or above standard hours, lines added or priced above the approved quotation.
+   Then: pre-payment technical audit (awaiting → approved / query → paid), an exception register with cost
+   recovery (requested / recovered / accepted / written off), workshop overcharging analysis, a monthly technical
+   audit report per vehicle and the consolidated corporate audit. */
+const PC_CATS = ['Lubricants', 'Filters', 'Brakes', 'Ignition', 'Electrical', 'Tyres & wheels', 'Suspension & steering', 'Engine', 'Transmission', 'Cooling', 'Body & glass', 'Labour', 'Other'];
+// starting values from common service schedules — each fleet edits them to its vehicles' manuals
+const PC_SEED = [
+  ['Lubricants', 'Engine oil', 'L', 'engine oil,motor oil,oil change,5w30,5w-30,10w40,10w-40,15w40,15w-40,20w50,20w-50,lube oil,crankcase oil', 5000, 6, 'oilCap', ''],
+  ['Lubricants', 'Gearbox / transmission oil', 'L', 'atf,gear oil,transmission fluid,gearbox oil,transmission oil,dexron,80w90,75w90', 40000, 24, 'atfCap', ''],
+  ['Lubricants', 'Brake fluid', 'L', 'brake fluid,dot 3,dot 4,dot3,dot4', 40000, 24, 'max:2', ''],
+  ['Cooling', 'Coolant', 'L', 'coolant,antifreeze,radiator coolant,radiator fluid', 40000, 24, 'coolantCap', ''],
+  ['Filters', 'Oil filter', 'pc', 'oil filter,filter oil,engine oil filter', 5000, 6, 'max:1', ''],
+  ['Filters', 'Air filter', 'pc', 'air filter,air cleaner,air element,engine air filter', 15000, 12, 'max:2', ''],
+  ['Filters', 'Fuel filter', 'pc', 'fuel filter,diesel filter,fuel separator,water separator', 20000, 12, 'max:2', ''],
+  ['Filters', 'Cabin / AC filter', 'pc', 'cabin filter,ac filter,a/c filter,pollen filter', 15000, 12, 'max:1', ''],
+  ['Ignition', 'Spark plug', 'pc', 'spark plug,sparking plug,plugs', 30000, 24, 'cylinders', 'fuel:petrol'],
+  ['Brakes', 'Brake pads (axle set)', 'set', 'brake pad,brake pads,pads,disc pad', 30000, 18, 'axles', ''],
+  ['Brakes', 'Brake shoes (axle set)', 'set', 'brake shoe,brake shoes,brake lining,drum lining', 50000, 24, 'axles', ''],
+  ['Brakes', 'Brake disc / rotor', 'pc', 'brake disc,disc rotor,rotor,brake rotor', 60000, 36, 'axles2', ''],
+  ['Brakes', 'Brake drum', 'pc', 'brake drum,drum', 80000, 48, 'axles2', ''],
+  ['Electrical', 'Battery', 'pc', 'battery,accumulator', 0, 24, 'batteries', ''],
+  ['Electrical', 'Bulb', 'pc', 'bulb,headlamp bulb,head lamp bulb', 0, 12, 'max:8', ''],
+  ['Tyres & wheels', 'Tyre', 'pc', 'tyre,tire,tyres,tires', 40000, 36, 'tyres', ''],
+  ['Tyres & wheels', 'Wheel bearing', 'pc', 'wheel bearing,hub bearing', 80000, 48, 'axles2', ''],
+  ['Suspension & steering', 'Shock absorber', 'pc', 'shock absorber,shock,strut', 60000, 36, 'axles2', ''],
+  ['Suspension & steering', 'Ball joint', 'pc', 'ball joint', 60000, 36, 'axles2', ''],
+  ['Suspension & steering', 'Tie rod end', 'pc', 'tie rod,tie-rod end,track rod end', 60000, 36, 'axles2', ''],
+  ['Engine', 'Timing belt', 'pc', 'timing belt,cam belt,camshaft belt', 80000, 60, 'max:1', ''],
+  ['Engine', 'Drive / fan belt', 'pc', 'fan belt,drive belt,alternator belt,serpentine belt,v-belt', 40000, 24, 'max:3', ''],
+  ['Transmission', 'Clutch kit', 'set', 'clutch kit,clutch plate,pressure plate,clutch disc', 80000, 48, 'max:1', 'trans:manual'],
+  ['Body & glass', 'Wiper blade', 'pc', 'wiper,wiper blade', 0, 12, 'max:3', ''],
+  ['Labour', 'Labour: oil service', 'h', 'labour oil service,oil change labour,service labour', 0, 0, 'std:1', ''],
+  ['Labour', 'Labour: brake pads per axle', 'h', 'labour brake pads,brake pad labour,fit brake pads,replace brake pads labour', 0, 0, 'std:1.5', ''],
+  ['Labour', 'Labour: clutch replacement', 'h', 'clutch labour,labour clutch,fit clutch', 0, 0, 'std:6', ''],
+  ['Labour', 'Labour: timing belt', 'h', 'timing belt labour,labour timing belt', 0, 0, 'std:4', ''],
+  ['Labour', 'Labour: wheel alignment', 'h', 'wheel alignment,alignment', 0, 0, 'std:1', ''],
+  ['Labour', 'Labour: diagnostics', 'h', 'diagnostic,diagnosis,scan,computer check', 0, 0, 'std:1', '']
+];
+const norm = s => ' ' + lc(String(s || '')).replace(/[^a-z0-9/]+/g, ' ').trim() + ' ';
+function pcList(){ return tickMemo('pcList', () => Store.list('fpcat').sort((a, b) => String(a.cat).localeCompare(String(b.cat)) || String(a.name).localeCompare(String(b.name)))); }
+function pcSeed(){ if(Store.list('fpcat').length) return 0; PC_SEED.forEach(([cat, name, unit, al, km, mo, rule, fits]) => Store.put('fpcat', {cat, name, unit, aliases:al.split(','), lifeKm:km || '', lifeMonths:mo || '', rule, fits, warrantyMonths:'', benchmark:'', starter:true})); return PC_SEED.length; }
+// longest alias (or name) contained in the description wins
+function pcMatch(desc){
+  const d = norm(desc); if(d.trim() === '') return null; let best = null, bl = 0;
+  pcList().forEach(p => [p.name].concat(p.aliases || []).forEach(a => { const n = norm(a); if(n.trim().length > 2 && d.includes(n) && n.length > bl){ best = p; bl = n.length; } }));
+  return best;
+}
+const lineKind = l => l.kind || ((l.partId && (Store.get('fpcat', l.partId) || {}).cat === 'Labour') || /labou?r|workmanship|fitting|service charge/i.test(l.desc || '') ? 'labour' : 'part');
+function specOf(t){ t = t || {}; const truck = /truck|trailer|tipper|tanker|bus|howo|actros|man |mack|sinotruk|iveco|scania|volvo fh/i.test((t.type || '') + ' ' + (t.model || ''));
+  return {oilCap:N(t.engineOilL) || (truck ? 30 : 6), atfCap:N(t.atfL) || (truck ? 15 : 8), coolantCap:N(t.coolantL) || (truck ? 40 : 10), cylinders:N(t.cylinders) || (truck ? 6 : 4), axles:N(t.axles) || (truck ? 3 : 2), tyres:N(t.tyreCount) || (truck ? 10 : 4) + 1, batteries:N(t.batteries) || (truck ? 2 : 1), trans:t.transmission || '', known:!!(N(t.engineOilL) || N(t.cylinders) || N(t.axles))}; }
+function ruleMax(p, sp){ const r = String(p.rule || ''), m = r.match(/^max:([\d.]+)/); if(m) return N(m[1]);
+  return {oilCap:sp.oilCap, atfCap:sp.atfCap, coolantCap:sp.coolantCap, cylinders:sp.cylinders, axles:sp.axles, axles2:sp.axles * 2, tyres:sp.tyres, batteries:sp.batteries}[r] || 0; }
+const stdHours = p => { const m = String(p.rule || '').match(/^std:([\d.]+)/); return m ? N(m[1]) : 0; };
+
+/* ---------- price history (per tick) ---------- */
+function priceBook(){ return tickMemo('priceBook', () => { const b = {}, from = addMonths(today(), -24);
+  Store.list('fservice').forEach(s => { if(s.date < from) return; const v = fv(s.vehicleId) || {}; (s.lines || []).forEach((l, i) => { if(!l.partId || !(N(l.unit) > 0)) return; (b[l.partId] = b[l.partId] || []).push({unit:N(l.unit), model:lc(v.model || ''), svc:s.id, i, vendor:s.vendor || '', date:s.date}); }); });
+  return b; }); }
+
+/* ---------- audit of the lines of one job ---------- */
+function lineFlags(s){
+  const out = [], lines = s.lines || [], v = fv(s.vehicleId) || {}, sp = specOf(v), book = priceBook(), seen = {}, labSeen = {}, qtyDone = {};
+  const sum = lines.reduce((a, l) => a + N(l.qty) * N(l.unit), 0);
+  if(lines.length && Math.abs(sum + N(s.vat) - N(s.cost)) > Math.max(100, N(s.cost) * .01)) out.push([2, 'Lines do not add up to the invoice', 'Lines ' + money(sum) + (N(s.vat) ? ' + VAT ' + money(s.vat) : '') + ' against the invoice total ' + money(s.cost), Math.max(0, N(s.cost) - sum - N(s.vat)), 'sum']);
+  lines.forEach((l, i) => {
+    const p = l.partId ? Store.get('fpcat', l.partId) : null, q = N(l.qty), u = N(l.unit), amt = q * u, nm = p ? p.name : (l.desc || 'line ' + (i + 1)), k = 'L' + i + ':';
+    if(lineKind(l) === 'labour'){
+      const key = norm(l.desc) + (l.partId || ''); if(labSeen[key]) out.push([2, 'Labour charged twice', '“' + (l.desc || nm) + '” appears twice on this invoice', amt, k + 'labdup']); labSeen[key] = 1;
+      const h = stdHours(p || {}); if(h && q > h * 1.5) out.push([2, 'Labour hours above standard', nm + ': ' + nf(q, 1) + ' h charged, standard ' + nf(h, 1) + ' h', (q - h) * u, k + 'labh']);
+      const prev = vlist('fservice', s.vehicleId).find(o => o.id !== s.id && o.date <= s.date && o.date >= addDays(s.date, -7) && (o.lines || []).some(x => lineKind(x) === 'labour' && ((x.partId && x.partId === l.partId) || norm(x.desc) === norm(l.desc))));
+      if(prev) out.push([2, 'Overlapping labour', 'The same work was charged on ' + fmtDate(prev.date) + ' (' + (prev.vendor || '') + ')', amt, k + 'labov']);
+      return;
+    }
+    if(lineKind(l) === 'other') return;
+    if(!p){ if(amt > 0) out.push([1, 'Part not in the catalogue', '“' + (l.desc || '') + '” — add it or an alias so it can be checked', 0, k + 'nocat']); return; }
+    if(seen[p.id] != null) out.push([2, 'Same part twice on the invoice', p.name + ' is on lines ' + (seen[p.id] + 1) + ' and ' + (i + 1), amt, k + 'dup']); seen[p.id] = i;
+    const mx = ruleMax(p, sp), tot = lines.filter(x => x.partId === p.id).reduce((a, x) => a + N(x.qty), 0);
+    if(mx && tot > mx * (p.unit === 'L' ? 1.15 : 1) && !qtyDone[p.id] && (qtyDone[p.id] = 1)) out.push([3, p.unit === 'L' ? 'More ' + p.name.toLowerCase() + ' than the vehicle holds' : 'More than the vehicle takes', nf(tot, 1) + ' ' + p.unit + ' of ' + p.name + ' — ' + fvShort(v) + ' takes ' + nf(mx, 1) + ' ' + p.unit + (sp.known ? '' : ' (typical value: add the vehicle specification)'), (tot - mx) * u, k + 'qty']);
+    const fits = String(p.fits || '');
+    if(/fuel:petrol/.test(fits) && /diesel|ago/i.test(v.fuelType || '')) out.push([3, 'Part does not fit this vehicle', p.name + ' on a diesel vehicle', amt, k + 'fit']);
+    if(/trans:manual/.test(fits) && /auto/i.test(sp.trans)) out.push([3, 'Part does not fit this vehicle', p.name + ' on an automatic vehicle', amt, k + 'fit']);
+    const models = fits.replace(/(fuel|trans):\w+/g, '').split(/[,;]/).map(x => lc(x.trim())).filter(Boolean);
+    if(models.length && v.model && !models.some(m => lc(v.model).includes(m))) out.push([2, 'Part not listed for this model', p.name + ' is listed for ' + models.join(', ') + ' — ' + (v.model || ''), 0, k + 'model']);
+    if(u > 0){ const hist = (book[p.id] || []).filter(h => !(h.svc === s.id && h.i === i)), same = hist.filter(h => h.model && h.model === lc(v.model || '')).map(h => h.unit), all = hist.map(h => h.unit);
+      if(same.length >= 3 && u > median(same) * 1.25) out.push([2, 'Price above the same model', nm + ' ' + money(u) + ' — usually ' + money(median(same)) + ' on ' + (v.model || 'this model') + ' (' + same.length + ' purchases)', (u - median(same)) * q, k + 'pmodel']);
+      else if(all.length >= 3 && u > median(all) * 1.4) out.push([3, 'Excessive price', nm + ' ' + money(u) + ' — fleet history ' + money(median(all)) + ' (' + all.length + ' purchases)', (u - median(all)) * q, k + 'phist']);
+      if(N(p.benchmark) && u > N(p.benchmark) * 1.2) out.push([2, 'Above the benchmark price', nm + ' ' + money(u) + ' — benchmark ' + money(p.benchmark), (u - N(p.benchmark)) * q, k + 'pbench']); }
+    // the same part on this vehicle before
+    const prevJobs = vlist('fservice', s.vehicleId).filter(o => o.id !== s.id && o.date <= s.date && (o.lines || []).some(x => x.partId === p.id)).sort((a, b) => String(b.date).localeCompare(String(a.date))), prev = prevJobs[0];
+    if(prev){ const pl = prev.lines.find(x => x.partId === p.id), wm = N(pl.warrantyMonths) || N(p.warrantyMonths), days = (new Date(s.date) - new Date(prev.date)) / 864e5, km = N(s.km) && N(prev.km) ? N(s.km) - N(prev.km) : null;
+      if(wm && s.date <= addMonths(prev.date, wm)) out.push([3, 'Replaced again under warranty', p.name + ' fitted on ' + fmtDate(prev.date) + ' by ' + (prev.vendor || '') + ' with ' + wm + ' months warranty — claim it', amt, k + 'warr']);
+      else if((N(p.lifeKm) && km != null && km < N(p.lifeKm) * .5) || (N(p.lifeMonths) && days < N(p.lifeMonths) * 30.4 * .5 && (km == null || !N(p.lifeKm) || km < N(p.lifeKm) * .5)))
+        out.push([2, 'Replaced too early', p.name + ' last replaced ' + fmtDate(prev.date) + (km != null ? ' (' + nf(km) + ' km ago)' : ' (' + Math.round(days) + ' days ago)') + ' — expected life ' + [N(p.lifeKm) ? nf(p.lifeKm) + ' km' : '', N(p.lifeMonths) ? p.lifeMonths + ' months' : ''].filter(Boolean).join(' / '), 0, k + 'early']); }
+  });
+  // estimate (quotation lines) against the final invoice
+  const qt = s.quoteId ? Store.get('fquote', s.quoteId) : null, ql = qt && qt.lines || [];
+  if(ql.length && lines.length){ lines.forEach((l, i) => { const m = ql.find(x => (l.partId && x.partId === l.partId) || norm(x.desc) === norm(l.desc)), amt = N(l.qty) * N(l.unit), k = 'L' + i + ':';
+      if(!m && amt > 0) out.push([2, 'Not on the approved quotation', (l.desc || 'line ' + (i + 1)) + ' (' + money(amt) + ') was added after the quotation', amt, k + 'noquote']);
+      else if(m && (N(l.qty) > N(m.qty) * 1.001 || N(l.unit) > N(m.unit) * 1.02)) out.push([2, 'Above the quotation line', (l.desc || '') + ': ' + nf(l.qty, 1) + ' × ' + money(l.unit) + ' against ' + nf(m.qty, 1) + ' × ' + money(m.unit) + ' quoted', amt - N(m.qty) * N(m.unit), k + 'overq']); }); }
+  if(!lines.length && N(s.cost) >= N((Store.setting().prepay || {}).itemiseOver || 50000) && s.vendor !== 'In-house') out.push([1, 'Invoice not itemised', 'Add the lines (parts, labour) so prices, quantities and service life can be checked', 0, 'noitems']);
+  return out;
+}
+// keys for the job-level findings of v9.3, with what can be recovered
+function jobFlagKey(f){ return {'Invoice above the quotation':'overquote', 'Invoice number used twice':'dupref', 'Possible duplicate':'dup', 'Paid during a warranty':'warranty', 'Repeat repair':'repeat', 'Unusually expensive':'expensive', 'No invoice':'noinv', 'Parts + labour do not add up':'pl'}[f[1]] || lc(f[1]).replace(/\W+/g, ''); }
+function jobRecover(s, f){ const k = jobFlagKey(f), q = quoteOf(s); return k === 'overquote' && q ? N(s.cost) - q.amount : ['dupref', 'dup', 'warranty'].includes(k) ? N(s.cost) : 0; }
+if(typeof maAudit === 'function'){
+  maAudit = (orig => function(f, t){
+    const base = orig.apply(this, arguments), byId = {}; base.forEach(a => byId[a.svc.id] = a);
+    maJobs(f, t).forEach(s => {
+      const lf = lineFlags(s); let a = byId[s.id];
+      if(a) a.flags = a.flags.map(x => x.length >= 5 ? x : [x[0], x[1], x[2], jobRecover(s, x), jobFlagKey(x)]);
+      if(!lf.length) return;
+      if(!a){ a = byId[s.id] = {svc:s, flags:[], ok:!!s.auditOk}; base.push(a); }
+      a.flags = a.flags.concat(lf).sort((x, y) => y[0] - x[0]); a.sev = Math.max(...a.flags.map(x => x[0]));
+    });
+    base.forEach(a => { const st = a.svc.findings || {}; a.open = a.flags.filter(x => x[0] >= 2 && !['accepted', 'recovered', 'written off'].includes((st[x[4]] || {}).status)).length;
+      a.recoverable = a.flags.reduce((s2, x) => s2 + Math.max(0, N(x[3])), 0); a.ok = a.ok || (a.flags.some(x => x[0] >= 2) && !a.open); });
+    return base.sort((a, b) => (a.ok - b.ok) || b.sev - a.sev || String(b.svc.date).localeCompare(String(a.svc.date)));
+  })(maAudit);
+}
+
+/* ---------- exception register and cost recovery ---------- */
+const FIND_ST = [['open', 'Open'], ['recovery', 'Recovery requested'], ['recovered', 'Recovered'], ['accepted', 'Accepted (justified)'], ['written off', 'Written off']];
+function registerRows(f, t){ const out = []; maAudit(f, t).forEach(a => a.flags.filter(x => x[0] >= 2).forEach(x => { const st = (a.svc.findings || {})[x[4]] || {}; out.push({svc:a.svc, flag:x, key:x[4], status:st.status || 'open', recover:st.recover != null ? N(st.recover) : Math.max(0, N(x[3])), recovered:N(st.recovered), note:st.note || '', by:st.by || '', at:st.at || ''}); })); return out; }
+function resolveFinding(id, key, flag){
+  const s = Store.get('fservice', id); if(!s) return; const st = (s.findings || {})[key] || {};
+  formModal('Finding — ' + flag[1], [{k:'_i', type:'html', html:`<p class="rf-note">${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} ${esc(s.ref || '')} · ${esc(fmtDate(s.date))}<br>${esc(flag[2])}</p>`},
+    {k:'status', label:'Status', type:'select', opts:FIND_ST}, {k:'recover', label:'Amount to recover (' + curSym() + ')', type:'number', half:true}, {k:'recovered', label:'Recovered so far (' + curSym() + ')', type:'number', half:true}, {k:'note', label:'Note (what was agreed, credit note no., etc.)', type:'textarea', rows:2}],
+    {status:st.status || 'open', recover:st.recover != null ? st.recover : Math.round(Math.max(0, N(flag[3]))), recovered:st.recovered || '', note:st.note || ''},
+    v => { if(v.status === 'recovered' && !(N(v.recovered) > 0)) throw new Error('Enter the amount recovered.'); const x = Store.get('fservice', id);
+      Store.put('fservice', Object.assign({}, x, {findings:Object.assign({}, x.findings || {}, {[key]:{status:v.status, recover:N(v.recover), recovered:N(v.recovered), note:v.note, by:myName() || '', at:nowIso()}})})); toast('Saved.'); renderFleetReports(); });
+}
+
+/* ---------- workshop overcharging analysis ---------- */
+function workshopScores(f, t){
+  const jobs = maJobs(f, t), aud = {}, book = priceBook(); maAudit(f, t).forEach(a => aud[a.svc.id] = a); const g = {};
+  jobs.forEach(s => { const k = s.vendor || '—', x = g[k] = g[k] || {k, n:0, spend:0, flagged:0, idx:[], excess:0, recovered:0, repeat:0, warranty:0};
+    x.n++; x.spend += N(s.cost); const a = aud[s.id]; if(a && a.flags.some(y => y[0] >= 2)){ x.flagged++; x.excess += a.recoverable || 0; }
+    if(a && a.flags.some(y => y[1] === 'Repeat repair')) x.repeat++; if(a && a.flags.some(y => /warranty/i.test(y[1]))) x.warranty++;
+    Object.values(s.findings || {}).forEach(st => { x.recovered += N(st.recovered); });
+    (s.lines || []).forEach((l, i) => { if(!l.partId || !(N(l.unit) > 0)) return; const h = (book[l.partId] || []).filter(z => !(z.svc === s.id && z.i === i)).map(z => z.unit); if(h.length >= 3) x.idx.push(N(l.unit) / median(h)); }); });
+  return Object.values(g).map(x => { const pi = x.idx.length ? x.idx.reduce((a, b) => a + b, 0) / x.idx.length : null, fr = x.n ? x.flagged / x.n : 0;
+    x.priceIndex = pi; x.flagRate = fr; x.grade = fr > .4 || (pi && pi > 1.25) ? 'D' : fr > .25 || (pi && pi > 1.12) ? 'C' : fr > .1 || (pi && pi > 1.05) ? 'B' : 'A'; return x; }).sort((a, b) => b.excess - a.excess || b.spend - a.spend);
+}
+
+/* ---------- component service life per vehicle ---------- */
+function componentLife(t){
+  const km = curKm(t.id), out = [];
+  pcList().filter(p => p.cat !== 'Labour' && (N(p.lifeKm) || N(p.lifeMonths))).forEach(p => {
+    const last = vlist('fservice', t.id).filter(s => (s.lines || []).some(l => l.partId === p.id)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]; if(!last) return;
+    const kmUsed = N(last.km) && km ? km - N(last.km) : null, moUsed = (new Date(today()) - new Date(last.date)) / 864e5 / 30.4;
+    const pctKm = N(p.lifeKm) && kmUsed != null ? kmUsed / N(p.lifeKm) : 0, pctMo = N(p.lifeMonths) ? moUsed / N(p.lifeMonths) : 0, pct = Math.max(pctKm, pctMo);
+    out.push({p, last, kmUsed, moUsed, pct, state:pct >= 1 ? 'due' : pct >= .85 ? 'soon' : 'ok'}); });
+  return out.sort((a, b) => b.pct - a.pct);
+}
+
+/* ---------- itemise an invoice or quotation ---------- */
+function itemise(kind, id){
+  const rec = Store.get(kind, id); if(!rec) return; const v = fv(rec.vehicleId) || {}; let lines = (rec.lines || []).map(l => Object.assign({}, l));
+  const total = kind === 'fquote' ? N(rec.amount) : N(rec.cost), opts = pcList().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const box = modal(`<h2 style="margin-top:0">🧾 Itemise ${kind === 'fquote' ? 'quotation' : 'invoice'}</h2><p class="rf-note">${esc(fvShort(v))} ${esc(v.model || '')} · ${esc(rec.vendor || '')} ${esc(rec.ref || '')} · total ${money(total)}</p>
+    ${((kind === 'fquote' ? rec.photos : rec.invoicePhotos) || []).length ? `<details><summary class="rf-note">📷 Show the ${kind === 'fquote' ? 'quotation' : 'invoice'}</summary>${((kind === 'fquote' ? rec.photos : rec.invoicePhotos) || []).map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin:4px 0;border:1px solid #ddd">`).join('')}</details>` : ''}
+    <div id="itRows"></div><div class="rf-tools"><button class="rf-btn grey" id="itAdd">＋ Line</button><button class="rf-btn grey" id="itPasteB">📋 Paste lines</button></div>
+    <div id="itPasteF" style="display:none"><textarea id="itPaste" rows="4" placeholder="One line each: 2 x Brake pads @ 15000&#10;or: Engine oil, 6, 4500&#10;or: Labour brake pads 1.5 h @ 8000"></textarea><div class="rf-tools"><button class="rf-btn grey" id="itPasteGo">Add these lines</button></div></div>
+    ${kind === 'fservice' ? `<div class="field"><label for="itVat">VAT / tax on the invoice (${esc(curSym())})</label><input id="itVat" type="number" value="${esc(String(rec.vat || ''))}"></div>` : ''}
+    <p class="rf-note" id="itSum"></p><div class="rf-tools"><button class="rf-btn green" id="itSave">Save lines</button><button class="rf-btn grey" id="itX">Cancel</button></div>`);
+  const q = s => box.querySelector(s);
+  const draw = () => { q('#itRows').innerHTML = lines.map((l, i) => `<div class="rf-row" style="padding:6px"><div class="field" style="margin:0"><input data-itd="${i}" value="${esc(l.desc || '')}" placeholder="Description as on the invoice"></div>
+      <div class="grid2" style="gap:4px"><select data-itp="${i}"><option value="">— not in catalogue —</option>${opts}</select><select data-itk="${i}"><option value="part">Part</option><option value="labour">Labour</option><option value="other">Other</option></select></div>
+      <div class="grid2" style="gap:4px;grid-template-columns:1fr 1fr 1fr 34px"><input data-itq="${i}" type="number" step="any" value="${esc(String(l.qty == null ? 1 : l.qty))}" placeholder="Qty"><input data-itu="${i}" type="number" step="any" value="${esc(String(l.unit || ''))}" placeholder="Unit price"><input data-itw="${i}" type="number" value="${esc(String(l.warrantyMonths || ''))}" placeholder="Warranty mo"><button class="rf-btn grey sm" data-itx="${i}">✕</button></div></div>`).join('') || '<p class="rf-note">No lines yet.</p>';
+    lines.forEach((l, i) => { const ps = q(`[data-itp="${i}"]`), ks = q(`[data-itk="${i}"]`); if(ps) ps.value = l.partId || ''; if(ks) ks.value = lineKind(l); });
+    const sum = lines.reduce((a, l) => a + N(l.qty) * N(l.unit), 0), vat = q('#itVat') ? N(q('#itVat').value) : 0;
+    q('#itSum').innerHTML = 'Lines ' + money(sum) + (vat ? ' + VAT ' + money(vat) : '') + ' = <b>' + money(sum + vat) + '</b> · ' + (kind === 'fquote' ? 'quotation' : 'invoice') + ' ' + money(total) + (Math.abs(sum + vat - total) > Math.max(100, total * .01) ? ' <b style="color:#b45309">— does not match</b>' : ' ✓');
+    box.querySelectorAll('[data-itd]').forEach(e => e.onchange = () => { const i = N(e.dataset.itd); lines[i].desc = e.value; if(!lines[i].partId){ const m = pcMatch(e.value); if(m){ lines[i].partId = m.id; if(m.cat === 'Labour') lines[i].kind = 'labour'; } } draw(); });
+    box.querySelectorAll('[data-itp]').forEach(e => e.onchange = () => { const i = N(e.dataset.itp); lines[i].partId = e.value; const p = Store.get('fpcat', e.value); if(p && p.cat === 'Labour') lines[i].kind = 'labour'; draw(); });
+    box.querySelectorAll('[data-itk]').forEach(e => e.onchange = () => { lines[N(e.dataset.itk)].kind = e.value; });
+    [['itq', 'qty'], ['itu', 'unit'], ['itw', 'warrantyMonths']].forEach(([a, f]) => box.querySelectorAll(`[data-${a}]`).forEach(e => e.onchange = () => { lines[N(e.dataset[a])][f] = e.value === '' ? '' : N(e.value); draw(); }));
+    box.querySelectorAll('[data-itx]').forEach(e => e.onclick = () => { lines.splice(N(e.dataset.itx), 1); draw(); });
+  };
+  q('#itAdd').onclick = () => { lines.push({desc:'', qty:1, unit:''}); draw(); };
+  q('#itPasteB').onclick = () => { q('#itPasteF').style.display = ''; };
+  q('#itPasteGo').onclick = () => { q('#itPaste').value.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => { const l = parseLine(x); if(l) lines.push(l); }); q('#itPaste').value = ''; q('#itPasteF').style.display = 'none'; draw(); };
+  if(q('#itVat')) q('#itVat').oninput = draw;
+  q('#itX').onclick = closeModal;
+  q('#itSave').onclick = () => { const L = lines.filter(l => String(l.desc || '').trim() || l.partId).map(l => ({desc:String(l.desc || '').trim() || ((Store.get('fpcat', l.partId) || {}).name || ''), partId:l.partId || '', kind:lineKind(l), qty:N(l.qty) || 1, unit:N(l.unit), warrantyMonths:N(l.warrantyMonths) || ''}));
+    const x = Store.get(kind, id), extra = {lines:L}; if(kind === 'fservice'){ extra.vat = q('#itVat') ? N(q('#itVat').value) || '' : ''; const parts = L.filter(l => l.kind === 'part').reduce((a, l) => a + l.qty * l.unit, 0), lab = L.filter(l => l.kind === 'labour').reduce((a, l) => a + l.qty * l.unit, 0); if(parts) extra.partsCost = parts; if(lab) extra.labourCost = lab; }
+    Store.put(kind, Object.assign({}, x, extra)); closeModal(); const fl = kind === 'fservice' ? lineFlags(Object.assign({}, x, extra)).filter(f => f[0] >= 2) : [];
+    toast(L.length + ' line(s) saved.' + (fl.length ? ' ⚠ ' + fl.length + ' finding(s): ' + fl.slice(0, 2).map(f => f[1]).join('; ') : ''), fl.length > 0); refreshDocs(); };
+  if(!lines.length) lines.push({desc:'', qty:1, unit:''}); draw();
+}
+function parseLine(x){
+  let m = x.match(/^\s*([\d.]+)\s*(?:x|×|pcs?|nos?|units?|l|litres?|ltrs?)?\s+(.+?)\s*(?:@|at|x|×)\s*([\d,]+(?:\.\d+)?)\s*$/i);
+  if(m) return mk(m[2], m[1], m[3]);
+  m = x.match(/^(.+?)\s+([\d.]+)\s*(?:h|hrs?|hours?)\s*(?:@|at|x|×)\s*([\d,]+(?:\.\d+)?)\s*$/i); if(m){ const l = mk(m[1], m[2], m[3]); l.kind = 'labour'; return l; }
+  const c = x.split(/[,;\t]/).map(s => s.trim()); if(c.length >= 3 && isFinite(N(c[1])) && isFinite(N(String(c[2]).replace(/,/g, '')))) return mk(c[0], c[1], c[2]);
+  m = x.match(/^(.+?)\s+([\d,]+(?:\.\d+)?)\s*$/); if(m) return mk(m[1], 1, m[2]);
+  return null;
+  function mk(d, qty, unit){ const p = pcMatch(d), l = {desc:d.trim(), qty:N(qty) || 1, unit:N(String(unit).replace(/,/g, '')), partId:p ? p.id : ''}; if(p && p.cat === 'Labour') l.kind = 'labour'; else if(/labou?r|workmanship/i.test(d)) l.kind = 'labour'; return l; }
+}
+
+/* ---------- VIN decoding ---------- */
+// uses the workshop app's VIN table (decodeVin) for make and model year, then NHTSA vPIC online for the rest
+function vinLocal(vin){
+  const v = String(vin || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if(v.length !== 17 || /[IOQ]/.test(v)) return {ok:false, msg:'A VIN has 17 letters and digits (no I, O or Q). Older and some locally assembled vehicles have a shorter chassis number that cannot be decoded.'};
+  const d = decodeVin(v) || {}; return {ok:true, vin:v, make:d.make || '', year:N(d.year) || ''};
+}
+async function vinDecode(vin){
+  const loc = vinLocal(vin); if(!loc.ok) throw new Error(loc.msg);
+  const out = {make:loc.make, year:loc.year, source:'VIN pattern'};
+  try{ const r = await fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/' + loc.vin + '?format=json' + (loc.year ? '&modelyear=' + loc.year : ''));
+    if(r.ok){ const j = (await r.json()).Results[0] || {}; const g = k => String(j[k] || '').trim();
+      if(g('Make')) out.make = g('Make').replace(/\b\w+/g, w => w[0] + w.slice(1).toLowerCase()); if(g('Model')) out.model = g('Model'); if(g('ModelYear')) out.year = N(g('ModelYear'));
+      if(g('EngineCylinders')) out.cylinders = N(g('EngineCylinders')); if(g('DisplacementL')) out.engine = N(g('DisplacementL')).toFixed(1) + ' L' + (g('EngineModel') ? ' ' + g('EngineModel') : '');
+      if(g('FuelTypePrimary')) out.fuel = /diesel/i.test(g('FuelTypePrimary')) ? 'Diesel (AGO)' : /gasoline|petrol/i.test(g('FuelTypePrimary')) ? 'Petrol (PMS)' : '';
+      if(g('TransmissionStyle')) out.transmission = /manual/i.test(g('TransmissionStyle')) ? 'manual' : /auto|cvt/i.test(g('TransmissionStyle')) ? 'auto' : '';
+      if(g('BodyClass')) out.body = g('BodyClass'); out.source = 'NHTSA vPIC'; } }catch(e){ out.offline = true; }
+  return out;
+}
+
+/* ---------- catalogue & vehicle specifications screen (Service → 🔩 Parts) ---------- */
+let pcQ = '';
+function renderCatalogue(v, bar){
+  const L = pcList().filter(p => !pcQ || norm([p.name].concat(p.aliases || []).join(' ') + ' ' + p.cat).includes(lc(pcQ))), vs = fvList();
+  v.innerHTML = bar + `<div class="card" id="pcMain"><h2 class="red">🔩 PARTS CATALOGUE &amp; VEHICLE SPECIFICATIONS</h2><p class="rf-note">Standard names and aliases let the auditor recognise invoice lines (“5W-30”, “Mobil oil” → Engine oil). Service life, warranty, benchmark price and quantity rules drive the checks. ${Store.list('fpcat').some(p => p.starter) ? '<b>Starter values</b> come from common service schedules — check them against your vehicles\' manuals and mark each part verified.' : ''}</p>
+    <div class="rf-tools">${Store.list('fpcat').length ? '' : '<button class="rf-btn green" id="pcSeed">Load the starter catalogue</button>'}<button class="rf-btn green" id="pcAdd">＋ Part</button><input id="pcFind" placeholder="Search parts or aliases" value="${esc(pcQ)}" style="flex:1;min-width:140px"></div>
+    ${PC_CATS.filter(c => L.some(p => p.cat === c)).map(c => `<h3 class="fl-h3">${esc(c)}</h3>` + L.filter(p => p.cat === c).map(p => `<div class="rf-row" data-pce="${esc(p.id)}" style="cursor:pointer"><div class="t"><span>${p.verified ? '✅ ' : ''}<b>${esc(p.name)}</b> <span class="rf-note">${esc(p.unit || '')}</span></span><span>${N(p.benchmark) ? money(p.benchmark) : ''}</span></div>
+      <div class="m">${p.cat === 'Labour' ? 'Standard ' + nf(stdHours(p), 1) + ' h' : [N(p.lifeKm) ? 'life ' + nf(p.lifeKm) + ' km' : '', N(p.lifeMonths) ? p.lifeMonths + ' months' : '', N(p.warrantyMonths) ? 'warranty ' + p.warrantyMonths + ' mo' : '', p.rule ? 'max: ' + esc(String(p.rule).replace('oilCap', 'oil capacity').replace('atfCap', 'gearbox capacity').replace('coolantCap', 'coolant capacity').replace('axles2', '2 per axle').replace('axles', '1 per axle').replace('max:', '')) : '', p.fits ? 'fits: ' + esc(p.fits) : ''].filter(Boolean).join(' · ')}<br><span class="rf-note">${esc((p.aliases || []).slice(0, 8).join(', '))}</span></div></div>`).join('')).join('') || '<p class="rf-note">No parts yet.</p>'}</div>
+  <div class="card"><h2>🚚 VEHICLE SPECIFICATIONS</h2><p class="rf-note">Capacities and counts are used to check quantities (oil litres, plugs, pads, tyres). Without them typical values are used and findings say so.</p>
+    ${vs.map(t => { const sp = specOf(t); return `<div class="rf-row"><div class="t"><span><b>${esc(fvShort(t))}</b> ${esc(t.model || '')} ${t.year ? esc(t.year) : ''}</span><span>${sp.known ? '✅' : '⚪ typical values'}</span></div><div class="m">Oil ${nf(sp.oilCap, 1)} L · gearbox ${nf(sp.atfCap, 1)} L · coolant ${nf(sp.coolantCap, 1)} L · ${sp.cylinders} cyl · ${sp.axles} axles · ${sp.tyres} tyres · ${esc(sp.trans || 'transmission ?')}${t.vin ? ' · VIN ' + esc(t.vin) : ''}</div><div class="rf-tools"><button class="rf-btn grey" data-pcv="${esc(t.id)}">Edit specification</button><button class="rf-btn grey" data-pcl="${esc(t.id)}">Component life</button></div></div>`; }).join('') || '<p class="rf-note">Add vehicles first.</p>'}</div>`;
+  if($('pcSeed')) $('pcSeed').onclick = () => { toast(pcSeed() + ' parts added.'); renderFleetService(); };
+  $('pcAdd').onclick = () => editPart2(); const fi = $('pcFind'); fi.oninput = () => { pcQ = fi.value; clearTimeout(fi._t); fi._t = setTimeout(() => { renderFleetService(); const n = $('pcFind'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); };
+  bind(v, '[data-pce]', 'click', el => editPart2(el.dataset.pce)); bind(v, '[data-pcv]', 'click', el => editSpec(el.dataset.pcv)); bind(v, '[data-pcl]', 'click', el => showComponentLife(el.dataset.pcl));
+}
+function editPart2(id){
+  const p = id ? Store.get('fpcat', id) : {cat:'Filters', unit:'pc', rule:''};
+  formModal(id ? 'Edit catalogue part' : 'Add catalogue part', [{k:'name', label:'Standard name', req:true}, {k:'cat', label:'Category', type:'select', opts:PC_CATS, half:true}, {k:'unit', label:'Unit', type:'select', opts:[['pc', 'piece'], ['set', 'set'], ['L', 'litre'], ['h', 'hour (labour)'], ['kg', 'kg']], half:true},
+    {k:'aliases', label:'Aliases — other names on invoices, comma-separated', type:'textarea', rows:2}, {k:'lifeKm', label:'Service life (km)', type:'number', half:true}, {k:'lifeMonths', label:'Service life (months)', type:'number', half:true},
+    {k:'warrantyMonths', label:'Warranty (months)', type:'number', half:true}, {k:'benchmark', label:'Benchmark price (' + curSym() + ')', type:'number', half:true},
+    {k:'rule', label:'Quantity rule', type:'select', opts:[['', 'none'], ['oilCap', 'engine oil capacity'], ['atfCap', 'gearbox oil capacity'], ['coolantCap', 'coolant capacity'], ['cylinders', 'one per cylinder'], ['axles', 'one set per axle'], ['axles2', 'two per axle'], ['tyres', 'tyres incl. spare'], ['batteries', 'number of batteries'], ['max:1', 'at most 1'], ['max:2', 'at most 2'], ['max:3', 'at most 3'], ['max:4', 'at most 4'], ['std:1', 'labour: 1 h standard'], ['std:1.5', 'labour: 1.5 h'], ['std:2', 'labour: 2 h'], ['std:4', 'labour: 4 h'], ['std:6', 'labour: 6 h']].concat(p.rule && !/^(oilCap|atfCap|coolantCap|cylinders|axles2?|tyres|batteries|max:[1-4]|std:(1|1\.5|2|4|6))$/.test(p.rule) ? [[p.rule, p.rule]] : [])},
+    {k:'fits', label:'Fits only (models, comma-separated; or fuel:petrol / trans:manual)', ph:'e.g. Hilux, Hiace'}, {k:'verified', label:'Verified against the manufacturer\'s data', type:'check'}],
+    Object.assign({}, p, {aliases:(p.aliases || []).join(', ')}), v => { Store.put('fpcat', Object.assign({}, p, v, {aliases:String(v.aliases || '').split(',').map(x => x.trim()).filter(Boolean), starter:p.starter && !v.verified})); toast('Saved.'); renderFleetService(); },
+    id ? {label:'Delete', fn:() => { if(!confirm('Delete this part from the catalogue?')) return false; Store.remove('fpcat', id); renderFleetService(); }} : null);
+}
+function editSpec(vid){
+  const t = fv(vid); if(!t) return;
+  formModal('Specification — ' + fvShort(t), [{k:'vin', label:'VIN / chassis no.'}, {k:'_dec', type:'html', html:'<div class="rf-tools"><button type="button" class="rf-btn grey" id="spVin">🔎 Decode VIN</button></div><p class="rf-note" id="spVinR"></p>'},
+    {k:'model', label:'Make & model', half:true}, {k:'year', label:'Year', type:'number', half:true}, {k:'engine', label:'Engine', half:true, ph:'e.g. 2.5 L 2KD-FTV'}, {k:'transmission', label:'Transmission', type:'select', opts:[['', '—'], ['manual', 'Manual'], ['auto', 'Automatic']], half:true},
+    {k:'engineOilL', label:'Engine oil capacity with filter (L)', type:'number', half:true}, {k:'atfL', label:'Gearbox oil (L)', type:'number', half:true}, {k:'coolantL', label:'Coolant (L)', type:'number', half:true}, {k:'cylinders', label:'Cylinders', type:'number', half:true},
+    {k:'axles', label:'Axles', type:'number', half:true}, {k:'tyreCount', label:'Tyres on the road', type:'number', half:true}, {k:'batteries', label:'Batteries', type:'number', half:true}],
+    t, v => { Store.put('truck', Object.assign({}, fv(vid), v)); toast('Specification saved.'); renderFleetService(); });
+  const b = $('spVin'); if(b) b.onclick = async () => { const f = document.querySelector('#rfModal [id^="rfF_"]'), out = $('spVinR'); out.textContent = 'Decoding…';
+    try{ const d = await vinDecode(f.value); const set = (label, val) => { if(!val) return; const lab = [...document.querySelectorAll('#rfModal label')].find(l => l.textContent.trim().startsWith(label)); const inp = lab && document.getElementById(lab.htmlFor); if(inp && !inp.value) inp.value = val; };
+      set('Make & model', [d.make, d.model].filter(Boolean).join(' ')); set('Year', d.year); set('Engine', d.engine); set('Cylinders', d.cylinders); set('Transmission', d.transmission);
+      out.innerHTML = '✓ ' + esc([d.make, d.model, d.year, d.engine, d.body].filter(Boolean).join(' · ') || 'Decoded') + ' <span class="rf-note">(' + esc(d.source) + (d.offline ? ', offline: make and year only' : '') + ')</span>'; }catch(e){ out.textContent = e.message; } };
+}
+function showComponentLife(vid){
+  const t = fv(vid), L = t ? componentLife(t) : [];
+  modal(`<h2 style="margin-top:0">Component life — ${esc(fvShort(t))}</h2>${L.length ? `<table class="rf-table"><tr><th>Part</th><th>Fitted</th><th class="n">Used</th><th>State</th></tr>${L.map(c => `<tr><td>${esc(c.p.name)}</td><td>${esc(fmtDate(c.last.date))}<br><span class="rf-note">${esc(c.last.vendor || '')}</span></td><td class="n">${c.kmUsed != null ? nf(c.kmUsed) + ' km<br>' : ''}${nf(c.moUsed, 1)} mo</td><td>${c.state === 'due' ? '🔴 due' : c.state === 'soon' ? '🟠 soon' : '🟢 ' + Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : '<p class="rf-note">No itemised invoices with catalogue parts for this vehicle yet.</p>'}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+}
+
+/* ---------- monthly technical audit report for one vehicle ---------- */
+function vehicleAuditHtml(vid, m){
+  const t = fv(vid) || {}, [f, tt] = maRange(1, m), jobs = vlist('fservice', vid).filter(s => fInR(s.date, f, tt) && N(s.cost) > 0).sort((a, b) => String(a.date).localeCompare(String(b.date))), aud = {}; maAudit(f, tt).forEach(a => aud[a.svc.id] = a);
+  const per = MA_WINDOWS.map(([n]) => { const [a, b] = maRange(n, m); return vlist('fservice', vid).filter(s => fInR(s.date, a, b)).reduce((x, s) => x + N(s.cost), 0) / n; }), sp = specOf(t), life = componentLife(t), b = brandVals();
+  const td = 'style="border:1px solid #ccc;padding:3px 5px;font-size:10.5px;vertical-align:top"', th = 'style="border:1px solid #999;padding:3px 5px;font-size:10.5px;background:#1F3864;color:#fff;text-align:left"';
+  return `<div style="font-family:Arial,sans-serif;color:#111;page-break-after:always"><div style="border-bottom:3px solid #1F3864;padding-bottom:4px;display:flex;justify-content:space-between"><div><b style="font-size:15px;color:#1F3864">${esc(b.bizFull || b.biz || '')}</b><br><span style="font-size:11px">Monthly technical audit — ${esc(fvShort(t))} ${esc(t.model || '')} ${t.year ? esc(t.year) : ''} — ${esc(periodOf('month', m).label)}</span></div><div style="font-size:10px;text-align:right">VIN ${esc(t.vin || '—')}<br>Odometer ${nf(curKm(vid))} km</div></div>
+    <p style="font-size:11px">Spend this month <b>${money(per[0])}</b> · 3-month average ${money(per[1])} · 6-month ${money(per[2])} · 12-month ${money(per[3])}. Oil ${nf(sp.oilCap, 1)} L · ${sp.cylinders} cyl · ${sp.axles} axles${sp.known ? '' : ' (typical values)'}.</p>
+    ${jobs.map(s => { const a = aud[s.id]; return `<div style="margin:6px 0 10px"><b style="font-size:11.5px">${esc(fmtDate(s.date))} · ${esc(s.type || '')} · ${esc(s.vendor || '')} ${esc(s.ref || '')} · ${money(s.cost)} · ${esc(invoiceSource(s))}</b>
+      ${(s.lines || []).length ? `<table style="border-collapse:collapse;width:100%;margin-top:3px"><tr><th ${th}>Line</th><th ${th}>Catalogue</th><th ${th}>Qty</th><th ${th}>Unit</th><th ${th}>Amount</th></tr>${s.lines.map(l => `<tr><td ${td}>${esc(l.desc)}</td><td ${td}>${esc((Store.get('fpcat', l.partId) || {}).name || '—')}</td><td ${td}>${nf(l.qty, 1)}</td><td ${td}>${money(l.unit)}</td><td ${td}>${money(N(l.qty) * N(l.unit))}</td></tr>`).join('')}</table>` : '<div style="font-size:10.5px">Not itemised.</div>'}
+      ${a && a.flags.length ? '<ul style="margin:3px 0 0 16px;padding:0;font-size:10.5px">' + a.flags.map(x => `<li><b>${esc(x[1])}</b> — ${esc(x[2])}${N(x[3]) > 0 ? ' (recoverable ' + money(x[3]) + ')' : ''}${((s.findings || {})[x[4]] || {}).status ? ' — <i>' + esc(s.findings[x[4]].status) + '</i>' : ''}</li>`).join('') + '</ul>' : '<div style="font-size:10.5px">No findings.</div>'}</div>`; }).join('') || '<p style="font-size:11px">No maintenance this month.</p>'}
+    ${life.length ? `<b style="font-size:11.5px">Component life</b><table style="border-collapse:collapse;width:100%;margin-top:3px"><tr><th ${th}>Part</th><th ${th}>Fitted</th><th ${th}>Used</th><th ${th}>State</th></tr>${life.map(c => `<tr><td ${td}>${esc(c.p.name)}</td><td ${td}>${esc(fmtDate(c.last.date))}</td><td ${td}>${c.kmUsed != null ? nf(c.kmUsed) + ' km, ' : ''}${nf(c.moUsed, 1)} months</td><td ${td}>${c.state === 'due' ? 'DUE' : c.state === 'soon' ? 'soon' : Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : ''}</div>`;
+}
+
+if(FLEET){
+  // a new invoice above the threshold waits for the technical audit before it is paid
+  Store.put = (orig => function(kind, o){
+    if(kind === 'fservice' && o && !o.id && !o.payStatus){ const pp = Store.setting().prepay || {}; if(pp.on && N(o.cost) >= N(pp.threshold || 0) && o.vendor !== 'In-house') o = Object.assign({}, o, {payStatus:'awaiting'}); }
+    return orig.apply(this, [kind, o].concat([].slice.call(arguments, 2))); })(Store.put);
+
+  renderFleetService = (orig => function(){
+    const v = $('view-fservice'); if(!v) return; const sg = segState.fservice || 'requests';
+    const items = [['requests', '⚖ Requests'], ['due', 'Due'], ['history', 'History'], ['plans', 'Plans'], ['parts', '📦 Parts']].concat(can('cashier') ? [['docs', '🧾 Quotes & invoices'], ['catalog', '🔩 Catalogue']] : []);
+    if(sg === 'catalog' && can('cashier')) return renderCatalogue(v, seg('fservice', items, 'catalog'));
+    const r = orig.apply(this, arguments); const s0 = v.querySelector('.rf-seg'); if(s0) s0.outerHTML = seg('fservice', items, sg);
+    if(sg === 'docs' && $('qdMain')) addPrepaySection(v);
+    return r; })(renderFleetService);
+
+  renderMaintAudit = (orig => function(v, bar){
+    orig.apply(this, arguments); if(!$('maMain')) return;
+    const [f, t] = maRange(maAuditWin, maMonth), reg = registerRows(f, t), ws = workshopScores(...maRange(12, maMonth)), sum = k => reg.filter(r => r.status === k).reduce((a, r) => a + (k === 'recovered' ? r.recovered : r.recover), 0);
+    const ident = reg.reduce((a, r) => a + r.recover, 0), recd = reg.reduce((a, r) => a + r.recovered, 0), awaiting = Store.list('fservice').filter(s => s.payStatus === 'awaiting').length;
+    const host = document.createElement('div');
+    host.innerHTML = `<div class="card" id="maRec"><h2>💰 COST RECOVERY &amp; EXCEPTION REGISTER</h2>
+      ${fleetKpis([['Identified', shortMoney(ident)], ['Recovery requested', shortMoney(sum('recovery'))], ['Recovered', shortMoney(recd), recd ? '' : ''], ['Open findings', reg.filter(r => r.status === 'open').length, reg.some(r => r.status === 'open') ? 'neg' : ''], ['Awaiting pre-payment audit', awaiting, awaiting ? 'neg' : '']])}
+      <div style="overflow-x:auto"><table class="rf-table"><tr><th>Job</th><th>Finding</th><th class="n">To recover</th><th class="n">Recovered</th><th>Status</th></tr>${reg.map(r => `<tr><td>${esc(fmtDate(r.svc.date))}<br>${esc(fvShort(fv(r.svc.vehicleId)))}<br><span class="rf-note">${esc(r.svc.vendor || '')} ${esc(r.svc.ref || '')}</span></td><td><b>${esc(r.flag[1])}</b><br><span class="rf-note">${esc(r.flag[2])}</span></td><td class="n">${r.recover ? money(r.recover) : ''}</td><td class="n">${r.recovered ? money(r.recovered) : ''}</td><td><button class="rf-btn grey sm" data-mar="${esc(r.svc.id + '|' + r.key)}">${esc((FIND_ST.find(s => s[0] === r.status) || FIND_ST[0])[1])}</button></td></tr>`).join('') || '<tr><td colspan="5">No findings in this period.</td></tr>'}</table></div>
+      <div class="rf-tools"><button class="rf-btn grey" id="maRegCsv">⬇ Register CSV</button></div></div>
+      <div class="card" id="maWs"><h2>🏭 WORKSHOP OVERCHARGING ANALYSIS — 12 MONTHS</h2><p class="rf-note">Price index = what the workshop charged for catalogue parts against your fleet's usual price (1.00 = usual). Grade A–D combines the share of jobs with findings and the price index.</p>
+      <div style="overflow-x:auto"><table class="rf-table"><tr><th>Workshop</th><th>Grade</th><th class="n">Jobs</th><th class="n">Spend</th><th class="n">Jobs with findings</th><th class="n">Price index</th><th class="n">Excess found</th><th class="n">Recovered</th></tr>${ws.map(x => `<tr><td>${esc(x.k)}</td><td><b style="color:${{A:'#15803d', B:'#65a30d', C:'#b45309', D:'#b91c1c'}[x.grade]}">${x.grade}</b></td><td class="n">${x.n}</td><td class="n">${money(x.spend)}</td><td class="n">${Math.round(x.flagRate * 100)}%</td><td class="n">${x.priceIndex ? x.priceIndex.toFixed(2) : '—'}</td><td class="n">${x.excess ? money(x.excess) : ''}</td><td class="n">${x.recovered ? money(x.recovered) : ''}</td></tr>`).join('') || '<tr><td colspan="8">No jobs.</td></tr>'}</table></div></div>
+      <div class="card"><h2>🚚 VEHICLE TECHNICAL AUDIT REPORTS</h2><p class="rf-note">One page per vehicle for ${esc(periodOf('month', maMonth).label)}: jobs, invoice lines, findings and component life.</p><div class="rf-tools"><select id="maVsel">${vehOpts().map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select><button class="rf-btn grey" id="maVprint">🖨 This vehicle</button><button class="rf-btn grey" id="maVall">🖨 All vehicles with jobs</button></div></div>
+      <div class="card"><h2>⚙ PRE-PAYMENT AUDIT SETTINGS</h2><p class="rf-note">When on, every new outside invoice at or above the threshold waits for the technical audit (Service → Quotes &amp; invoices) before it can be marked paid.</p><div class="rf-tools"><button class="rf-btn grey" id="maPp">${(Store.setting().prepay || {}).on ? '✅ On — from ' + money((Store.setting().prepay || {}).threshold || 0) : 'Off'} · change</button></div></div>`;
+    const old = v.querySelector('.card h2') && [...v.querySelectorAll('.card')].find(c => /BY WORKSHOP/.test(c.textContent)); if(old) old.replaceWith(host.children[1]);
+    const anchor = [...v.querySelectorAll('.card')].find(c => /TECHNICAL AUDIT \(/.test(c.textContent)); [...host.children].reverse().forEach(c => anchor ? anchor.after(c) : v.appendChild(c));
+    bind(v, '[data-mar]', 'click', el => { const [id, key] = el.dataset.mar.split('|'), r = reg.find(x => x.svc.id === id && x.key === key); if(r) resolveFinding(id, key, r.flag); });
+    $('maRegCsv').onclick = () => downloadCsv('audit_register_' + f + '_' + t + '.csv', [['Date', 'Vehicle', 'Workshop', 'Invoice', 'Amount', 'Finding', 'Detail', 'To recover', 'Recovered', 'Status', 'Note', 'By']].concat(reg.map(r => [r.svc.date, fvShort(fv(r.svc.vehicleId)), r.svc.vendor || '', r.svc.ref || '', N(r.svc.cost), r.flag[1], r.flag[2], r.recover, r.recovered, r.status, r.note, r.by])));
+    $('maVprint').onclick = () => printHtmlDoc(vehicleAuditHtml($('maVsel').value, maMonth), 'Vehicle technical audit');
+    $('maVall').onclick = () => { const [a, b2] = maRange(1, maMonth), ids = [...new Set(maJobs(a, b2).map(s => s.vehicleId))]; if(!ids.length){ toast('No jobs this month.', true); return; } printHtmlDoc(ids.map(id => vehicleAuditHtml(id, maMonth)).join(''), 'Vehicle technical audits ' + periodOf('month', maMonth).label); };
+    $('maPp').onclick = () => { const pp = Store.setting().prepay || {}; formModal('Pre-payment technical audit', [{k:'on', label:'Hold outside invoices for audit before payment', type:'check'}, {k:'threshold', label:'From invoice amount (' + curSym() + ')', type:'number'}, {k:'itemiseOver', label:'Ask for itemised invoices from (' + curSym() + ')', type:'number'}], {on:!!pp.on, threshold:pp.threshold || 0, itemiseOver:pp.itemiseOver || 50000}, x => { if(!can('admin')) throw new Error('Only an admin can change this.'); Store.saveSetting({prepay:{on:x.on, threshold:N(x.threshold), itemiseOver:N(x.itemiseOver) || 50000}}); renderFleetReports(); }); };
+    // audit rows get an Itemise button
+    v.querySelectorAll('[data-mae]').forEach(b => { if(b.parentNode.querySelector('[data-mai]')) return; const x = document.createElement('button'); x.className = 'rf-btn grey'; x.dataset.mai = b.dataset.mae; x.textContent = '🧾 Lines'; x.onclick = () => itemise('fservice', b.dataset.mae); b.after(x); });
+  })(renderMaintAudit);
+
+  maPrintHtml = (orig => function(D, audit){
+    const reg = registerRows(...maRange(1, D.m)), ws = workshopScores(...maRange(12, D.m)), td = 'style="border:1px solid #ccc;padding:4px 6px;font-size:11px"', th = 'style="border:1px solid #999;padding:4px 6px;font-size:11px;background:#1F3864;color:#fff;text-align:left"';
+    return orig.apply(this, arguments).replace(/<\/div>$/, `<h3 style="color:#1F3864;font-size:13px">6. Workshop performance (12 months)</h3><table style="border-collapse:collapse;width:100%"><tr>${['Workshop', 'Grade', 'Jobs', 'Spend', 'Jobs with findings', 'Price index', 'Excess found', 'Recovered'].map(h => `<th ${th}>${h}</th>`).join('')}</tr>${ws.map(x => `<tr><td ${td}>${esc(x.k)}</td><td ${td}><b>${x.grade}</b></td><td ${td}>${x.n}</td><td ${td}>${money(x.spend)}</td><td ${td}>${Math.round(x.flagRate * 100)}%</td><td ${td}>${x.priceIndex ? x.priceIndex.toFixed(2) : '—'}</td><td ${td}>${money(x.excess)}</td><td ${td}>${money(x.recovered)}</td></tr>`).join('')}</table>
+      <h3 style="color:#1F3864;font-size:13px">7. Cost recovery — ${esc(D.label)}</h3><p style="font-size:11px">Identified ${money(reg.reduce((a, r) => a + r.recover, 0))} · requested ${money(reg.filter(r => r.status === 'recovery').reduce((a, r) => a + r.recover, 0))} · recovered ${money(reg.reduce((a, r) => a + r.recovered, 0))} · open findings ${reg.filter(r => r.status === 'open').length}</p></div>`);
+  })(maPrintHtml);
+
+  // Quotes & invoices: pre-payment audit queue and itemise buttons
+  function addPrepaySection(v){
+    const jobs = Store.list('fservice').filter(s => ['awaiting', 'query', 'approved'].includes(s.payStatus)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const card = document.createElement('div'); card.className = 'card'; card.id = 'ppCard';
+    card.innerHTML = `<h2>🛂 PRE-PAYMENT TECHNICAL AUDIT (${jobs.filter(s => s.payStatus === 'awaiting').length})</h2>${jobs.map(s => { const fl = lineFlags(s).concat((maAudit(s.date, s.date).find(a => a.svc.id === s.id) || {flags:[]}).flags.filter(x => !String(x[4] || '').startsWith('L'))).filter(x => x[0] >= 2);
+      return `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} ${esc(s.ref || '')}</span><span>${money(s.cost)}</span></div><div class="m">${esc(fmtDate(s.date))} · ${esc(s.type || '')} · <b>${esc({awaiting:'Awaiting audit', query:'Query raised', approved:'Approved for payment'}[s.payStatus])}</b>${s.payNote ? ' — ' + esc(s.payNote) : ''}<br>${fl.length ? fl.map(x => '⚠ ' + esc(x[1])).join('<br>') : (s.lines || []).length ? '✓ No findings' : 'Not itemised'}</div>
+      <div class="rf-tools"><button class="rf-btn grey" data-ppi="${esc(s.id)}">🧾 Lines</button>${canP('approve') && s.payStatus !== 'approved' ? `<button class="rf-btn green" data-ppa="${esc(s.id)}">Approve for payment</button><button class="rf-btn grey" data-ppq="${esc(s.id)}">Raise query</button>` : ''}${s.payStatus === 'approved' ? `<button class="rf-btn green" data-ppp="${esc(s.id)}">Mark paid</button>` : ''}</div></div>`; }).join('') || '<p class="rf-note">Nothing waiting. Switch the pre-payment audit on in Reports → Maintenance audit.</p>'}`;
+    const first = v.querySelectorAll('.card')[1]; if(first) first.before(card); else v.appendChild(card);
+    const upd = (id, o) => { const s = Store.get('fservice', id); if(s){ Store.put('fservice', Object.assign({}, s, o, {payBy:myName() || '', payAt:nowIso()})); renderFleetService(); } };
+    bind(card, '[data-ppi]', 'click', el => itemise('fservice', el.dataset.ppi));
+    bind(card, '[data-ppa]', 'click', el => { const s = Store.get('fservice', el.dataset.ppa), fl = lineFlags(s).filter(x => x[0] >= 3); if(fl.length && !confirm(fl.length + ' serious finding(s) are open (' + fl.map(x => x[1]).join('; ') + '). Approve anyway?')) return; upd(el.dataset.ppa, {payStatus:'approved'}); });
+    bind(card, '[data-ppq]', 'click', el => { const n = prompt('Query for the workshop (what must be explained or corrected)?', ''); if(n == null || !n.trim()) return; upd(el.dataset.ppq, {payStatus:'query', payNote:n.trim()}); });
+    bind(card, '[data-ppp]', 'click', el => upd(el.dataset.ppp, {payStatus:'paid', paidOn:today()}));
+    v.querySelectorAll('[data-qdv]').forEach(b => { const id = b.dataset.qdv; if(b.parentNode.querySelector('[data-qdl]')) return; const x = document.createElement('button'); x.className = 'rf-btn grey'; x.dataset.qdl = id; x.textContent = '🧾 Lines'; x.onclick = () => itemise('fquote', id); b.after(x); });
+  }
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ const n = Store.list('fservice').filter(s => s.payStatus === 'awaiting').length; if(n && canP('approve')) out.push({sev:2, icon:'🛂', text:n + ' invoice(s) waiting for the pre-payment technical audit', act:['docs', '']}); }catch(e){} return out; })(fleetAlerts);
+}
+Object.assign(window.RF = window.RF || {}, {pcSeed, pcMatch, lineFlags, parseLine, itemise, registerRows, workshopScores, componentLife, vehicleAuditHtml, vinDecode, vinLocal, specOf, resolveFinding});
+/* ===================== PLATFORM: error monitoring, recovery drill, accounting formats (v9.4) =====================
+   • Technical error reports: uncaught errors are kept on the phone (last 50, Setup → App errors) and sent to the
+     Fleet Cloud when one is connected — message, code location, version and screen only; emails, phone numbers
+     and keys are removed first. Robotik Fix sees them grouped (Fleet clients → App errors).
+   • Full recovery drill (Fleet Cloud 9.3): restores the newest snapshot into a scratch table, compares every
+     record and checks every photo — monthly, or on demand from Setup → Audit trail & backups.
+   • QuickBooks Online and Sage Accounting journal files from Reports → Accounting export. */
+const ERRQ_KEY = 'rf3_errq';
+const scrub = t => String(t || '').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, '<email>').replace(/\+?\d[\d\s-]{6,}\d/g, '<number>').replace(/(key|token|apikey|password|pin)=[^&\s"]+/gi, '$1=<hidden>');
+let errSeen = {}, errTimer = null;
+function errQueue(){ try{ return JSON.parse(localStorage.getItem(ERRQ_KEY) || '[]'); }catch(e){ return []; } }
+function errRecord(kind, message, stack){
+  try{ const msg = scrub(message).slice(0, 300); if(!msg || /ResizeObserver loop|Script error\.?$|Load failed|NetworkError|Failed to fetch|AbortError/i.test(msg)) return;
+    const k = msg + '|' + String(stack || '').split('\n')[1]; if(errSeen[k] > 3) return; errSeen[k] = (errSeen[k] || 0) + 1;
+    const q = errQueue(); q.push({kind, message:msg, stack:scrub(stack).slice(0, 1500), version:typeof RF_VERSION !== 'undefined' ? RF_VERSION : '', edition:EDITION, path:location.pathname + (location.hash || '').slice(0, 30), ua:navigator.userAgent.slice(0, 200), at:new Date().toISOString(), sent:false});
+    localStorage.setItem(ERRQ_KEY, JSON.stringify(q.slice(-50))); clearTimeout(errTimer); errTimer = setTimeout(errFlush, 5000); }catch(e){}
+}
+async function errFlush(){
+  const q = errQueue(), todo = q.filter(x => !x.sent).slice(-20); if(!todo.length || navigator.onLine === false) return;
+  const items = todo.map(({kind, message, stack, version, edition, path, ua}) => ({kind, message, stack, version, edition, path, ua}));
+  try{
+    if(typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud) await Cloud.rest('POST', 'rpc/fc_error_log', {p_items:items});
+    else if(typeof fcHqCfg === 'function' && fcHqCfg('fleet').url && fcHqCfg('fleet').key) await fcRpc(fcHqCfg('fleet'), 'fc_error_log', {p_items:items});
+    else return;
+    const sent = new Set(todo.map(x => x.at + x.message)); localStorage.setItem(ERRQ_KEY, JSON.stringify(q.map(x => sent.has(x.at + x.message) ? Object.assign(x, {sent:true}) : x)));
+  }catch(e){}
+}
+window.addEventListener('error', e => errRecord('error', e.message || (e.error && e.error.message), (e.error && e.error.stack) || (e.filename ? e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno : '')));
+window.addEventListener('unhandledrejection', e => { const r = e.reason || {}; errRecord('promise', r.message || String(r), r.stack || ''); });
+setTimeout(errFlush, 15000); setInterval(errFlush, 10 * 60000);
+function errorsCardHtml(){
+  const q = errQueue().slice().reverse();
+  return `<div class="card" id="rfErrs"><h2>🩺 APP ERRORS ON THIS PHONE</h2><p class="rf-note">Technical error reports help ${EDITION === 'global' ? 'the app makers' : 'Robotik Fix'} fix problems quickly. They contain the error message, the screen and the app version — never your records, names, emails or numbers.${q.length ? ' Sent automatically when the Fleet Cloud is connected.' : ''}</p>
+    ${q.slice(0, 10).map(x => `<div class="rf-row"><div class="t"><span>${esc(x.message.slice(0, 90))}</span><span>${x.sent ? '✓ sent' : 'waiting'}</span></div><div class="m">${esc(new Date(x.at).toLocaleString('en-GB'))} · v${esc(x.version)} · ${esc(x.path)}</div></div>`).join('') || '<p class="rf-note">No errors recorded. 👍</p>'}
+    ${q.length ? `<div class="rf-tools">${EDITION === 'global' ? '' : '<button class="rf-btn grey" id="errWa">Send to Robotik on WhatsApp</button>'}<button class="rf-btn grey" id="errClr">Clear</button></div>` : ''}</div>`;
+}
+function errorsWire(){
+  if($('errWa')) $('errWa').onclick = () => openWhatsApp('2348032516258', 'Robotik Fleet Manager — app errors\n' + errQueue().slice(-8).map(x => '• v' + x.version + ' ' + x.edition + ' ' + x.path + ': ' + x.message).join('\n'));
+  if($('errClr')) $('errClr').onclick = () => { localStorage.removeItem(ERRQ_KEY); errSeen = {}; renderSetup(); };
+}
+renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-sync'); if(v && can('admin')){ const d = document.createElement('div'); d.innerHTML = errorsCardHtml(); const old = $('rfErrs'); if(old) old.replaceWith(d.firstElementChild); else v.appendChild(d.firstElementChild); errorsWire(); } }catch(e){} return r; })(renderSetup);
+
+/* ---------- recovery drill button (Setup → Audit trail & backups) ---------- */
+if(FLEET){
+  const prevLoadRecovery = loadRecovery;
+  loadRecovery = async function(){ await prevLoadRecovery.apply(this, arguments);
+    const btn = $('secTestNow'); if(!btn || $('secDrill')) return;
+    const b = document.createElement('button'); b.className = 'rf-btn grey'; b.id = 'secDrill'; b.textContent = '🧯 Full recovery drill'; btn.after(b);
+    b.onclick = async () => { if(!(await askConfirm('Restore the newest backup into a scratch area, compare every record and check every photo? Your live data is not touched. It can take a minute for a large fleet.'))) return;
+      b.disabled = true; toast('Running the recovery drill…');
+      try{ const r = await Cloud.rest('POST', 'rpc/fc_recovery_drill_now', {}); if(r.queued){ toast(r.detail); b.disabled = false; return; } modal(`<h2 style="margin-top:0">${r.ok ? '✅ Recovery drill passed' : '⛔ Recovery drill found problems'}</h2><p>${esc(r.detail || '')}</p>${r.kinds ? '<p class="rf-note">' + Object.entries(r.kinds).map(([k, n]) => esc(k) + ' ' + nf(n)).join(' · ') + '</p>' : ''}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); loadRecovery(); }
+      catch(e){ toast(/fc_recovery_drill|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.3 first.' : e.message, true); }
+      b.disabled = false; };
+    const p = $('secTests') && $('secTests').previousElementSibling; if(p && p.classList.contains('rf-note') && !/monthly/.test(p.textContent)) p.textContent += ' On the 1st of each month a full drill restores every record into a scratch area and checks every photo.';
+  };
+}
+
+/* ---------- Robotik Fix HQ: errors from all clients ---------- */
+if(EDITION === 'robotik'){
+  fleetCloudPanel = (orig => async function(box, keys, which){ const r = await orig.apply(this, arguments); try{ if((which || 'fleet') !== 'fleet') return r; const c = fcHqCfg('fleet'); if(!c.url || !c.reg || $('fcErrs')) return r;
+      const d = document.createElement('div'); d.innerHTML = `<div class="card" id="fcErrs"><h2>🩺 APP ERRORS — ALL CLIENTS (30 DAYS)</h2><div id="fcErrL"><div class="rf-empty">Loading…</div></div></div>`;
+      const after = $('fcOffsite') || $('fcSendCard') || $('fcPanel'); if(after) after.after(d.firstElementChild); else box.appendChild(d.firstElementChild);
+      const load = async () => { const L = $('fcErrL'); try{ const E = await fcRpc(c, 'fc_errors_list', {p_key:c.reg, p_days:30});
+          L.innerHTML = E.map(e => `<div class="rf-row"><div class="t"><span>${e.fixed ? '✓ ' : '🔴 '}${esc(e.message.slice(0, 100))}</span><span>${nf(e.count)}×</span></div><div class="m">v${esc(e.version || '?')} ${esc(e.edition || '')} · ${esc(e.path || '')} · ${nf(e.fleets)} compan${e.fleets === 1 ? 'y' : 'ies'} · last ${esc(new Date(e.last_at).toLocaleString('en-GB'))}<details><summary class="rf-note">code location</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(e.stack || '')}</pre></details></div>${e.fixed ? '' : `<div class="acts"><button class="rf-btn grey sm" data-errf="${esc(e.sig)}">Mark fixed</button></div>`}</div>`).join('') || '<p class="rf-note">No errors reported. 👍</p>';
+          L.querySelectorAll('[data-errf]').forEach(b => b.onclick = async () => { try{ await fcRpc(c, 'fc_error_fixed', {p_key:c.reg, p_sig:b.dataset.errf}); load(); }catch(e){ toast(e.message, true); } }); }
+        catch(e){ L.innerHTML = '<p class="rf-note">' + esc(/fc_errors|function/i.test(e.message) ? 'Run fleet-cloud-9.3.sql in the Fleet Cloud to collect app errors.' : e.message) + '</p>'; } };
+      load(); }catch(e){} return r; })(fleetCloudPanel);
+}
+
+/* ---------- accounting: QuickBooks Online and Sage Accounting journal files ---------- */
+if(FLEET){
+  const fmtD = (d, f) => { const [y, m, dd] = String(d).slice(0, 10).split('-'); return f === 'mdy' ? m + '/' + dd + '/' + y : dd + '/' + m + '/' + y; };
+  function acctFiles(P){ const L = journalLines(P.f, P.t), g = {}; L.forEach(l => (g[l.ref + '|' + l.date] = g[l.ref + '|' + l.date] || []).push(l)); return {L, groups:Object.values(g)}; }
+  function qboCsv(P, df){ const {groups} = acctFiles(P); let n = 0; const rows = [['Journal No.', 'Journal Date', 'Account Name', 'Debits', 'Credits', 'Description', 'Name']];
+    groups.forEach(G => { n++; const no = ('FL' + String(G[0].ref).replace(/[^A-Za-z0-9-]/g, '')).slice(0, 20) || 'FL' + n; G.forEach(l => rows.push([no, fmtD(l.date, df), l.accName, l.dr ? l.dr.toFixed(2) : '', l.cr ? l.cr.toFixed(2) : '', (l.desc + (l.veh ? ' — ' + l.veh : '')).slice(0, 4000), ''])); }); return rows; }
+  function sageCsv(P, df){ const {groups} = acctFiles(P); const rows = [['Reference', 'Date', 'Description', 'Ledger Account', 'Details', 'Analysis Type 1', 'Analysis Type 2', 'Analysis Type 3', 'Include on Tax Return', 'Debit', 'Credit']];
+    groups.forEach(G => G.forEach((l, i) => rows.push([i ? '' : String(l.ref).slice(0, 75), i ? '' : fmtD(l.date, df), i ? '' : String(l.desc).slice(0, 200), l.acc, (l.desc + (l.veh ? ' — ' + l.veh : '') + (l.cc ? ' · ' + l.cc : '')).slice(0, 200), '', '', '', 'No', l.dr ? l.dr.toFixed(2) : '0', l.cr ? l.cr.toFixed(2) : '0']))); return rows; }
+  renderAcctExport = (orig => function(v, bar){ const r = orig.apply(this, arguments);
+    try{ const now = today(), P = acctP === 'lastmonth' ? periodOf('month', addMonths(now.slice(0, 8) + '01', -1)) : acctP === 'year' ? periodOf('year') : periodOf('month'), host = $('acCsv') && $('acCsv').parentNode; if(!host || $('acQbo')) return r;
+      host.insertAdjacentHTML('beforeend', '<button class="rf-btn grey" id="acQbo">⬇ QuickBooks Online</button><button class="rf-btn grey" id="acSage">⬇ Sage Accounting</button>');
+      host.insertAdjacentHTML('afterend', `<div class="field"><label for="acDf">Date format of your accounting company</label><select id="acDf"><option value="dmy">DD/MM/YYYY (Nigeria, UK, most of Africa)</option><option value="mdy">MM/DD/YYYY (US, Canada)</option></select></div>
+        <p class="rf-note"><b>QuickBooks Online:</b> Settings → Import data → Journal entries; the account names must exist in your chart of accounts (set them under Account codes). <b>Sage Accounting:</b> Journals → Import journals; Sage needs the account <i>number</i> in “Ledger Account”, so enter numeric codes under Account codes.</p>`);
+      try{ $('acDf').value = localStorage.getItem('rf3_acct_df') || 'dmy'; }catch(e){} $('acDf').onchange = () => { try{ localStorage.setItem('rf3_acct_df', $('acDf').value); }catch(e){} };
+      $('acQbo').onclick = () => downloadCsv('quickbooks_journal_' + P.f + '_' + P.t + '.csv', qboCsv(P, $('acDf').value));
+      $('acSage').onclick = () => { const A = fleetAcctMap(); if(Object.values(A).some(a => !/^\d+$/.test(String(a[0])))) toast('Some account codes are not numbers — Sage will refuse those lines. Set numeric codes under Account codes.', true); downloadCsv('sage_journal_' + P.f + '_' + P.t + '.csv', sageCsv(P, $('acDf').value)); };
+    }catch(e){ console.error(e); } return r; })(renderAcctExport);
+  Object.assign(window.RF = window.RF || {}, {qboCsv, sageCsv});
+}
+Object.assign(window.RF = window.RF || {}, {errRecord, errQueue, errFlush, scrubText:scrub});
+
+/* ---------- large fleets: per-vehicle odometer lists worked out once per screen update ---------- */
+if(FLEET){
+  readings = (orig => function(id){ return tickMemo('rdw|' + id, () => orig.apply(this, arguments)); })(readings);
+  if(typeof odoReadings === 'function') odoReadings = (orig => function(vid){ return tickMemo('odo|' + vid, () => orig.apply(this, arguments)); })(odoReadings);
+}
 
 })();
 </script>

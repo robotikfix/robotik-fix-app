@@ -1,0 +1,34 @@
+name: Regression tests
+# Runs every Playwright suite against the built app on each push and pull request.
+# The suites use a mock Supabase server: no real database, keys or client data are needed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright (uses the runner's Google Chrome)
+        run: npm install --no-save playwright@1
+      - name: Serve the app
+        run: |
+          python3 -m http.server 8080 >/dev/null 2>&1 &
+          sleep 2 && curl -sf http://localhost:8080/fleet/ >/dev/null
+      - name: Run all suites
+        run: bash tests/run-all.sh
+      - name: Keep screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: tests/shots/
+          retention-days: 7

@@ -1,0 +1,213 @@
+// Minimal stand-in for Supabase Auth + PostgREST, mirroring supabase-setup.sql rules, for browser tests.
+const http = require('http');
+const media = new Map(), portalHits = [];
+const regKey = p => String(p || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+const nameKey = p => String(p || '').toLowerCase().replace(/&/g, 'and').replace(/\b(limited|ltd|plc|nig|nigeria)\b/g, '').replace(/[^a-z0-9]/g, '');
+const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map();
+let seq = 0;
+const tok = u => 'tok_' + u.id;
+const userByTok = h => { const m = /Bearer (tok_\S+)/.exec(h || ''); return m ? users.find(u => 'tok_' + u.id === m[1]) : null; };
+const role = u => { const s = u && staff.find(s => s.user_id === u.id && s.active); return s ? s.role : null; };
+function canWrite(u, kind, data){ const r = role(u); if(!r) return false; if(r === 'admin') return true; if(r === 'cashier') return !['labour','bundle','setting'].includes(kind);
+  if(kind === 'doc') return ['JOB CARD','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes((data||{}).type || ''); if(kind === 'timelog') return (data||{}).userId === u.id; return ['appt','photo','truck','tyreevent','toolmove','comeback','joblink','jobtrack','assetlog','diag','vehspec','jobupdate'].includes(kind); }
+const canRead = (u, kind, data) => { const r = role(u); if(!r) return false; if(r !== 'technician') return true; if(['expense','po','payconfirm','income','transfer','jobpart','supplier','supbill','suppay','worker','staffpay','corp','msglog'].includes(kind)) return false; return kind !== 'doc' || ['JOB CARD','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes((data||{}).type || ''); };
+const META = ['_rev','_baseRev','_base','_at','_by','_srv'];
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => !META.includes(k)).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v == null ? null : v);
+const staffName = u => (staff.find(s => s.user_id === (u && u.id)) || {}).name;
+function writeRec(u, r){ const old = records.get(r.id); const data = Object.assign({}, r.data || {});
+  if(!old){ data._rev = 1; delete data._baseRev; const row = {id:r.id, kind:r.kind, data, deleted:!!r.deleted, rev:1, updated_at:ts(), updated_by:u.id}; records.set(r.id, row); return row; }
+  if(canon(data) === canon(old.data) && !!r.deleted === !!old.deleted) return old;
+  const base = data._baseRev != null ? Number(data._baseRev) : null;
+  if(base != null && base !== old.rev){ conflicts.push({id:conflicts.length + 1, created_at:ts(), record_id:old.id, kind:old.kind, base_rev:base, server_rev:old.rev, server_data:old.data, server_deleted:old.deleted, incoming_data:data, incoming_deleted:!!r.deleted, by_user:u.id, by_name:staffName(u), status:'open'}); old.updated_at = ts(); return old; }
+  delete data._baseRev; const rev = old.rev + 1; data._rev = rev; const row = {id:r.id, kind:r.kind, data, deleted:!!r.deleted, rev, updated_at:ts(), updated_by:u.id}; records.set(r.id, row); return row; }
+let clock = Date.now();
+const ts = () => new Date(++clock).toISOString().replace('Z', '123+00:00');
+function send(res, code, body){ res.writeHead(code, {'Content-Type':'application/json', 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'*', 'Access-Control-Allow-Methods':'*'}); res.end(body === undefined ? '' : JSON.stringify(body)); }
+const srv = http.createServer((req, res) => {
+  const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', () => { const raw = Buffer.concat(chunks); const b = /^(image|video)\//.test(req.headers['content-type'] || '') ? '' : raw.toString();
+    if(req.method === 'OPTIONS') return send(res, 204);
+    const url = new URL(req.url, 'http://x'); let body = null; try{ body = b ? JSON.parse(b) : null; }catch(e){ body = null; } const p = url.pathname;
+    if(process.env.OFFLINE === '1' || global.offline) { req.socket.destroy(); return; }
+    if(p === '/auth/v1/settings') return send(res, 200, {});
+    if(process.env.FC === '1'){   // Robotik Fleet Cloud stand-in (one fleet; separation between fleets is tested on real Postgres)
+      if(p === '/rest/v1/rpc/fc_code_status'){ const c = fc.codes.get(String(body.p_code || '').toUpperCase()); return send(res, 200, !c ? 'unknown' : !c.active ? 'off' : c.claimed ? 'used' : 'available'); }
+      if(p === '/rest/v1/rpc/fc_register_code'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); const k = String(body.p_code).toUpperCase(), c = fc.codes.get(k) || {claimed:false};
+        fc.codes.set(k, Object.assign(c, {name:body.p_name || c.name, active:body.p_active !== false})); return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_overview'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'});
+        return send(res, 200, [...fc.codes.entries()].map(([code, c]) => ({code, name:c.name, active:c.active, registered:c.claimed, users:staff.filter(s => s.active).length, vehicles:[...records.values()].filter(r => r.kind === "truck" && !r.deleted).length, last:null}))); }
+      if(p === '/auth/v1/signup'){ if(users.find(u => u.email === body.email)) return send(res, 400, {msg:'User already registered'});
+        const d = body.data || {}, u = {id:'00000000-0000-0000-0000-' + String(++seq).padStart(12, '0'), email:body.email, pw:body.password, name:d.name}; users.push(u);
+        let r = 'technician', act = false; const c = d.fleet_code && fc.codes.get(String(d.fleet_code).toUpperCase());
+        if(c && c.active && !c.claimed){ c.claimed = true; fc.fleetName = d.fleet_name; r = 'admin'; act = true; }
+        else if(d.invite && fc.invites.has(d.invite)){ r = fc.invites.get(d.invite); fc.invites.delete(d.invite); act = true; }
+        staff.push({user_id:u.id, email:u.email, name:u.name || u.email.split('@')[0], role:r, active:act, created_at:ts()});
+        return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
+      const u0 = userByTok(req.headers.authorization);
+      if(p === '/rest/v1/rpc/fc_me'){ const s0 = u0 && staff.find(s => s.user_id === u0.id && s.active); return send(res, 200, s0 ? {fleet:'f-1', name:fc.fleetName, code:'', role:s0.role} : null); }
+      if(p === '/rest/v1/rpc/fc_erase_records'){ if(role(u0) !== 'admin') return send(res, 400, {message:'Only an admin can erase records.'}); let n = 0; (body.p_ids || []).forEach(id => { const o = records.get(id); if(o){ n++; const rev = o.rev + 1; records.set(id, {id, kind:o.kind, data:{erased:true, _rev:rev}, deleted:true, rev, updated_at:ts(), updated_by:u0.id}); } }); fc.erased = (fc.erased || 0) + n; return send(res, 200, {ok:true, erased:n}); }
+      if(p === '/rest/v1/rpc/fc_erase_history'){ if(role(u0) !== 'admin') return send(res, 400, {message:'Only an admin can do this.'}); fc.histErased = (fc.histErased || []).concat(body.p_ids || []); return send(res, 200, {ok:true, removed:0}); }
+      if(p === '/rest/v1/rpc/fc_close_account'){ if(role(u0) !== 'admin') return send(res, 400, {message:'Only an admin of an active account can close it.'}); if(String(body.p_confirm || '').trim().toLowerCase() !== String(fc.fleetName || '').trim().toLowerCase()) return send(res, 400, {message:'Type the company name exactly as shown to confirm.'});
+        const n = records.size, m = staff.length; records.clear(); staff.splice(0); users.splice(0); fc.closed = true; return send(res, 200, {ok:true, records:n, users:m}); }
+      if(p.startsWith('/storage/v1/object/sign/rf-media/') && req.method === 'POST'){ if(!role(u0)) return send(res, 400, {message:'not allowed'}); const k = p.slice('/storage/v1/object/sign/rf-media/'.length); fc.signed = (fc.signed || 0) + 1; return send(res, 200, {signedURL:'/object/sign/rf-media/' + k + '?token=t' + seq}); }
+      if(p.startsWith('/storage/v1/object/sign/rf-media/') && req.method === 'GET'){ const m = media.get(p.slice('/storage/v1/object/sign/rf-media/'.length)); if(!m){ res.writeHead(404); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
+      if(p.startsWith('/storage/v1/object/public/rf-media/') && fc.private){ res.writeHead(400); return res.end('{"error":"Bucket not public"}'); }
+      if(p === '/storage/v1/object/list/rf-media'){ const pre = body.prefix || '', seen = new Set(), out = []; [...media.keys()].filter(k => k.startsWith(pre)).forEach(k => { const rest = k.slice(pre.length), i = rest.indexOf('/'); if(i < 0) out.push({name:rest, id:'x' + k}); else if(!seen.has(rest.slice(0, i))){ seen.add(rest.slice(0, i)); out.push({name:rest.slice(0, i), id:null}); } }); return send(res, 200, out); }
+      if(p === '/__fc'){ return send(res, 200, {erased:fc.erased || 0, histErased:fc.histErased || [], closed:!!fc.closed, signed:fc.signed || 0, media:[...media.keys()], records:records.size, users:users.length}); }
+      if(p === '/__fcprivate'){ fc.private = true; return send(res, 200, {ok:true}); }
+      // ---- 9.2 stand-ins (behaviour is tested on real Postgres; these check the app screens) ----
+      fc.keys = fc.keys || []; fc.hooks = fc.hooks || []; fc.pins = fc.pins || {}; fc.fails = fc.fails || {}; fc.tests = fc.tests || []; fc.sbx = fc.sbx || [];
+      const adminOnly = () => role(u0) !== 'admin' && send(res, 400, {message:'Only an admin can do this.'});
+      if(p === '/rest/v1/rpc/fc_api_keys_list'){ if(adminOnly()) return; return send(res, 200, fc.keys); }
+      if(p === '/rest/v1/rpc/fc_api_key_new'){ if(adminOnly()) return; const sc = (body.p_scopes || []).filter(x => /^(fuel:(write|read|reverse|status)|vehicles:reference|reports:read|records:(read|write))$/.test(x));
+        if(!sc.length) return send(res, 400, {message:'Choose at least one permission.'}); if(sc.some(x => x.startsWith('fuel:')) && !body.p_provider) return send(res, 400, {message:'Fuel permissions need the fuel card company\'s name: the key is tied to that company.'});
+        const k = {id:fc.keys.length + 1, name:body.p_name, prefix:'rfk_live_abcd', scopes:sc, provider:body.p_provider || null, rate:body.p_rate || 60, expires_at:body.p_days ? new Date(Date.now() + body.p_days * 864e5).toISOString() : null, created_at:ts(), uses:0, revoked:false, errors_24h:0};
+        fc.keys.push(k); return send(res, 200, {key:'rfk_live_' + 'ab'.repeat(24), scopes:sc, provider:k.provider}); }
+      if(p === '/rest/v1/rpc/fc_api_key_revoke'){ const k = fc.keys.find(x => x.id === body.p_id); if(k) k.revoked = true; return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_webhooks_list'){ if(adminOnly()) return; return send(res, 200, fc.hooks.map(h => ({id:h.id, url:h.url, kinds:['*'], active:h.active, fails:h.fails, delivered_24h:3, waiting:1, failed_7d:h.dead.length, last:{at:ts(), status:'retry', error:'500 Internal error', code:500}}))); }
+      if(p === '/rest/v1/rpc/fc_webhook_set'){ if(adminOnly()) return; const h = {id:fc.hooks.length + 1, url:body.p_url, active:true, fails:0, dead:[{id:900 + fc.hooks.length, event:'ffuel', at:ts(), status:'failed', attempts:8, code:500, error:'500 Internal error'}]}; fc.hooks.push(h); return send(res, 200, {ok:true, secret:'whsec_test'}); }
+      if(p === '/rest/v1/rpc/fc_webhook_deliveries'){ if(adminOnly()) return; const h = fc.hooks.find(x => x.id === body.p_hook); return send(res, 200, h ? h.dead : []); }
+      if(p === '/rest/v1/rpc/fc_webhook_redeliver'){ if(adminOnly()) return; fc.hooks.forEach(h => h.dead.forEach(m => { if(m.id === body.p_msg){ m.status = 'queued'; m.attempts = 0; } })); return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_webhook_test'){ if(adminOnly()) return; fc.pinged = (fc.pinged || 0) + 1; return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_pin_set'){ if(!['admin','cashier'].includes(role(u0))) return send(res, 400, {message:'Only a fleet manager can set driver PINs.'}); if(!/^\d{4,6}$/.test(body.p_pin || '')) return send(res, 400, {message:'A PIN is 4 to 6 digits.'}); fc.pins[body.p_driver] = body.p_pin; return send(res, 200, {ok:true, pin:true}); }
+      if(p === '/rest/v1/rpc/fc_pin_check'){ if(!role(u0)) return send(res, 400, {message:'Not signed in'}); const f = fc.fails[body.p_driver] = fc.fails[body.p_driver] || {n:0, until:0};
+        if(f.until > Date.now()) return send(res, 200, {ok:false, locked_until:new Date(f.until).toISOString()}); if(!(body.p_driver in fc.pins)) return send(res, 200, {ok:true, pin:false});
+        if(fc.pins[body.p_driver] === body.p_pin){ f.n = 0; return send(res, 200, {ok:true, pin:true}); } f.n++; if(f.n >= 5){ f.n = 0; f.until = Date.now() + 15 * 60000; return send(res, 200, {ok:false, pin:true, left:0, locked_until:new Date(f.until).toISOString()}); } return send(res, 200, {ok:false, pin:true, left:5 - f.n}); }
+      if(p === '/rest/v1/rpc/fc_pins_status'){ return send(res, 200, {pins:Object.keys(fc.pins), locked:Object.entries(fc.fails).filter(([k, f]) => f.until > Date.now()).map(([k, f]) => ({driver:k, until:new Date(f.until).toISOString()}))}); }
+      if(p === '/rest/v1/rpc/fc_pin_unlock'){ delete fc.fails[body.p_driver]; return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_restore_tests_list'){ if(adminOnly()) return; return send(res, 200, fc.tests); }
+      if(p === '/rest/v1/rpc/fc_restore_test_now'){ if(adminOnly()) return; const t = {at:ts(), ok:true, records:records.size, media:media.size, media_missing:0, detail:'snapshot opened and checked'}; fc.tests.unshift(t); return send(res, 200, t); }
+      if(p === '/rest/v1/rpc/fc_snapshots_list'){ if(adminOnly()) return; return send(res, 200, [{id:1, taken_at:ts(), records:records.size, media:media.size}]); }
+      if(p === '/rest/v1/rpc/fc_sandbox_list'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, fc.sbx); }
+      if(p === '/rest/v1/rpc/fc_sandbox_new'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); const x = {fleet_code:'SBX-' + (1000 + fc.sbx.length), name:'Sandbox — ' + body.p_partner, active:true, created_at:ts(), transactions:0, accepted:0, rejected:0, expires_at:new Date(Date.now() + 90 * 864e5).toISOString()};
+        fc.sbx.unshift(x); return send(res, 200, {fleet_code:x.fleet_code, key:'rfk_test_' + 'cd'.repeat(24), provider:body.p_partner, expires_at:x.expires_at, vehicles:[{vehicle_id:'sbx_v1', registration:'SBX 001 AA', card_masked:'700000******0001'}]}); }
+      if(p === '/rest/v1/rpc/fc_sandbox_close'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); fc.sbx.forEach(x => { if(x.fleet_code === body.p_code) x.active = false; }); return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_snapshots_export'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, {format:'rf-offsite-1', exported_at:ts(), snapshots:[{fleet_code:'RF-TEST', payload:'AAAA'}]}); }
+      if(p === '/rest/v1/rpc/fc_backup_key_export'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, {backup_key:'deadbeef', note:'Keep this key OFF-SITE.'}); }
+      fc.errs = fc.errs || [];
+      if(p === '/rest/v1/rpc/fc_error_log'){ (body.p_items || []).forEach(x => { const e = fc.errs.find(y => y.message === x.message); if(e) e.count++; else fc.errs.push(Object.assign({sig:'s' + fc.errs.length, count:1, fleets:1, last_at:ts(), fixed:false}, x)); }); return send(res, 200, (body.p_items || []).length); }
+      if(p === '/rest/v1/rpc/fc_errors_list'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, fc.errs); }
+      if(p === '/rest/v1/rpc/fc_error_fixed'){ fc.errs.forEach(e => { if(e.sig === body.p_sig) e.fixed = true; }); return send(res, 200, {ok:true}); }
+      if(p === '/rest/v1/rpc/fc_recovery_drill_now'){ if(adminOnly()) return; const t = {at:ts(), ok:true, records:records.size, media:0, media_missing:0, detail:'Full drill: ' + records.size + ' records restored into a scratch table; all match'}; fc.tests.unshift(t); return send(res, 200, Object.assign({kinds:{truck:1}}, t)); }
+      if(p === '/__fc92'){ return send(res, 200, {errs:fc.errs, pins:fc.pins, pinged:fc.pinged || 0, keys:fc.keys, hooks:fc.hooks}); }
+      if(p === '/rest/v1/rpc/fc_new_invite'){ if(role(u0) !== 'admin') return send(res, 400, {message:'Only a fleet admin can add staff.'}); const t = 'inv' + (++seq); fc.invites.set(t, body.p_role || 'technician'); return send(res, 200, t); }
+    }
+    if(p === '/auth/v1/signup'){ if(users.find(u => u.email === body.email)) return send(res, 400, {msg:'User already registered'});
+      const u = {id:'00000000-0000-0000-0000-' + String(++seq).padStart(12, '0'), email:body.email, pw:body.password, name:(body.data||{}).name};
+      users.push(u); const first = staff.length === 0; staff.push({user_id:u.id, email:u.email, name:u.name || u.email.split('@')[0], role:first ? 'admin' : 'technician', active:first, created_at:ts()});
+      return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
+    if(p === '/auth/v1/token'){ const gt = url.searchParams.get('grant_type');
+      const u = gt === 'password' ? users.find(u => u.email === body.email && u.pw === body.password) : users.find(u => 'r_' + u.id === body.refresh_token);
+      if(!u) return send(res, 400, {error_description:'Invalid login credentials'});
+      return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
+    const u = userByTok(req.headers.authorization);
+    if(p.startsWith('/storage/v1/object/public/rf-media/')){ const m = media.get(p.slice('/storage/v1/object/public/rf-media/'.length)); if(!m){ res.writeHead(404); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
+    if(p === '/storage/v1/object/rf-media' && req.method === 'DELETE'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); (body.prefixes || []).forEach(k => media.delete(k)); return send(res, 200, []); }
+    if(p.startsWith('/storage/v1/object/rf-media/') && req.method === 'POST'){ if(!role(u)) return send(res, 403, {message:'new row violates row-level security policy'}); if(raw.length > 52428800) return send(res, 413, {message:'Payload too large'});
+      media.set(p.slice('/storage/v1/object/rf-media/'.length), {type:req.headers['content-type'], data:raw}); return send(res, 200, {Key:'rf-media/' + p}); }
+    if(p === '/rest/v1/rpc/rf_customer_track'){ const rk = regKey(body.p_reg), nk = nameKey(body.p_name);
+      if(rk.length < 4 || nk.length < 3) return send(res, 200, {error:'Enter the plate number and the name on your job card.'});
+      const since = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10), del30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const jobs = [...records.values()].filter(d => d.kind === 'doc' && !d.deleted && d.data.type === 'JOB CARD' && d.data.status !== 'Cancelled' && regKey(d.data.vehReg) === rk && (nameKey(d.data.custName).includes(nk) || (nameKey(d.data.custName).length >= 3 && nk.includes(nameKey(d.data.custName)))) && String(d.data.date || '') >= since)
+        .map(d => { const t = records.get('jt_' + d.id); const td = t && !t.deleted ? t.data : {}; if(td.stage === 'Delivered' && String(td.deliveredAt || '') < del30) return null;
+          const q = td.portalQuote && records.get(td.portalQuote); const ap = q && [...approvals.values()].filter(a => a.doc_id === q.id && a.status !== 'cancelled').pop();
+          return {docNo:d.data.docNo, date:d.data.date, reg:d.data.vehReg, vehicle:d.data.vehMakeModel, company:d.data.companyName, complaint:d.data.jcComplaint, stage:td.stage || 'Received', promised:td.promised || d.data.jcEta || null, deliveredAt:td.deliveredAt || null,
+            updates:[...records.values()].filter(x => x.kind === 'jobupdate' && !x.deleted && x.data.rootId === d.id).sort((a, b) => String(b.data.at).localeCompare(String(a.data.at))).map(x => ({at:x.data.at, text:x.data.text, media:x.data.media || []})),
+            quote:q && !q.deleted ? {docNo:q.data.docNo, date:q.data.date, parts:q.data.parts, labour:q.data.labour, discount:q.data.discountAmt, vat:q.data.vat, grand:q.data.grand, notes:q.data.notes, approval:ap ? {token:ap.token, status:ap.status} : null} : null}; }).filter(Boolean);
+      portalHits.push({rk, ok:jobs.length > 0});
+      return send(res, 200, jobs.length ? {jobs} : {error:'We could not find a current job for that plate number and name. Use the name on your job card, or call us.'}); }
+    if(p === '/rest/v1/rf_partner_keys'){
+      if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
+      if(!role(u)) return send(res, 200, []);
+      if(req.method === 'GET'){ const kind = url.searchParams.get('kind'); return send(res, 200, pkeys.filter(k => !kind || k.kind === kind.replace('eq.', ''))); }
+      if(req.method === 'PATCH'){ if(role(u) !== 'admin') return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
+    }
+    if(p === '/rest/v1/rf_partner_quotes'){
+      if(!role(u)) return send(res, req.method === 'GET' ? 200 : 403, req.method === 'GET' ? [] : {message:'rls'});
+      if(req.method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pquotes.unshift(Object.assign({id:'00000000-0000-4000-8000-' + String(++seq).padStart(12, '0'), created_at:ts(), status:'pending'}, r))); return send(res, 201, rows); }
+      if(req.method === 'GET') return send(res, 200, pquotes);
+      if(req.method === 'PATCH'){ const id = url.searchParams.get('id').replace('eq.', ''); Object.assign(pquotes.find(q => q.id === id) || {}, body); return send(res, 204); }
+    }
+    if(p === '/rest/v1/rf_fleet_due'){ if(!role(u)) return send(res, 200, []); return send(res, 200, [...fdue.values()]); }
+    if(p === '/rest/v1/rpc/rf_fleet_feed'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active); if(!k) return send(res, 200, {error:'This code is not active. Ask Robotik Fix for your code.'});
+      const mine = porders.filter(o => o.code === k.code);
+      return send(res, 200, {name:k.garage, kind:k.kind, orders:mine.map(o => ({ref:o.data.ref, track_no:o.track_no, status:o.status, note:o.hq_note || null, created_at:o.created_at, updated_at:o.updated_at, service:o.data.service, vehicles:o.data.vehicles, vehicleIds:o.data.vehicleIds || [], invoice_no:o.invoice_no || null, invoice_total:o.invoice_total || null, invoice_paid:o.invoice_paid || null})),
+        quotes:pquotes.filter(q => q.code === k.code), balance:mine.filter(o => o.status !== 'cancelled').reduce((s2, o) => s2 + Math.max(0, (o.invoice_total || 0) - (o.invoice_paid || 0)), 0), unpaid:mine.filter(o => (o.invoice_total || 0) > (o.invoice_paid || 0) + 0.5).length, credit:{limit:k.credit_limit, days:k.credit_days}}); }
+    if(p === '/rest/v1/rpc/rf_fleet_quote_decide'){ const c = String(body.p_code || '').toUpperCase(); if(!pkeys.some(k => k.code === c && k.active)) return send(res, 200, {error:'This code is not active.'});
+      const q = pquotes.find(x => x.id === body.p_id && x.code === c && x.status === 'pending'); if(!q) return send(res, 200, {error:'This quote was already answered or withdrawn.'});
+      Object.assign(q, {status:body.p_decision, decided_at:ts(), decided_by:body.p_name, decision_note:body.p_note}); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rpc/rf_fleet_share_due'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase() && x.active); if(!k) return send(res, 200, {error:'This code is not active.'}); fdue.set(k.code, {code:k.code, fleet:k.garage, data:body.p_data, updated_at:ts()}); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rf_partner_orders'){
+      if(req.method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; for(const r of rows){ if(!r.garage || (r.status && r.status !== 'new')) return send(res, 403, {message:'rls'});
+        if(!SERVICES.includes((r.data || {}).service)) return send(res, 400, {message:'Unknown service', code:'P0001'}); porders.unshift({id:'po-' + (++seq), created_at:ts(), updated_at:ts(), garage:r.garage, data:r.data || {}, code:r.code || null, status:'new', handled_by:null, track_no:'PO-' + (1000 + porders.length + 1)}); } return send(res, 201); }
+      if(!u || !role(u)) return send(res, 200, []);
+      if(req.method === 'GET') return send(res, 200, porders);
+      if(req.method === 'PATCH'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); const id = url.searchParams.get('id').replace('eq.', ''); Object.assign(porders.find(o => o.id === id), body); return send(res, 204); }
+    }
+    if(p === '/rest/v1/rpc/rf_adverts_live'){ const t = new Date().toISOString().slice(0, 10); return send(res, 200, adverts.filter(a => a.active && a.starts <= t && (!a.ends || a.ends >= t) && (a.audience === 'all' || body.p_code)).sort((a, b) => b.priority - a.priority).map(a => ({id:a.id, title:a.title, body:a.body, image:a.image, cta:a.cta, link:a.link, price:a.price, ends:a.ends, updated_at:a.updated_at}))); }
+    if(p === '/rest/v1/rpc/rf_advert_hit'){ const a = adverts.find(x => x.id === body.p_id); if(a && a.active){ if(body.p_kind === 'view') a.views++; if(body.p_kind === 'click') a.clicks++; } return send(res, 204); }
+    if(p === '/rest/v1/rpc/rf_partner_track'){ const mine = porders.filter(o => body.p_code ? o.code === String(body.p_code).toUpperCase() : (body.p_refs || []).includes((o.data || {}).ref));
+      const pick = o => ({ref:o.data.ref, track_no:o.track_no, status:o.status, created_at:o.created_at, updated_at:o.updated_at, pickup_at:o.pickup_at || null, pickup_note:o.pickup_note || null, collected_at:o.collected_at || null, collected_from:o.collected_from || null, collected_items:o.collected_items || null, evidence:!!o.collection_photo, returned_at:o.returned_at || null, invoice_no:o.invoice_no || null, invoice_total:o.invoice_total == null ? null : o.invoice_total, invoice_paid:o.invoice_paid == null ? null : o.invoice_paid});
+      if(body.p_code) return send(res, 200, {orders:mine.map(pick), balance:mine.filter(o => o.status !== 'cancelled').reduce((s2, o) => s2 + Math.max(0, (o.invoice_total || 0) - (o.invoice_paid || 0)), 0), unpaid:mine.filter(o => (o.invoice_total || 0) > (o.invoice_paid || 0)).length, verified:true});
+      return send(res, 200, {orders:mine.map(pick), verified:false}); }
+    if(p === '/rest/v1/rpc/rf_approval_get'){ const a = approvals.get(body.p_token); if(!a) return send(res, 200, {error:'This approval link is not valid.'}); if(!a.seen_at) a.seen_at = ts(); return send(res, 200, {data:a.data, status:a.status, expired:false, decided_name:a.decided_name, decided_at:a.decided_at}); }
+    if(p === '/rest/v1/rpc/rf_approval_decide'){ const a = approvals.get(body.p_token); if(!a) return send(res, 400, {message:'This approval link is not valid.'}); if(a.status !== 'pending') return send(res, 400, {message:'This quotation was already ' + a.status + '.'}); if(!body.p_name || body.p_name.length < 2) return send(res, 400, {message:'Please type your full name.'});
+      Object.assign(a, {status:body.p_decision, decided_name:body.p_name, decided_note:body.p_note, decided_at:ts()}); return send(res, 200, {status:a.status, decided_at:a.decided_at}); }
+    if(p === '/rest/v1/rf_approvals'){ const u2 = userByTok(req.headers.authorization); if(!role(u2)) return send(res, 401, {message:'permission denied'});
+      if(req.method === 'POST'){ approvals.set(body.token, Object.assign({status:'pending', created_at:ts()}, body)); return send(res, 201); }
+      let rows = [...approvals.values()]; const tq = url.searchParams.get('token'); if(tq) rows = rows.filter(a => 'eq.' + a.token === tq);
+      if(url.searchParams.get('status')) rows = rows.filter(a => a.status !== 'pending'); return send(res, 200, rows); }
+    if(p === '/functions/v1/reconcile-payments'){ pay.reconcileCalls++; const w = pay.intents.filter(i => i.status === 'pending'); w.forEach(i => { if(i.paidOnPaystack){ i.status = 'posted'; pay.ledger.push({reference:i.reference, doc_id:i.doc_id, doc_no:i.doc_no, amount_kobo:i.amount_kobo, currency:'NGN', posted_at:ts(), posted_via:'reconcile', channel:'card'}); } }); return send(res, 200, {ok:true, checked:w.length, posted:w.filter(i => i.status === 'posted').length, waiting:w.filter(i => i.status === 'pending').length, review:0, abandoned:0, failed:0}); }
+    if(p.startsWith('/functions/v1/')) return send(res, 404, {message:'not deployed'});
+    if(p === '/auth/v1/logout') return send(res, 204);
+    if(p === '/rest/v1/rf_public'){
+      if(req.method === 'GET'){ const k = (url.searchParams.get('key') || '').replace('eq.', ''); return send(res, 200, pub.has(k) ? [pub.get(k)] : []); }
+      if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); body.forEach(r => pub.set(r.key, r)); return send(res, 201); }
+    }
+    if(p.startsWith('/rest/') && !u) return send(res, 401, {message:'JWT invalid'});
+    if(p === '/rest/v1/rpc/rf_next_number'){ if(!role(u)) return send(res, 400, {message:'Not an approved staff member'});
+      const cur = counters.get(body.p_key); const v = Math.max(cur || 0, body.p_min || 1); counters.set(body.p_key, v + 1); return send(res, 200, v); }
+    if(p === '/rest/v1/rf_adverts'){ if(!['admin','cashier'].includes(role(u))) return send(res, 403, {message:'denied'}); const idq = (url.searchParams.get('id') || '').replace('eq.', '');
+      if(req.method === 'GET') return send(res, 200, adverts.filter(a => !idq || a.id === idq));
+      if(req.method === 'POST'){ const a = Object.assign({id:'ad-' + (adverts.length + 1), created_at:ts(), views:0, clicks:0, priority:0, audience:'all', active:true}, body); adverts.push(a); return send(res, 201); }
+      if(req.method === 'PATCH'){ Object.assign(adverts.find(a => a.id === idq) || {}, body); return send(res, 204); }
+      if(req.method === 'DELETE'){ const i = adverts.findIndex(a => a.id === idq); if(i >= 0) adverts.splice(i, 1); return send(res, 204); } }
+    if(['/rest/v1/rf_payment_intents', '/rest/v1/rf_payment_ledger', '/rest/v1/rf_payment_review'].includes(p)){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); return send(res, 200, p.endsWith('intents') ? pay.intents : p.endsWith('ledger') ? pay.ledger : pay.reviews); }
+    if(p === '/rest/v1/rpc/rf_resolve_payment_review'){ if(!['admin','cashier'].includes(role(u))) return send(res, 400, {message:'Only an Admin or Cashier can close a payment review.'}); if(String(body.p_note || '').trim().length < 10) return send(res, 400, {message:'Write what was done (at least 10 characters).'});
+      const r = pay.reviews.find(x => x.reference === body.p_reference && !x.resolved_at); if(!r) return send(res, 400, {message:'Open review not found.'}); Object.assign(r, {resolved_at:ts(), resolved_by:staffName(u), resolution:body.p_note}); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rf_conflicts'){ const r = role(u); let rows = conflicts.filter(c => ['admin','cashier'].includes(r) || c.by_user === u.id); if(url.searchParams.get('status')) rows = rows.filter(c => 'eq.' + c.status === url.searchParams.get('status')); return send(res, 200, rows.slice().reverse()); }
+    if(p === '/rest/v1/rpc/rf_conflict_resolve'){ if(!['admin','cashier'].includes(role(u))) return send(res, 400, {message:'Only an Admin or Cashier can resolve conflicts.'});
+      const c = conflicts.find(x => x.id === body.p_id); if(!c || c.status !== 'open') return send(res, 400, {message:'This conflict was already resolved.'});
+      if(body.p_choice === 'server'){ Object.assign(c, {status:'kept_server', resolved_name:staffName(u)}); return send(res, 200, {ok:true}); }
+      const cur = records.get(c.record_id); const chosen = Object.assign({}, body.p_choice === 'incoming' ? c.incoming_data : body.p_data, {_baseRev:cur.rev, _by:staffName(u), _at:new Date().toISOString()});
+      writeRec(u, {id:cur.id, kind:cur.kind, data:chosen, deleted:body.p_choice === 'incoming' ? c.incoming_deleted : false}); Object.assign(c, {status:body.p_choice === 'incoming' ? 'used_incoming' : 'merged', resolved_name:staffName(u)}); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rf_staff'){
+      if(req.method === 'GET'){ const f = url.searchParams.get('user_id'); let rows = staff.filter(s => s.user_id === u.id || role(u)); if(f) rows = rows.filter(s => s.user_id === f.replace('eq.', '')); return send(res, 200, rows); }
+      if(req.method === 'PATCH'){ if(role(u) !== 'admin') return send(res, 200, []); const id = url.searchParams.get('user_id').replace('eq.', ''); const s = staff.find(s => s.user_id === id);
+        const next = Object.assign({}, s, body); if(s.role === 'admin' && s.active && (next.role !== 'admin' || !next.active) && !staff.some(x => x !== s && x.role === 'admin' && x.active)) return send(res, 400, {message:'There must be at least one active Admin'});
+        Object.assign(s, body); return send(res, 204); }
+    }
+    if(p === '/rest/v1/rf_records'){
+      if(req.method === 'GET'){
+        let rows = [...records.values()].filter(r => canRead(u, r.kind, r.data));
+        for(const [k, v] of url.searchParams){ if(['select','order','limit','offset','on_conflict'].includes(k)) continue;
+          const [op, ...rest] = v.split('.'); const val = rest.join('.');
+          const get = r => k === 'data->>docId' ? (r.data||{}).docId : String(r[k]);
+          rows = rows.filter(r => op === 'eq' ? String(get(r)) === val : op === 'neq' ? String(get(r)) !== val : op === 'gt' ? new Date(get(r)) > new Date(val) : true); }
+        rows.sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id));
+        const off = +url.searchParams.get('offset') || 0, lim = +url.searchParams.get('limit') || 1000;
+        return send(res, 200, rows.slice(off, off + lim));
+      }
+      if(req.method === 'POST'){
+        for(const r of body){ const old = records.get(r.id);
+          if((old && !canWrite(u, old.kind, old.data)) || !canWrite(u, r.kind, r.data) || (r.deleted && r.kind === 'doc' && role(u) !== 'admin')) return send(res, 403, {code:'42501', message:'new row violates row-level security policy for table "rf_records"'}); }
+        const out = body.map(r => writeRec(u, r));
+        if(/return=representation/.test(req.headers.prefer || '')) return send(res, 201, out.filter(r => canRead(u, r.kind, r.data)).map(r => ({id:r.id, kind:r.kind, data:r.data, deleted:r.deleted, updated_at:r.updated_at, rev:r.rev})));
+        return send(res, 201);
+      }
+    }
+    send(res, 404, {message:'not found ' + p});
+  });
+});
+srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
+const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
+module.exports = {pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
