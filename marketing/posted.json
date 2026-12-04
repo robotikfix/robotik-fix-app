@@ -15,5 +15,22 @@
     "band": "SERVICE REMINDERS BEFORE BREAKDOWNS"
    }
   ]
+ },
+ {
+  "date": "2026-12-04",
+  "posts": [
+   {
+    "id": "2026-12-04-a-drivers",
+    "band": "KNOW EVERY DRIVER'S STATUS"
+   },
+   {
+    "id": "2026-12-04-b-budget",
+    "band": "NO MORE BUDGET SURPRISES"
+   },
+   {
+    "id": "2026-12-04-c-story",
+    "band": "NEVER MISS A PAPERS RENEWAL"
+   }
+  ]
  }
 ]
