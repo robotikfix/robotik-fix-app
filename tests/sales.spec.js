@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
   for(const ed of ['', 'garage/']){
-    const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2});
+    const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.route(/html2pdf/, r => r.abort()); // the test checks the fallback used when the PDF tool cannot load
     const page = await ctx.newPage(); const E = ed ? 'global' : 'robotik';
     page.on('pageerror', e => errors.push(E + ' pageerror: ' + e.message)); page.on('dialog', d => d.accept());
     page.on('console', m => { if(m.type() === 'error' && !/html2pdf|Failed to load resource|ERR_|sw\.js/i.test(m.text())) errors.push(E + ' console: ' + m.text()); });

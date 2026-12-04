@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
 const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
-const IMG = require('fs').existsSync('/tmp/aligner.jpg') ? '/tmp/aligner.jpg' : '/tmp/aligner.png';
+const IMG = __dirname + '/fixtures/aligner.jpg';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
@@ -42,7 +42,7 @@ const IMG = require('fs').existsSync('/tmp/aligner.jpg') ? '/tmp/aligner.jpg' : 
     await p.evaluate(() => { showTab('home'); }); await p.waitForTimeout(300); await p.click('.rf-tile:has-text("Technical Support")'); await p.waitForTimeout(400); await c(p, '[data-tseg=reports]');
     await c(p, '#tdNew'); await p.fill('[data-df=vehReg]', 'KJA 123 AB'); await p.fill('[data-df=make]', 'Toyota'); await p.dispatchEvent('[data-df=make]', 'change'); await p.waitForTimeout(300);
     await p.fill('[data-df=year]', '2012'); await p.dispatchEvent('[data-df=year]', 'change'); await p.waitForTimeout(300); await p.fill('[data-df=model]', 'Camry LE');
-    await p.setInputFiles('#dgFile', '/tmp/scan_report.pdf'); await p.waitForTimeout(1200);
+    await p.setInputFiles('#dgFile', __dirname + '/fixtures/scan_report.pdf'); await p.waitForTimeout(1200);
     let t = await p.textContent('#view-tech'); { const tt = t.replace(/\s+/g, ' '); if(!/Codes found in the report: (P0420 P0171|P0171 P0420)/.test(tt)) throw new Error(tt.slice(tt.indexOf('Codes found'), tt.indexOf('Codes found') + 200)); }
     await c(p, '#dgAddFound'); t = await p.textContent('#view-tech'); if(!t.includes('P0420') || !(await p.$('a[href*="youtube.com/results"][href*="P0420"]'))) throw new Error('links');
     const yt = await p.getAttribute('a[href*="youtube.com/results"]', 'href'); if(!/Toyota/.test(decodeURIComponent(yt)) || !/Camry/.test(decodeURIComponent(yt))) throw new Error(yt);

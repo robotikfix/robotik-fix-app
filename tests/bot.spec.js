@@ -56,7 +56,7 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
     await A.evaluate(() => showTab('tech')); await A.waitForTimeout(400); if(!(await A.$('#botAi'))) throw new Error('no AI switch');
   });
   await step('AI answer with photo: markdown, sources, AI label, report button', async () => {
-    await A.setInputFiles('#botImg', '/tmp/aligner.jpg'); await A.waitForTimeout(800);
+    await A.setInputFiles('#botImg', __dirname + '/fixtures/aligner.jpg'); await A.waitForTimeout(800);
     const t = await ask(A, 'Rough idle and P0171 on 2012 Toyota Camry LE after new air filter', 900);
     if(!t.includes('Likely causes') || !t.includes('AI') || !t.includes('P0171 Camry fix')) throw new Error(t);
     if(!(await A.$('.bub.bot b')) || !(await A.$('.bub.bot li'))) throw new Error('markdown');
