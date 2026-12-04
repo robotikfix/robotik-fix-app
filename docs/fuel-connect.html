@@ -1,0 +1,102 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fuel Connect — developer guide</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}textarea,input.c{width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;padding:8px;border:1px solid #cbd5e1;border-radius:6px}.cons{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-top:10px}.cons button{background:#1F3864;color:#fff;border:0;border-radius:6px;padding:8px 12px;margin:4px 4px 0 0;font-weight:600;cursor:pointer}.cons button.g{background:#64748b}#out{white-space:pre-wrap;background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;min-height:60px;font-size:12px;overflow:auto;max-height:420px}.ok{color:#15803d;font-weight:600}.warn{color:#b45309}</style></head><body>
+<h1>Robotik Fuel Connect — developer guide</h1><p class="v">For fuel card companies · Fleet Cloud API version 2 (app 9.2)</p>
+<p>Robotik Fleet Manager is the fleet software Robotik Fix gives Nigerian companies to run their vehicles: daily checks, maintenance, drivers, tyres, incidents and costs. <b>Fuel Connect</b> lets your card system send each fleet customer's card transactions straight into its Robotik account, where every fill is checked against the vehicle that made it (tank size, fuel type, off-road days, odometer, duplicate fills, hours).</p>
+<h2>How access works</h2>
+<ol><li><b>Sandbox first.</b> Robotik Fix gives you a test company with 5 demo vehicles and a <code>rfk_test_…</code> key for 90 days. Nothing you send reaches a real customer.</li>
+<li><b>Go live per customer.</b> Each fleet customer's admin creates a key in their own Robotik app (Setup → Notifications &amp; integrations → “Fuel card company”) tied to your company name, and gives it to you. One key = one customer.</li>
+<li><b>Fuel only.</b> Your keys can send and read fuel transactions and see vehicle registrations, tank sizes and your own masked cards — never maintenance, drivers' details, costs or any other customer's data. The customer can revoke your key at any time.</li></ol>
+<h2>Endpoint</h2>
+<pre>POST https://&lt;fleet-cloud&gt;.supabase.co/rest/v1/rpc/&lt;function&gt;
+apikey: &lt;publishable key, from Robotik Fix&gt;
+Content-Type: application/json</pre>
+<table><tr><th>Function</th><th>Permission</th><th>Body</th><th>Use</th></tr>
+<tr><td>fc_fuel_put</td><td>fuel:write</td><td><code>{"p_key", "p_tx": {…} or [ …up to 100 ]}</code></td><td>Send transactions</td></tr>
+<tr><td>fc_fuel_reverse</td><td>fuel:reverse</td><td><code>{"p_key", "p_txn", "p_reversal_id", "p_amount"?, "p_reason"?}</code></td><td>Reversal (no amount) or partial refund</td></tr>
+<tr><td>fc_fuel_status</td><td>fuel:status</td><td><code>{"p_key", "p_txns": ["TX-1", …]}</code></td><td>Was each transaction accepted? (max 200)</td></tr>
+<tr><td>fc_fuel_read</td><td>fuel:read</td><td><code>{"p_key", "p_since"?, "p_after"?, "p_limit"?}</code></td><td>Your own transactions, with a cursor</td></tr>
+<tr><td>fc_fuel_vehicles</td><td>vehicles:reference</td><td><code>{"p_key"}</code></td><td>Registrations, fleet no., fuel type, tank, your masked cards</td></tr>
+<tr><td>fc_fuel_report</td><td>reports:read</td><td><code>{"p_key", "p_month"?: "2026-11-01"}</code></td><td>Monthly totals per vehicle (your transactions)</td></tr>
+<tr><td>fc_sandbox_reset</td><td>sandbox keys only</td><td><code>{"p_key"}</code></td><td>Delete your test transactions and start again</td></tr></table>
+<h2>Transaction fields</h2>
+<pre>{"transaction_id": "TX-20261204-000123", "registration": "KJA 123 AB", "card_masked": "700123******4567",
+ "occurred_at": "2026-12-04T09:15:00+01:00", "product": "diesel", "litres": 40, "unit_price": 1250, "amount": 50000,
+ "station_id": "LAG-LEKKI-01", "station_name": "Lekki Phase 1", "odometer": 85230, "full_tank": true,
+ "status": "approved", "driver_ref": "D-0042"}</pre>
+<table><tr><th>Field</th><th></th><th>Rule</th></tr>
+<tr><td>provider</td><td>Required*</td><td>*Taken from your key. If you send it, it must match.</td></tr>
+<tr><td>transaction_id</td><td>Required</td><td>Your unique id, 1–64 of A–Z a–z 0–9 . _ : / -. Sending it again is safe (idempotent).</td></tr>
+<tr><td>vehicle_id or registration</td><td>Required*</td><td>The vehicle must belong to this customer. *If both are missing, the card mapped to a vehicle is used.</td></tr>
+<tr><td>card_masked</td><td>Required</td><td>Masked card (first 6 + last 4). A full number is masked on arrival and flagged — please never send one.</td></tr>
+<tr><td>occurred_at</td><td>Required</td><td>ISO 8601 date and time with offset. Not in the future, not over 400 days old.</td></tr>
+<tr><td>product</td><td>Required</td><td>petrol (PMS), diesel (AGO) or gas (CNG/LPG)</td></tr>
+<tr><td>litres</td><td>Required</td><td>More than 0, at most 2,000</td></tr>
+<tr><td>unit_price</td><td>Required</td><td>₦50–₦5,000 per litre; currency NGN only</td></tr>
+<tr><td>amount</td><td>Required</td><td>Must equal litres × unit_price within 2% (or ₦50)</td></tr>
+<tr><td>station_id</td><td>Required</td><td>Your station code (max 64); station_name optional</td></tr>
+<tr><td>odometer</td><td>Where available</td><td>0–3,000,000 km</td></tr>
+<tr><td>full_tank</td><td>Where confirmed</td><td>true / false</td></tr>
+<tr><td>status</td><td>Required</td><td>approved (default), pending or declined. Reversals use fc_fuel_reverse.</td></tr>
+<tr><td>driver_id / driver_ref</td><td>Where available</td><td>driver_id must be the customer's driver id; driver_ref is your own driver reference</td></tr></table>
+<h2>Responses</h2>
+<pre>{"transaction_id": "TX-…", "status": "accepted", "record_id": "fx_…", "vehicle_id": "…", "warnings": ["over_tank: 95 L, tank 80 L"]}
+{"results": [ …one per transaction… ], "accepted": 99, "rejected": 1}     (batch)</pre>
+<table><tr><th>status</th><th>Meaning</th><th>What to do</th></tr>
+<tr><td class="ok">accepted</td><td>Stored as a fuel record of the vehicle</td><td>Nothing</td></tr>
+<tr><td>duplicate</td><td>Already received (or imported from your statement)</td><td>Nothing — safe to retry</td></tr>
+<tr><td>pending</td><td>Kept aside, not yet a fuel record</td><td>Send it again as approved when it settles</td></tr>
+<tr><td>declined</td><td>Logged only</td><td>Nothing</td></tr>
+<tr><td class="warn">rejected</td><td><code>errors</code> lists every reason</td><td>Fix and resend with the same transaction_id</td></tr></table>
+<p><b>Warnings</b> never stop a transaction — they are shown to the fleet manager: <code>over_tank</code>, <code>wrong_product</code>, <code>odometer_lower</code>, <code>card_vehicle_mismatch</code>, <code>card_not_mapped</code>, <code>vehicle_inactive</code>, <code>driver_unknown</code>, <code>card_number_masked</code>.</p>
+<h2>Reversals and refunds</h2>
+<pre>{"p_key": "rfk_…", "p_txn": "TX-20261204-000123", "p_reversal_id": "REV-555", "p_amount": 5000, "p_reason": "pump overcharge"}</pre>
+<p>Without <code>p_amount</code> the whole transaction is reversed (litres and amount become 0 in the fleet's records). With it, a partial refund lowers the amount. <code>p_reversal_id</code> makes the call safe to retry.</p>
+<h2>Reading back — cursor</h2>
+<p><code>fc_fuel_read</code> returns <code>{"transactions": […], "next": {"since", "after"}, "more"}</code>. Send <code>next.since</code> as <code>p_since</code> and <code>next.after</code> as <code>p_after</code> until <code>more</code> is false. Records changed at the same moment are never skipped.</p>
+<h2>Limits, retries and errors</h2>
+<ul><li>Each key has a per-minute limit (60 by default, set by the customer). Over it: <code>Rate limit: N requests a minute for this key</code> — wait and retry.</li>
+<li>Up to 100 transactions per call; 400 KB per call. Prefer batches every few minutes over one call per fill.</li>
+<li>On a network error or HTTP 5xx, retry with the same transaction_id — duplicates are detected.</li>
+<li>Expired, revoked or wrong keys: <code>Invalid API key.</code> / <code>This API key has expired.</code> Missing permission: <code>This API key does not have the … permission.</code></li></ul>
+<h2>Security and data protection</h2>
+<ul><li>Keys are stored only as a SHA-256 hash, shown once, can expire and are revoked by the customer in one tap.</li>
+<li>Each customer's data is isolated in the database; a key cannot reach another customer, and a fuel key cannot read or change anything but fuel transactions.</li>
+<li>Full card numbers are never stored. Every call is logged and visible to the customer's admin.</li>
+<li>Processing follows the Nigeria Data Protection Act 2023; a data processing agreement is signed with each partner. See the <a href="../legal/privacy.html">privacy policy</a>.</li></ul>
+<h2>Test console (sandbox keys only)</h2>
+<div class="cons"><p class="v" style="margin-top:0">Runs in your browser and calls the Fleet Cloud directly. Only <code>rfk_test_</code> keys are accepted here — never paste a live customer key into a web page.</p>
+<label>Fleet Cloud address</label><input class="c" id="u" placeholder="https://xxxx.supabase.co">
+<label>Publishable key</label><input class="c" id="a" placeholder="sb_publishable_…">
+<label>Sandbox API key</label><input class="c" id="k" placeholder="rfk_test_…">
+<div><button id="bV">List vehicles</button><button id="bS">Send transaction</button><button id="bB">Send a batch of 3</button><button id="bQ">Check status</button><button id="bR">Reverse</button><button id="bRd" class="g">Read back</button><button id="bRp" class="g">Monthly report</button><button id="bX" class="g">Reset sandbox</button></div>
+<label>Transaction (edit freely)</label><textarea id="tx" rows="9"></textarea>
+<div id="out">Results appear here.</div></div>
+<p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · robotikfix@gmail.com · WhatsApp 0803 251 6258</p>
+<script>
+(function(){
+  var $ = function(i){ return document.getElementById(i); }, store = function(){ try{ sessionStorage.setItem('fcdev', JSON.stringify({u:$('u').value, a:$('a').value})); }catch(e){} };
+  try{ var s = JSON.parse(sessionStorage.getItem('fcdev') || '{}'); if(s.u) $('u').value = s.u; if(s.a) $('a').value = s.a; }catch(e){}
+  function iso(d){ var p = function(n){ return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':00+01:00'; }
+  var n = 0; function sample(){ n++; return {transaction_id:'TEST-' + Date.now().toString(36).toUpperCase() + '-' + n, registration:'SBX 001 AA', card_masked:'700000******0001', occurred_at:iso(new Date(Date.now() - 3600e3)), product:'diesel', litres:40, unit_price:1250, amount:50000, station_id:'LAG-LEKKI-01', station_name:'Lekki Phase 1', odometer:85230 + n * 300, full_tank:true, status:'approved'}; }
+  $('tx').value = JSON.stringify(sample(), null, 2);
+  var last = '';
+  function show(x){ $('out').textContent = typeof x === 'string' ? x : JSON.stringify(x, null, 2); }
+  async function call(fn, body){
+    var u = $('u').value.trim().replace(/\/$/, ''), a = $('a').value.trim(), k = $('k').value.trim(); store();
+    if(!/^https:\/\/[^\s]+$/.test(u) || !a){ show('Enter the Fleet Cloud address and publishable key from Robotik Fix.'); return null; }
+    if(!/^rfk_test_/.test(k)){ show('This console accepts sandbox keys only (rfk_test_…).'); return null; }
+    body.p_key = k; show('Calling ' + fn + '…');
+    try{ var r = await fetch(u + '/rest/v1/rpc/' + fn, {method:'POST', headers:{apikey:a, Authorization:'Bearer ' + a, 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      var t = await r.text(), j; try{ j = JSON.parse(t); }catch(e){ j = t; } show({http:r.status, response:j}); return j; }catch(e){ show('Network error: ' + e.message); return null; }
+  }
+  function tx(){ try{ return JSON.parse($('tx').value); }catch(e){ show('The transaction is not valid JSON: ' + e.message); return null; } }
+  $('bV').onclick = function(){ call('fc_fuel_vehicles', {}); };
+  $('bS').onclick = async function(){ var t = tx(); if(!t) return; last = t.transaction_id; await call('fc_fuel_put', {p_tx:t}); };
+  $('bB').onclick = function(){ var b = [sample(), sample(), sample()]; b[2].amount = 1; last = b[0].transaction_id; call('fc_fuel_put', {p_tx:b}); };
+  $('bQ').onclick = function(){ var t = tx(); call('fc_fuel_status', {p_txns:[(t && t.transaction_id) || last]}); };
+  $('bR').onclick = function(){ var t = tx(); call('fc_fuel_reverse', {p_txn:(t && t.transaction_id) || last, p_reversal_id:'REV-' + Date.now().toString(36), p_reason:'console test'}); };
+  $('bRd').onclick = function(){ call('fc_fuel_read', {p_limit:50}); };
+  $('bRp').onclick = function(){ call('fc_fuel_report', {}); };
+  $('bX').onclick = function(){ if(confirm('Delete all test transactions in this sandbox?')) call('fc_sandbox_reset', {}); };
+})();
+</script></body></html>

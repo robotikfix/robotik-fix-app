@@ -2716,7 +2716,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.1';
+const RF_VERSION = '9.2';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2807,14 +2807,20 @@ window.rfFitImages = async function(root){
   });
   return () => undo.reverse().forEach(f => f());
 };
-const LOCAL_KINDS = ['fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
+const LOCAL_KINDS = ['fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
 function loadLocal(){
   LOCAL_KINDS.forEach(k => {
     const b = bucket(k); b.clear();
     try{ (JSON.parse(localStorage.getItem('rf3_' + k) || '[]')).forEach(d => d && d.id && b.set(d.id, d)); }catch(e){}
   });
 }
-function saveLocal(kind){ try{ localStorage.setItem('rf3_' + kind, JSON.stringify([...bucket(kind).values()])); }catch(e){ toast('This device is out of storage space: ' + e.message, true); } }
+// phone-only mode keeps records in the browser's small local storage (about 5 million characters): warn well before it is full
+const LS_SIZE = {};
+function saveLocal(kind){
+  try{ const j = JSON.stringify([...bucket(kind).values()]); localStorage.setItem('rf3_' + kind, j); LS_SIZE[kind] = j.length;
+    const tot = Object.values(LS_SIZE).reduce((a, b) => a + b, 0), day = new Date().toISOString().slice(0, 10);
+    if(tot > 3500000 && localStorage.getItem('rf3_lsfull_warned') !== day){ localStorage.setItem('rf3_lsfull_warned', day); toast('This phone is nearly full of records (' + Math.round(tot / 50000) + '% of its space). Move to the cloud (Setup) so nothing is lost — it has no such limit.', true); } }
+  catch(e){ toast('This device is out of storage space: ' + e.message + ' — move to the cloud in Setup.', true); } }
 
 function allDocs(){
   if(mode === 'cloud') return [...bucket('doc').values()].filter(d => !d._deleted);
@@ -4041,7 +4047,7 @@ const AXLE_CONFIGS = {
 let fleetOwner = '', openTruck = null;
 function truckPositions(t){ return (AXLE_CONFIGS[t.config] || AXLE_CONFIGS['10']).axles.flatMap(a => a[1]).concat(['SPARE']); }
 function tyreState(truckId){
-  const ev = Store.list('tyreevent').filter(e => e.truckId === truckId).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a._at || '').localeCompare(String(b._at || '')));
+  const ev = vlist('tyreevent', truckId, 'truckId').filter(e => e.truckId === truckId).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a._at || '').localeCompare(String(b._at || '')));
   const st = {}, removed = []; let spend = 0;
   ev.forEach(e => { spend += N(e.cost);
     if(e.action === 'fit') st[e.pos] = {serial:e.serial, brand:e.brand, size:e.size, fitDate:e.date, fitKm:N(e.km), tread:e.tread, cost:N(e.cost), pressure:''};
@@ -9964,32 +9970,47 @@ let fvOpen = null, fvQ = '', fvFilter = '', fsVeh = '', ffSeg = 'fuel', frPeriod
 /* ---------- helpers ---------- */
 function fleetName(){ try{ const b = brandSetting(), c = b && (b.companies || []).find(x => x && x.name); return (c && c.name) || 'Our fleet'; }catch(e){ return 'Our fleet'; } }
 function fv(id){ return Store.get('truck', id); }
-function fvList(all){ return Store.list('truck').filter(t => all || t.status !== 'sold').sort((a, b) => String(a.fleetNo || a.plate).localeCompare(String(b.fleetNo || b.plate), undefined, {numeric:true})); }
+const FV_COLL = new Intl.Collator(undefined, {numeric:true}), FD_COLL = new Intl.Collator();
+function fvList(all){ return tickMemo('fvList' + !!all, () => Store.list('truck').filter(t => all || t.status !== 'sold').sort((a, b) => FV_COLL.compare(String(a.fleetNo || a.plate), String(b.fleetNo || b.plate)))).slice(); }
 function fvName(t){ return t ? [t.fleetNo, t.plate].filter(Boolean).join(' · ') + (t.model ? ' — ' + t.model : '') : '—'; }
 function fvShort(t){ return t ? (t.fleetNo ? t.fleetNo + ' · ' : '') + (t.plate || '') : '—'; }
 function fd(id){ return Store.get('fdriver', id); }
-function fdList(){ return Store.list('fdriver').filter(d => d.status !== 'left').sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+function fdList(){ return tickMemo('fdList', () => Store.list('fdriver').filter(d => d.status !== 'left').sort((a, b) => FD_COLL.compare(String(a.name), String(b.name)))).slice(); }
 function vehOpts(blank){ return (blank ? [['', blank]] : []).concat(fvList().map(t => [t.id, fvShort(t) + (t.model ? ' ' + t.model : '')])); }
 function drvOpts(blank){ return (blank ? [['', blank]] : []).concat(fdList().map(d => [d.id, d.name])); }
 function daysTo(d){ if(!d) return null; return Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5); }
 function addMonths(d, m){ const [y, mo, da] = String(d).slice(0, 10).split('-').map(Number), t = new Date(Date.UTC(y, mo - 1 + N(m), 1)), last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(da, last)); return t.toISOString().slice(0, 10); }
 function fInR(d, f, t){ d = String(d || '').slice(0, 10); return d >= f && d <= t; }
-function nf(n, dp){ return Number(n || 0).toLocaleString('en-NG', {maximumFractionDigits:dp == null ? 0 : dp, minimumFractionDigits:dp || 0}); }
+// one formatter per precision (creating it each call made large fleets slow)
+const NF_FMT = {};
+function nf(n, dp){ const k = dp == null ? 'n' : dp; const f = NF_FMT[k] || (NF_FMT[k] = new Intl.NumberFormat('en-NG', {maximumFractionDigits:dp == null ? 0 : dp, minimumFractionDigits:dp || 0})); return f.format(Number(n || 0)); }
 // every odometer reading we know for a vehicle
+/* ---------- per-vehicle index (built once per screen update; dropped on every save) ---------- */
+var VIDX = null;
+function vlist(kind, vid, key){
+  key = key || 'vehicleId'; if(!VIDX){ VIDX = {}; setTimeout(() => { VIDX = null; }, 0); }
+  const k = kind + '|' + key; let m = VIDX[k];
+  if(!m){ m = new Map(); Store.list(kind).forEach(x => { const v = x[key]; let a = m.get(v); if(!a) m.set(v, a = []); a.push(x); }); VIDX[k] = m; }
+  return m.get(vid) || [];
+}
+// any value worked out from the records, kept until the next save or the next screen update
+function tickMemo(key, fn){ if(!VIDX){ VIDX = {}; setTimeout(() => { VIDX = null; }, 0); } const k = '#' + key; if(!(k in VIDX)) VIDX[k] = fn(); return VIDX[k]; }
+Store.put = (orig => function(){ VIDX = null; CE_CACHE = null; try{ return orig.apply(this, arguments); } finally { VIDX = null; CE_CACHE = null; } })(Store.put);
+Store.remove = (orig => function(){ VIDX = null; CE_CACHE = null; try{ return orig.apply(this, arguments); } finally { VIDX = null; CE_CACHE = null; } })(Store.remove);
 function readings(id){
   const r = [];
   const t = fv(id); if(t && N(t.km)) r.push([String(t.kmDate || t.updatedAt || t.createdAt || today()).slice(0, 10), N(t.km)]);
-  Store.list('ffuel').forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
-  Store.list('ftrip').forEach(x => { if(x.vehicleId === id){ if(N(x.startKm)) r.push([x.date, N(x.startKm)]); if(N(x.endKm)) r.push([x.date, N(x.endKm)]); } });
-  Store.list('fcheck').forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
-  Store.list('fservice').forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
-  Store.list('tyreevent').forEach(x => { if(x.truckId === id && N(x.km)) r.push([x.date, N(x.km)]); });
+  vlist('ffuel', id).forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
+  vlist('ftrip', id).forEach(x => { if(x.vehicleId === id){ if(N(x.startKm)) r.push([x.date, N(x.startKm)]); if(N(x.endKm)) r.push([x.date, N(x.endKm)]); } });
+  vlist('fcheck', id).forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
+  vlist('fservice', id).forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); });
+  vlist('tyreevent', id, 'truckId').forEach(x => { if(x.truckId === id && N(x.km)) r.push([x.date, N(x.km)]); });
   return r.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1] - b[1]);
 }
 function curKm(id){ const r = readings(id); return r.length ? Math.max(...r.map(x => x[1])) : 0; }
 function kmIn(id, f, t){ const r = readings(id), before = r.filter(x => x[0] < f).map(x => x[1]), inside = r.filter(x => fInR(x[0], f, t)).map(x => x[1]);
   if(!inside.length) return 0; const start = before.length ? Math.max(...before) : Math.min(...inside); return Math.max(0, Math.max(...inside) - start); }
-function lastService(id){ return Store.list('fservice').filter(s => s.vehicleId === id && s.type === 'Routine service').sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; }
+function lastService(id){ return vlist('fservice', id).filter(s => s.vehicleId === id && s.type === 'Routine service').sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; }
 function serviceDue(t){
   const ls = lastService(t.id), km = curKm(t.id), every = N(t.svcKm), months = N(t.svcMonths);
   if(!every && !months) return null;
@@ -10000,7 +10021,7 @@ function serviceDue(t){
   return {dueKm, dueDate, kmLeft, dLeft, state, last:ls};
 }
 function paperAlerts(t){ return FV_PAPERS.map(([k, l]) => ({k, l, d:t[k], left:daysTo(t[k])})).filter(p => p.d && p.left <= 30); }
-function openDefects(id){ return Store.list('fcheck').filter(c => (!id || c.vehicleId === id) && c.defects && !c.fixed).sort((a, b) => String(b.date).localeCompare(String(a.date))); }
+function openDefects(id){ const all = tickMemo('openDefects', () => Store.list('fcheck').filter(c => c.defects && !c.fixed).sort((a, b) => String(b.date).localeCompare(String(a.date)))); return id ? all.filter(c => c.vehicleId === id) : all.slice(); }
 function lowTyres(id){ const lowT = N(Store.setting().lowTread) || 4; try{ return Object.entries(tyreState(id).st).filter(([, x]) => x.tread !== '' && x.tread != null && N(x.tread) <= lowT).map(([p]) => p); }catch(e){ return []; } }
 // every alert across the fleet, worst first
 function fleetAlerts(){
@@ -10019,13 +10040,18 @@ function fleetAlerts(){
   return out.sort((a, b) => b.sev - a.sev);
 }
 /* ---------- costs (one list for dashboards and reports) ---------- */
+// kept for the rest of the current screen update only (many reports ask for the same period, one vehicle at a time)
+var CE_CACHE = null;
 function costEntries(f, t){
-  const out = [], add = (date, vehicleId, cat, amount, label) => { if(N(amount) && fInR(date, f, t)) out.push({date:String(date).slice(0, 10), vehicleId, cat, amount:N(amount), label}); };
-  Store.list('ffuel').forEach(x => add(x.date, x.vehicleId, 'Fuel', x.cost, nf(x.litres, 1) + ' L'));
-  Store.list('fservice').forEach(x => add(x.date, x.vehicleId, x.type === 'Tyres' ? 'Tyres' : 'Maintenance', x.cost, x.type + (x.vendor ? ' · ' + x.vendor : '')));
-  Store.list('tyreevent').forEach(x => { if(fv(x.truckId)) add(x.date, x.truckId, 'Tyres', x.cost, 'Tyre ' + x.action + ' ' + (x.pos || '')); });
+  const key = f + '|' + t; if(CE_CACHE && CE_CACHE[key]) return CE_CACHE[key].slice();
+  const out = [], add = (date, vehicleId, cat, amount, label) => { const a = N(amount); if(!a) return; const d = String(date || '').slice(0, 10); if(d < f || d > t) return;
+    out.push(typeof label === 'function' ? {date:d, vehicleId, cat, amount:a, get label(){ return label(); }} : {date:d, vehicleId, cat, amount:a, label}); };
+  Store.list('ffuel').forEach(x => add(x.date, x.vehicleId, 'Fuel', x.cost, () => nf(x.litres, 1) + ' L'));
+  Store.list('fservice').forEach(x => add(x.date, x.vehicleId, x.type === 'Tyres' ? 'Tyres' : 'Maintenance', x.cost, () => x.type + (x.vendor ? ' · ' + x.vendor : '')));
+  Store.list('tyreevent').forEach(x => { if(fv(x.truckId)) add(x.date, x.truckId, 'Tyres', x.cost, () => 'Tyre ' + x.action + ' ' + (x.pos || '')); });
   Store.list('fcost').forEach(x => add(x.date, x.vehicleId, 'Other', x.amount, x.category));
-  return out;
+  if(!CE_CACHE){ CE_CACHE = {}; setTimeout(() => { CE_CACHE = null; }, 0); } CE_CACHE[key] = out;
+  return out.slice();
 }
 function fSumBy(list, key){ const m = {}; list.forEach(x => { const k = typeof key === 'function' ? key(x) : x[key]; m[k] = (m[k] || 0) + x.amount; }); return m; }
 /* ---------- charts (SVG, hover titles, table view alongside) ---------- */
@@ -10217,11 +10243,11 @@ function vehicleCard(t){
   const st = FV_STATUS.find(s => s[0] === t.status) || FV_STATUS[0], sd = serviceDue(t), pa = FV_PAPERS.map(([k, l]) => [l, t[k], daysTo(t[k])]).filter(x => x[1]), drv = fd(t.driverId);
   const y = periodOf('year'), ys = costEntries(y.f, y.t).filter(c => c.vehicleId === t.id), ycost = ys.reduce((s, c) => s + c.amount, 0), ykm = kmIn(t.id, y.f, y.t);
   const hist = [].concat(
-    Store.list('fservice').filter(x => x.vehicleId === t.id).map(x => [x.date, '🔧 ' + (x.baseline ? 'Earlier record: ' : x.type) + (x.desc ? (x.baseline ? '' : ': ') + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), x.cost, ['fs', x.id]]),
-    Store.list('ffuel').filter(x => x.vehicleId === t.id).map(x => [x.date, '⛽ ' + nf(x.litres, 1) + ' L' + (x.km ? ' @ ' + nf(x.km) + ' km' : ''), x.cost, ['ff', x.id]]),
-    Store.list('fcheck').filter(x => x.vehicleId === t.id).map(x => [x.date, (x.defects ? '⚠ Check: ' + x.defects + (x.fixed ? ' (fixed)' : '') : '📋 Check: all OK'), 0, null]),
-    Store.list('ftrip').filter(x => x.vehicleId === t.id).map(x => [x.date, '🛣 ' + [x.from, x.to].filter(Boolean).join(' → ') + (N(x.endKm) - N(x.startKm) > 0 ? ' · ' + nf(N(x.endKm) - N(x.startKm)) + ' km' : ''), 0, ['ft', x.id]]),
-    Store.list('fcost').filter(x => x.vehicleId === t.id).map(x => [x.date, '💳 ' + x.category + (x.note ? ': ' + x.note : ''), x.amount, ['fc', x.id]])
+    vlist('fservice', t.id).filter(x => x.vehicleId === t.id).map(x => [x.date, '🔧 ' + (x.baseline ? 'Earlier record: ' : x.type) + (x.desc ? (x.baseline ? '' : ': ') + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), x.cost, ['fs', x.id]]),
+    vlist('ffuel', t.id).filter(x => x.vehicleId === t.id).map(x => [x.date, '⛽ ' + nf(x.litres, 1) + ' L' + (x.km ? ' @ ' + nf(x.km) + ' km' : ''), x.cost, ['ff', x.id]]),
+    vlist('fcheck', t.id).filter(x => x.vehicleId === t.id).map(x => [x.date, (x.defects ? '⚠ Check: ' + x.defects + (x.fixed ? ' (fixed)' : '') : '📋 Check: all OK'), 0, null]),
+    vlist('ftrip', t.id).filter(x => x.vehicleId === t.id).map(x => [x.date, '🛣 ' + [x.from, x.to].filter(Boolean).join(' → ') + (N(x.endKm) - N(x.startKm) > 0 ? ' · ' + nf(N(x.endKm) - N(x.startKm)) + ' km' : ''), 0, ['ft', x.id]]),
+    vlist('fcost', t.id).filter(x => x.vehicleId === t.id).map(x => [x.date, '💳 ' + x.category + (x.note ? ': ' + x.note : ''), x.amount, ['fc', x.id]])
   ).sort((a, b) => String(b[0]).localeCompare(String(a[0]))).slice(0, 15);
   return `<div class="fl-detail">
     <div class="m">${esc(t.type || '')}${t.year ? ' · ' + esc(t.year) : ''} · ${t.vin ? 'VIN ' + esc(t.vin) + ' · ' : ''}odometer <b>${nf(curKm(t.id))} km</b>${drv ? ' · driver <b>' + esc(drv.name) + '</b>' + (drv.phone ? ' ' + esc(drv.phone) : '') : ''}${t.site ? ' · ' + esc(t.site) : ''}</div>
@@ -10699,7 +10725,7 @@ function planFor(t){
 function planFactor(p, t){ return (t.duty === 'Severe' && p.duty !== 'Severe') ? (N(p.severeFactor) || 0.5) : 1; }
 function savePlan(p){ return Store.put('fplan', Object.assign({}, p)); }
 /* ---------- maintenance status per item ---------- */
-function itemDone(vid, key){ return Store.list('fservice').filter(s => s.vehicleId === vid && (s.items || []).includes(key)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || N(b.km) - N(a.km)); }
+function itemDone(vid, key){ return vlist('fservice', vid).filter(s => s.vehicleId === vid && (s.items || []).includes(key)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || N(b.km) - N(a.km)); }
 function maintStatus(t){
   const p = planFor(t), f = planFactor(p, t), km = curKm(t.id);
   const startDate = String(t.addedDate || t.createdAt || today()).slice(0, 10), startKm = N(t.addedKm != null && t.addedKm !== '' ? t.addedKm : t.km);
@@ -10725,9 +10751,9 @@ serviceDue = function(t){
   return {state:i.state, dueKm:i.dueKm, dueDate:i.dueDate, kmLeft:i.kmLeft, dLeft:i.dLeft, last:i.last, item:i.label, list:w, items:ms.items, ms};
 };
 /* ---------- downtime: real periods, union so overlaps count once ---------- */
-function openDowns(vid){ return Store.list('fdown').filter(d => d.vehicleId === vid && !d.to); }
+function openDowns(vid){ return vlist('fdown', vid).filter(d => d.vehicleId === vid && !d.to); }
 function isGrounded(vid){ return openDowns(vid).some(d => d.grounded) || openSafetyDefects(vid).length > 0; }
-function openSafetyDefects(vid){ return Store.list('fcheck').filter(c => c.vehicleId === vid && c.defects && !c.fixed && c.safety); }
+function openSafetyDefects(vid){ return vlist('fcheck', vid).filter(c => c.vehicleId === vid && c.defects && !c.fixed && c.safety); }
 function dtLocal(d){ const x = d ? new Date(d) : new Date(); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); }
 function takeOffRoad(vid, o){
   o = o || {}; const t = fv(vid); if(!t) return;
@@ -10746,7 +10772,7 @@ function returnToService(vid, at){
 function downHours(vid, f, t){
   const F = new Date(f + 'T00:00:00').getTime(), T = Math.min(new Date(t + 'T00:00:00').getTime() + 864e5, Date.now());
   if(T <= F) return 0;
-  const iv = Store.list('fdown').filter(d => d.vehicleId === vid).map(d => [Math.max(F, new Date(d.from).getTime()), Math.min(T, d.to ? new Date(d.to).getTime() : Date.now())]).filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]);
+  const iv = vlist('fdown', vid).filter(d => d.vehicleId === vid).map(d => [Math.max(F, new Date(d.from).getTime()), Math.min(T, d.to ? new Date(d.to).getTime() : Date.now())]).filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]);
   let total = 0, cs = null, ce = null;
   iv.forEach(([a, b]) => { if(cs == null){ cs = a; ce = b; } else if(a <= ce) ce = Math.max(ce, b); else { total += ce - cs; cs = a; ce = b; } });
   if(cs != null) total += ce - cs;
@@ -10770,8 +10796,9 @@ function backInServiceModal(vid){
 /* ---------- fuel consumption against the vehicle's own average ---------- */
 // ONE fuel engine for the fuel list, anomalies, exceptions and driver scores (full-tank to full-tank):
 // km between two FULL fills ÷ ALL litres bought after the first full fill up to and including the next one (partial fills included)
-function fuelIntervals(vid){
-  const f = Store.list('ffuel').filter(x => x.vehicleId === vid && N(x.litres) > 0).sort((a, b) => (N(a.km) || 1e12) - (N(b.km) || 1e12) || String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))), out = [];
+function fuelIntervals(vid){ return tickMemo('fi|' + vid, () => fuelIntervals0(vid)); }
+function fuelIntervals0(vid){
+  const f = vlist('ffuel', vid).filter(x => x.vehicleId === vid && N(x.litres) > 0).sort((a, b) => (N(a.km) || 1e12) - (N(b.km) || 1e12) || String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))), out = [];
   let base = null, litres = 0, parts = [];
   f.forEach(x => {
     const full = x.full !== false;
@@ -10932,7 +10959,7 @@ dailyCheck = function(vehicleId){
 function clearDefect(checkId){
   const c = Store.get('fcheck', checkId), t = fv(c.vehicleId);
   if(c.safety && mode === 'cloud' && !can('admin')){ toast('Only an authorised person (admin) can clear a safety-critical defect.', true); return; }
-  const reps = Store.list('fservice').filter(s => s.vehicleId === c.vehicleId && String(s.date) >= String(c.date)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const reps = vlist('fservice', c.vehicleId).filter(s => s.vehicleId === c.vehicleId && String(s.date) >= String(c.date)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const box = modal(`<h2 style="margin-top:0">${c.safety ? '⛔' : '⚠'} Clear defect — ${esc(fvShort(t))}</h2>
     <div class="banner" style="margin-bottom:8px">${esc(fmtDate(c.date))}: <b>${esc(c.defects)}</b>${c.safety ? '<br><b>Safety-critical</b> — the vehicle stays grounded until this is cleared.' : ''}</div>
     <div class="field"><label for="cdR">Repair record *</label><select id="cdR">${reps.map(s => `<option value="${esc(s.id)}">${esc(fmtDate(s.date) + ' · ' + s.type + (s.desc ? ' — ' + s.desc.slice(0, 50) : '') + (s.vendor ? ' (' + s.vendor + ')' : ''))}</option>`).join('')}<option value="new"${reps.length ? '' : ' selected'}>＋ Record the repair now</option></select></div>
@@ -11164,7 +11191,7 @@ function healthResult(h){
   return {score:w ? Math.round(s / w) : null, fails, unsafe:fails.length > 0, checked:w > 0};
 }
 function healthBand(sc){ return sc == null ? ['—', ''] : sc >= 85 ? ['Good', 'green'] : sc >= 70 ? ['Fair', 'amber'] : sc >= 50 ? ['Poor', 'amber'] : ['Bad', 'red']; }
-function latestHealth(vid){ return Store.list('fhealth').filter(h => h.vehicleId === vid).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; }
+function latestHealth(vid){ return vlist('fhealth', vid).filter(h => h.vehicleId === vid).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null; }
 /* ---------- the corporate dashboard ---------- */
 function dashKpis(){
   const vs = fvList(), p = periodOf('month'), s = fleetStats(p.f, p.t);
@@ -11412,7 +11439,7 @@ function incidentReportHtml(x){
 /* ---------- incidents and health on the vehicle card and driver list ---------- */
 const _vehicleCard1 = vehicleCard;
 vehicleCard = function(t){
-  const h = _vehicleCard1(t), hl = latestHealth(t.id), inc = Store.list('fincident').filter(x => x.vehicleId === t.id).sort((a, b) => String(b.when).localeCompare(String(a.when)));
+  const h = _vehicleCard1(t), hl = latestHealth(t.id), inc = vlist('fincident', t.id).filter(x => x.vehicleId === t.id).sort((a, b) => String(b.when).localeCompare(String(a.when)));
   const r = hl ? healthResult(hl) : null;
   const extra = `<div class="m" style="margin-top:6px">🩺 Health: ${hl ? (r.unsafe ? '<b style="color:#b91c1c">UNSAFE</b> (' + esc(r.fails.join(', ')) + ')' : '<b>' + r.score + '%</b> ' + healthBand(r.score)[0]) + ' · ' + esc(fmtDate(hl.date)) + ` <a href="#" data-fhv="${esc(hl.id)}">view report</a>` : 'not assessed'}
     · ⚠ Incidents: ${inc.length ? inc.slice(0, 3).map(x => `<a href="#" data-fiv="${esc(x.id)}">${esc(x.no)}</a>${x.status === 'closed' ? '' : ' (open)'}`).join(', ') + (inc.length > 3 ? ' +' + (inc.length - 3) : '') : 'none'}</div>`;
@@ -11783,13 +11810,15 @@ function driverScore(did, days){
   days = days || 90; const from = addDays(today(), -days), inP = d => String(d || '') >= from;
   const comp = [];
   // fuel: each tank interval driven compared with what that vehicle should do — so a driver is never blamed for an old or heavy vehicle
-  const ratios = []; fvList(true).forEach(t => { const ex = expectedKmpl(t.id); if(!ex) return; fuelIntervals(t.id).filter(x => x.fill.driverId === did && inP(x.fill.date)).forEach(x => ratios.push(Math.min(1.1, x.kmpl / ex.v))); });
+  // every driver's tank intervals, worked out once for all drivers
+  const byDrv = tickMemo('drvRatios|' + from, () => { const m = {}; fvList(true).forEach(t => { const ex = expectedKmpl(t.id); if(!ex) return; fuelIntervals(t.id).forEach(x => { if(!inP(x.fill.date)) return; (m[x.fill.driverId] = m[x.fill.driverId] || []).push(Math.min(1.1, x.kmpl / ex.v)); }); }); return m; });
+  const ratios = byDrv[did] || [];
   comp.push(['Fuel efficiency', ratios.length ? Math.min(100, ratios.reduce((a, b) => a + b, 0) / ratios.length * 100) : null, ratios.length + ' tank(s) compared with each vehicle\'s expected km/L']);
-  const trips = Store.list('ftrip').filter(x => x.driverId === did && inP(x.date)), full = trips.filter(x => x.from && x.to && N(x.startKm) && N(x.endKm) >= N(x.startKm));
+  const trips = vlist('ftrip', did, 'driverId').filter(x => inP(x.date)), full = trips.filter(x => x.from && x.to && N(x.startKm) && N(x.endKm) >= N(x.startKm));
   comp.push(['Trip documentation', trips.length ? full.length / trips.length * 100 : null, full.length + ' of ' + trips.length + ' trips with route and start/end km']);
-  const driveDays = new Set(trips.map(x => x.date).concat(Store.list('ffuel').filter(x => x.driverId === did && inP(x.date)).map(x => x.date))), checked = new Set(Store.list('fcheck').filter(c => c.driverId === did && inP(c.date)).map(c => c.date));
+  const driveDays = new Set(trips.map(x => x.date).concat(vlist('ffuel', did, 'driverId').filter(x => inP(x.date)).map(x => x.date))), checked = new Set(vlist('fcheck', did, 'driverId').filter(c => inP(c.date)).map(c => c.date));
   comp.push(['Defect reporting compliance', driveDays.size ? [...driveDays].filter(d => checked.has(d)).length / driveDays.size * 100 : null, [...driveDays].filter(d => checked.has(d)).length + ' of ' + driveDays.size + ' driving days with a daily check']);
-  const inc = Store.list('fincident').filter(x => x.driverId === did && inP(String(x.when).slice(0, 10))), prev = inc.filter(x => x.preventable === 'Yes').length, offences = inc.filter(x => /offence/i.test(x.type)).length;
+  const inc = vlist('fincident', did, 'driverId').filter(x => inP(String(x.when).slice(0, 10))), prev = inc.filter(x => x.preventable === 'Yes').length, offences = inc.filter(x => /offence/i.test(x.type)).length;
   comp.push(['Safety performance', Math.max(0, 100 - 25 * prev - 10 * offences), prev + ' preventable incident(s), ' + offences + ' traffic offence(s); mechanical failures and non-preventable incidents are not counted']);
   const sc = comp.filter(c => c[1] != null);
   return {comp, score:sc.length ? sc.reduce((a, c) => a + c[1], 0) / sc.length : null, days};
@@ -11835,7 +11864,7 @@ function tco(t){
   const y = periodOf('year'), yrsOwned = t.purchaseDate ? Math.max(0, (Date.now() - new Date(t.purchaseDate).getTime()) / (365.25 * 864e5)) : null;
   const life = N(t.lifeYears) || (HEAVY_TYPES.includes(t.type) ? 8 : 5), cost = N(t.cost), resid = cost * (t.residualPct === '' || t.residualPct == null ? 20 : N(t.residualPct)) / 100;
   const depYear = cost ? (cost - resid) / life : 0, book = cost ? Math.max(resid, cost - depYear * (yrsOwned || 0)) : null;
-  const last12f = addDays(today(), -365), ce = costEntries(last12f, today()).filter(c => c.vehicleId === t.id), oth = Store.list('fcost').filter(c => c.vehicleId === t.id && fInR(c.date, last12f, today()));
+  const last12f = addDays(today(), -365), ce = costEntries(last12f, today()).filter(c => c.vehicleId === t.id), oth = vlist('fcost', t.id).filter(c => c.vehicleId === t.id && fInR(c.date, last12f, today()));
   const fuel = ce.filter(c => c.cat === 'Fuel').reduce((a, c) => a + c.amount, 0), maint = ce.filter(c => c.cat === 'Maintenance').reduce((a, c) => a + c.amount, 0), tyres = ce.filter(c => c.cat === 'Tyres').reduce((a, c) => a + c.amount, 0);
   const ins = oth.filter(c => c.category === 'Insurance premium').reduce((a, c) => a + N(c.amount), 0), fin = oth.filter(c => c.category === 'Finance / loan interest').reduce((a, c) => a + N(c.amount), 0), other = oth.reduce((a, c) => a + N(c.amount), 0) - ins - fin;
   const km = kmIn(t.id, last12f, today()), annual = depYear + fuel + maint + tyres + ins + fin + other, resale = N(t.marketValue) || book;
@@ -11904,7 +11933,7 @@ if(FLEET){
   renderView = function(v){ if(v === 'fleet'){ ensureLists(); const el = $('view-fleet'); if(el) return renderTyreTab(el); } return _rv3.apply(this, arguments); };
   // assignment history whenever a vehicle's main driver changes
   listeners.push(kinds => { if(!(kinds || []).includes('truck') && !(kinds || []).includes('*')) return;
-    fvList(true).forEach(t => { const open = Store.list('fassign').filter(a => a.vehicleId === t.id && !a.to); const cur = open[0];
+    fvList(true).forEach(t => { const open = vlist('fassign', t.id).filter(a => a.vehicleId === t.id && !a.to); const cur = open[0];
       if((t.driverId || '') === (cur ? cur.driverId : '')) return;
       open.forEach(a => Store.put('fassign', Object.assign({}, a, {to:today()}))); if(t.driverId) Store.put('fassign', {vehicleId:t.id, driverId:t.driverId, from:today(), by:myName() || ''}); }); });
 }
@@ -11919,12 +11948,12 @@ Object.assign(window.RF = window.RF || {}, {fleetAlerts:() => fleetAlerts(), fue
 function odoPoints(vid, exId){
   const p = [], add = (date, km, src, id) => { if(N(km) > 0 && id !== exId && date) p.push({date:String(date).slice(0, 10), km:N(km), src}); };
   const t = fv(vid); if(t && N(t.addedKm)) add(t.addedDate || String(t.createdAt || '').slice(0, 10), t.addedKm, 'vehicle added', '_add');
-  Store.list('ffuel').forEach(x => { if(x.vehicleId === vid) add(x.date, x.km, 'fuel', x.id); });
-  Store.list('ftrip').forEach(x => { if(x.vehicleId === vid){ add(x.date, x.startKm, 'trip start', x.id); add(x.date, x.endKm, 'trip end', x.id); } });
-  Store.list('fcheck').forEach(x => { if(x.vehicleId === vid && !x.healthId) add(x.date, x.km, 'daily check', x.id); });
-  Store.list('fservice').forEach(x => { if(x.vehicleId === vid && !x.baseline) add(x.date, x.km, 'service', x.id); });
-  Store.list('tyreevent').forEach(x => { if(x.truckId === vid) add(x.date, x.km, 'tyre record', x.id); });
-  Store.list('fhealth').forEach(x => { if(x.vehicleId === vid) add(x.date, x.km, 'health assessment', x.id); });
+  vlist('ffuel', vid).forEach(x => { if(x.vehicleId === vid) add(x.date, x.km, 'fuel', x.id); });
+  vlist('ftrip', vid).forEach(x => { if(x.vehicleId === vid){ add(x.date, x.startKm, 'trip start', x.id); add(x.date, x.endKm, 'trip end', x.id); } });
+  vlist('fcheck', vid).forEach(x => { if(x.vehicleId === vid && !x.healthId) add(x.date, x.km, 'daily check', x.id); });
+  vlist('fservice', vid).forEach(x => { if(x.vehicleId === vid && !x.baseline) add(x.date, x.km, 'service', x.id); });
+  vlist('tyreevent', vid, 'truckId').forEach(x => { if(x.truckId === vid) add(x.date, x.km, 'tyre record', x.id); });
+  vlist('fhealth', vid).forEach(x => { if(x.vehicleId === vid) add(x.date, x.km, 'health assessment', x.id); });
   return p;
 }
 function validateOdo(vid, km, date, exId){
@@ -11977,13 +12006,13 @@ dailyCheck = function(vehicleId){
   q('#dcV').onchange = e => { const v = fv(e.target.value); if(v && v.driverId && !q('#dcD').value) q('#dcD').value = v.driverId; odoNote(); refresh(); };
   q('#dcD').onchange = refresh; q('#dcK').oninput = () => { odoNote(); refresh(); }; odoNote(); refresh();
   q('#dcX').onclick = closeModal;
-  q('#dcSave').onclick = () => {
+  q('#dcSave').onclick = async () => {
     const vid = q('#dcV').value, d = drv(), km = N(q('#dcK').value);
     if(!vid || !d){ toast('Choose the vehicle and the driver.', true); return; }
     if(d.status === 'left'){ toast(d.name + ' has left the company.', true); return; }
     if(d.licExp && daysTo(d.licExp) < 0){ toast('⛔ ' + d.name + '\'s driving licence expired on ' + fmtDate(d.licExp) + ' — this driver must not drive. Choose another driver.', true); return; }
     if(d.licVerified === 'Failed / invalid'){ toast('⛔ ' + d.name + '\'s licence failed verification — this driver must not drive.', true); return; }
-    if(d.pin && !pinMatch(d, q('#dcPin').value)) return;
+    if(d.pin && !(await pinCheck(d, q('#dcPin').value))) return;
     const missing = items.filter(i => !ans[i]); if(missing.length){ toast('Answer every item — ' + missing.length + ' left.', true); return; }
     let r; try{ r = checkOdo(vid, km, today()); }catch(e){ toast(e.message, true); return; } if(r === false) return;
     const failed = items.filter(i => ans[i] === 'Fail'), note = q('#dcN').value.trim();
@@ -12227,7 +12256,7 @@ function loadDemoFleet(){
     P('fservice', {vehicleId:t.id, date:d(40), km:km - 2500, type:'Routine service', vendor:i % 2 ? 'Robotik Fix' : 'In-house', desc:'Engine oil & filters', cost:[85000, 240000, 90000, 70000, 110000][i], items:['oil', 'airf'].concat(t.engine === 'Diesel' ? ['fuelf'] : [])});
     P('fcheck', {vehicleId:t.id, driverId:t.driverId, date:today(), at:nowIso(), km, items:Object.fromEntries(FCHECK_ITEMS.map(x => [x, i === 0 && x === 'Brakes' ? 'Fail' : 'Pass'])), defects:i === 0 ? 'Brakes: Grinding noise front left' : '', ok:i !== 0, safety:i === 0, by:'Demo driver'});
   });
-  const h = V[0]; takeOffRoad(h.id, {cat:'Breakdown', reason:'Grounded: Brakes — grinding noise front left (sample)', grounded:true, defectId:(Store.list('fcheck').find(c => c.vehicleId === h.id) || {}).id, status:'offroad'});
+  const h = V[0]; takeOffRoad(h.id, {cat:'Breakdown', reason:'Grounded: Brakes — grinding noise front left (sample)', grounded:true, defectId:(vlist('fcheck', h.id).find(c => c.vehicleId === h.id) || {}).id, status:'offroad'});
   Store.list('fdown').forEach(x => { if(!x.demo) Store.put('fdown', Object.assign({}, x, {demo:true})); });
   P('fincident', {no:'INC-DEMO-001', vehicleId:V[2].id, driverId:V[2].driverId, when:new Date(Date.now() - 20 * 864e5).toISOString(), type:'Accident / collision', location:'Ikate junction', desc:'Rear-ended by a bus at the junction (sample incident).', claimStatus:'Claim filed', claimRef:'DEMO-123', estimate:480000, status:'open'});
   P('freq', {no:'WR-DEMO-001', vehicleId:V[1].id, driverId:V[1].driverId, fault:'Air leak on the rear brake chamber (sample)', priority:'High — fix this week', stage:'estimated', estimate:320000, workshop:'Robotik Fix', diagnosis:'Ruptured brake chamber diaphragm', reportedAt:nowIso(), history:[{stage:'reported', at:nowIso(), by:'Demo driver'}]});
@@ -12398,10 +12427,10 @@ if(FLEET){
 
   // odometer readings from shifts count like any other reading
   readings = (orig => function(id){ const r = orig.apply(this, arguments);
-    Store.list('fduty').forEach(x => { if(x.vehicleId === id){ const d = String(x.start || '').slice(0, 10); if(N(x.odoStart)) r.push([d, N(x.odoStart)]); if(N(x.odoEnd)) r.push([String(x.end || x.start).slice(0, 10), N(x.odoEnd)]); } });
+    vlist('fduty', id).forEach(x => { if(x.vehicleId === id){ const d = String(x.start || '').slice(0, 10); if(N(x.odoStart)) r.push([d, N(x.odoStart)]); if(N(x.odoEnd)) r.push([String(x.end || x.start).slice(0, 10), N(x.odoEnd)]); } });
     return r.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1] - b[1]); })(readings);
   odoPoints = (orig => function(vid, exId){ const p = orig.apply(this, arguments);
-    Store.list('fduty').forEach(x => { if(x.vehicleId === vid && x.id !== exId){ if(N(x.odoStart)) p.push({date:String(x.start).slice(0, 10), km:N(x.odoStart), src:'clock-on'}); if(N(x.odoEnd)) p.push({date:String(x.end || x.start).slice(0, 10), km:N(x.odoEnd), src:'clock-off'}); } });
+    vlist('fduty', vid).forEach(x => { if(x.vehicleId === vid && x.id !== exId){ if(N(x.odoStart)) p.push({date:String(x.start).slice(0, 10), km:N(x.odoStart), src:'clock-on'}); if(N(x.odoEnd)) p.push({date:String(x.end || x.start).slice(0, 10), km:N(x.odoEnd), src:'clock-off'}); } });
     return p; })(odoPoints);
 
   function driverBlock(d){
@@ -12448,7 +12477,7 @@ if(FLEET){
     if(others.length && (mode !== 'cloud' || can('cashier'))) h += '<h3 style="font-size:12px;color:#1F3864;margin-top:14px">On duty now</h3>' + others.map(x => { const m = dutyMin(x); return `<div class="rf-row"><div class="t"><span>${esc(x.driverName)}</span><span class="rf-badge ${m > R.shift * 60 ? 'red' : onBreak(x) ? 'amber' : 'green'}">${onBreak(x) ? 'break · ' : ''}${fmtHrs(m)}</span></div><div class="m">since ${esc(tm(x.start))} · ${esc(x.plate || 'no vehicle')}</div></div>`; }).join('');
     return wrap('⏱ DRIVER TIME CLOCK', h, true);
   }
-  function pinOk(d){ const mine = myDriver(); if(!d.pin || (mine && mine.id === d.id)) return true; const p = $('duPin'); return pinMatch(d, p ? p.value : ''); }
+  async function pinOk(d){ const mine = myDriver(); if(!d.pin || (mine && mine.id === d.id)) return true; const p = $('duPin'); return pinCheck(d, p ? p.value : ''); }
   function bindDuty(v){
     const q = s => v.querySelector(s);
     if(q('#duD')) q('#duD').onchange = e => { dutyDriver = e.target.value; renderTeam(); };
@@ -12458,12 +12487,12 @@ if(FLEET){
       if(q('#duKn')) q('#duKn').innerHTML = r.error ? '<b style="color:#b91c1c">' + esc(r.error) + '</b>' : r.warn ? '<b style="color:#b45309">⚠ ' + esc(r.warn) + '</b>' : last ? 'Last recorded: ' + nf(last) + ' km' : '';
       let w = '';
       if(vid && isGrounded(vid)) w = '<div class="fl-duty stop"><b>⛔ This vehicle is grounded (safety defect or off the road). It must not be driven.</b></div>';
-      else if(vid && !Store.list('fcheck').some(c => c.vehicleId === vid && c.date === today())) w = '<div class="fl-duty brk">📋 No daily inspection for this vehicle today. <button class="rf-btn sm" id="duChk" type="button">Do the daily check</button></div>';
+      else if(vid && !vlist('fcheck', vid).some(c => c.vehicleId === vid && c.date === today())) w = '<div class="fl-duty brk">📋 No daily inspection for this vehicle today. <button class="rf-btn sm" id="duChk" type="button">Do the daily check</button></div>';
       if(q('#duWarn')) q('#duWarn').innerHTML = w; if(q('#duChk')) q('#duChk').onclick = () => dailyCheck(vid);
       if(q('#duOn') && d) q('#duOn').disabled = !!driverBlock(d) || !!(vid && isGrounded(vid)); };
     if(q('#duV')){ q('#duV').onchange = vNote; q('#duK').oninput = vNote; vNote(); }
-    if(q('#duOn')) q('#duOn').onclick = () => {
-      if(!d || driverBlock(d)){ toast(driverBlock(d) || 'Choose the driver.', true); return; } if(!pinOk(d)) return;
+    if(q('#duOn')) q('#duOn').onclick = async () => {
+      if(!d || driverBlock(d)){ toast(driverBlock(d) || 'Choose the driver.', true); return; } if(!(await pinOk(d))) return;
       if(openDuty(d.id)){ toast(d.name + ' is already on duty.', true); renderTeam(); return; }
       const vid = q('#duV').value, km = N(q('#duK').value), t = fv(vid);
       if(vid){ if(isGrounded(vid)){ toast('This vehicle is grounded and must not be driven.', true); return; }
@@ -12474,9 +12503,9 @@ if(FLEET){
       Store.put('fduty', {driverId:d.id, driverName:d.name, userId:myId(), vehicleId:vid || '', plate:t ? fvShort(t) : '', start:nowIso(), end:'', odoStart:vid ? km : 0, odoEnd:0, breaks:[], shortRest:rest !== null && rest < dutyRules().rest * 60});
       toast('🟢 ' + d.name + ' is ON duty.'); renderTeam(); };
     const open = d && openDuty(d.id);
-    if(q('#duBrk')) q('#duBrk').onclick = () => { if(!pinOk(d)) return; Store.put('fduty', Object.assign({}, open, {breaks:(open.breaks || []).concat([{s:nowIso(), e:''}])})); toast('☕ Break started.'); renderTeam(); };
-    if(q('#duBrkEnd')) q('#duBrkEnd').onclick = () => { if(!pinOk(d)) return; Store.put('fduty', Object.assign({}, open, {breaks:(open.breaks || []).map(b => b.e ? b : Object.assign({}, b, {e:nowIso()}))})); toast('Back on duty.'); renderTeam(); };
-    if(q('#duOff')) q('#duOff').onclick = () => { if(!pinOk(d)) return; clockOff(open); };
+    if(q('#duBrk')) q('#duBrk').onclick = async () => { if(!(await pinOk(d))) return; Store.put('fduty', Object.assign({}, open, {breaks:(open.breaks || []).concat([{s:nowIso(), e:''}])})); toast('☕ Break started.'); renderTeam(); };
+    if(q('#duBrkEnd')) q('#duBrkEnd').onclick = async () => { if(!(await pinOk(d))) return; Store.put('fduty', Object.assign({}, open, {breaks:(open.breaks || []).map(b => b.e ? b : Object.assign({}, b, {e:nowIso()}))})); toast('Back on duty.'); renderTeam(); };
+    if(q('#duOff')) q('#duOff').onclick = async () => { if(!(await pinOk(d))) return; clockOff(open); };
   }
   function clockOff(open){
     const v = fv(open.vehicleId);
@@ -13061,9 +13090,9 @@ function utilPeriodRange(){
 }
 function activityDates(vid){
   const s = new Set(), add = d => { if(d) s.add(String(d).slice(0, 10)); };
-  Store.list('ftrip').forEach(x => { if(x.vehicleId === vid) add(x.date); });
-  Store.list('fduty').forEach(x => { if(x.vehicleId === vid && (N(x.odoEnd) > N(x.odoStart) || (x.end && (new Date(x.end) - new Date(x.start)) > 30 * 6e4))) add(String(x.start).slice(0, 10)); });
-  Store.list('ffuel').forEach(x => { if(x.vehicleId === vid && x.source !== 'card') add(x.date); });
+  vlist('ftrip', vid).forEach(x => { if(x.vehicleId === vid) add(x.date); });
+  vlist('fduty', vid).forEach(x => { if(x.vehicleId === vid && (N(x.odoEnd) > N(x.odoStart) || (x.end && (new Date(x.end) - new Date(x.start)) > 30 * 6e4))) add(String(x.start).slice(0, 10)); });
+  vlist('ffuel', vid).forEach(x => { if(x.vehicleId === vid && x.source !== 'card') add(x.date); });
   const r = readings(vid); for(let i = 1; i < r.length; i++) if(r[i][1] > r[i - 1][1] + 2) add(r[i][0]);
   return s;
 }
@@ -13074,7 +13103,7 @@ function utilRows(f, t){
     const act = activityDates(v.id), used = days.filter(d => act.has(d)).length;
     const downDays = Math.min(days.length, Math.round(downHours(v.id, days[0] || f, t) / 24));
     const avail = Math.max(0, days.length - downDays), u = avail ? used / avail : null, last = [...act].sort().pop() || '';
-    return {v, days:days.length, avail, used, downDays, util:u, km:kmIn(v.id, f, t), trips:Store.list('ftrip').filter(x => x.vehicleId === v.id && fInR(x.date, f, t)).length, last, idle:last ? -daysTo(last) : null};
+    return {v, days:days.length, avail, used, downDays, util:u, km:kmIn(v.id, f, t), trips:vlist('ftrip', v.id).filter(x => x.vehicleId === v.id && fInR(x.date, f, t)).length, last, idle:last ? -daysTo(last) : null};
   });
 }
 function utilBand(u){ return u == null ? ['No data', ''] : u >= .7 ? ['High', 'green'] : u >= .4 ? ['Normal', ''] : u >= .15 ? ['Low', 'amber'] : ['Idle', 'red']; }
@@ -13113,7 +13142,7 @@ function replacePlan(){
     if(c.book){ const r = (c.maint + c.tyres) / c.book; pts += Math.max(0, Math.min(20, r / .4 * 20)); if(r >= .25) why.push('12-month repairs & tyres ' + shortMoney(c.maint + c.tyres) + ' = ' + nf(r * 100) + '% of its value'); }
     else need.push('purchase cost');
     const ph = periodHours(last12, today()), dh = downHours(t.id, last12, today()), dp = ph ? dh / ph : 0; pts += Math.min(15, dp * 150); if(dp >= .05) why.push('off the road ' + nf(dp * 100, 1) + '% of the last 12 months');
-    const brk = Store.list('fdown').filter(d => d.vehicleId === t.id && /breakdown/i.test(d.cat || '') && String(d.from).slice(0, 10) >= last12).length; if(brk >= 3){ pts += 5; why.push(brk + ' breakdowns in 12 months'); }
+    const brk = vlist('fdown', t.id).filter(d => d.vehicleId === t.id && /breakdown/i.test(d.cat || '') && String(d.from).slice(0, 10) >= last12).length; if(brk >= 3){ pts += 5; why.push(brk + ' breakdowns in 12 months'); }
     pts = Math.round(Math.min(100, pts));
     const rec = pts >= 70 ? ['Replace now', 'red'] : pts >= 50 ? ['Plan replacement in the next 12 months', 'amber'] : pts >= 30 ? ['Watch — review in 6 months', ''] : ['Keep', 'green'];
     return {t, c, pts, why, need, rec, price:N(t.replaceCost) || N(t.cost)};
@@ -13133,7 +13162,7 @@ function replaceCardHtml(){
 }
 
 /* ---------- 5. fuel cards ---------- */
-const CARD_FIELDS = [['date', 'Date *', /date|time|trans.*d/i], ['litres', 'Litres *', /lit|qty|quant|volume|ltr/i], ['amount', 'Amount *', /amount|value|total|cost|naira|ngn|price/i], ['plate', 'Vehicle / plate', /plate|reg|vehicle|registration/i], ['card', 'Card number', /card|pan/i],
+const CARD_FIELDS = [['date', 'Date *', /date|time|trans.*d/i], ['time', 'Time', /^\s*(trans\w*\s*)?time\s*$|hour/i], ['litres', 'Litres *', /lit|qty|quant|volume|ltr/i], ['amount', 'Amount *', /amount|value|total|cost|naira|ngn|price/i], ['plate', 'Vehicle / plate', /plate|reg|vehicle|registration/i], ['card', 'Card number', /card|pan/i],
   ['station', 'Station', /station|site|merchant|location|outlet|retail/i], ['km', 'Odometer', /odo|km|mileage|kilom/i], ['product', 'Product', /product|fuel|grade|item/i], ['ref', 'Transaction / receipt no.', /ref|receipt|trans.*(no|id)|txn|invoice|auth/i]];
 let cardPeriod = 'month';
 function parseCsvText(txt){
@@ -13157,15 +13186,21 @@ function cardDate(s, dmy){
 }
 const plateKey = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const cardKey = s => String(s || '').replace(/\D/g, '');
+// full card numbers are never kept: first 6 and last 4 digits only
+function maskCard(c){ const d = String(c || '').replace(/[\s-]/g, ''); return /^\d{12,19}$/.test(d) ? d.slice(0, 6) + '*'.repeat(d.length - 10) + d.slice(-4) : String(c || '').trim(); }
+function vehCards(t){ return [t.fuelCard].concat((Array.isArray(t.cards) ? t.cards : []).map(c => c && c.mask)).filter(Boolean); }
+function cardMatch(stored, card){
+  const k = cardKey(stored), ck = cardKey(card); if(k.length < 4 || ck.length < 4) return false;
+  const sides = c => { const parts = String(c).split(/[*xX•#]+/); return {masked:/[*xX•#]/.test(String(c)), pre:cardKey(parts[0]), suf:cardKey(parts[parts.length - 1])}; };
+  const a = sides(stored), b = sides(card);
+  if(a.masked || b.masked){ const sa = a.masked ? a.suf : k, sb = b.masked ? b.suf : ck, n = Math.min(sa.length, sb.length, 4); if(n < 3 || sa.slice(-n) !== sb.slice(-n)) return false;
+    const pa = a.masked ? a.pre : k, pb = b.masked ? b.pre : ck, m = Math.min(pa.length, pb.length); return !m || pa.slice(0, m) === pb.slice(0, m); }
+  return ck.endsWith(k) || k.endsWith(ck);
+}
 function vehForCard(plate, card){
-  const pk = plateKey(plate), ck = cardKey(card), vs = fvList(true);
+  const pk = plateKey(plate), vs = fvList(true);
   if(pk){ const v = vs.find(t => plateKey(t.plate) === pk || (t.fleetNo && plateKey(t.fleetNo) === pk)); if(v) return v; }
-  if(ck.length >= 4){
-    const masked = /[*xX•#]/.test(String(card)), parts = String(card).split(/[*xX•#]+/), pre = cardKey(parts[0]), suf = cardKey(parts[parts.length - 1]);
-    const v = vs.find(t => { const k = cardKey(t.fuelCard); if(k.length < 4) return false;
-      if(masked) return suf.length >= 3 && k.endsWith(suf) && (!pre || k.length <= suf.length + 2 || k.startsWith(pre));
-      return ck.endsWith(k) || k.endsWith(ck); });
-    if(v) return v; }
+  if(cardKey(card).length >= 4){ const v = vs.find(t => vehCards(t).some(m => cardMatch(m, card))); if(v) return v; }
   return null;
 }
 function cardImport(){
@@ -13179,7 +13214,7 @@ function cardImport(){
   const q = s => box.querySelector(s);
   q('#ciX').onclick = closeModal;
   const readRow = r => { const g = k => map[k] != null && map[k] !== '' ? r[N(map[k])] : ''; const dmy = q('#ciDmy') ? q('#ciDmy').value === 'dmy' : true;
-    return {date:cardDate(g('date'), dmy), litres:N(cardNum(g('litres'))), amount:N(cardNum(g('amount'))), plate:g('plate'), card:g('card'), station:g('station'), km:N(cardNum(g('km'))), product:g('product'), ref:g('ref')}; };
+    return {date:cardDate(g('date'), dmy), time:cardTimeOf(g('time')) || cardTimeOf(g('date')), litres:N(cardNum(g('litres'))), amount:N(cardNum(g('amount'))), plate:g('plate'), card:g('card'), station:g('station'), km:N(cardNum(g('km'))), product:g('product'), ref:g('ref')}; };
   const preview = () => {
     const data = rows.slice(1).map(readRow), keys = {};
     data.forEach(x => { if(!x.date || !(x.litres > 0)) return; const v = vehForCard(x.plate, x.card); if(!v){ const k = x.card || x.plate || '(blank)'; keys[k] = (keys[k] || 0) + 1; } });
@@ -13208,16 +13243,16 @@ function cardImport(){
     let added = 0, linked = 0, dup = 0, skipped = 0; const remembered = new Set();
     data.forEach(x => {
       const k0 = x.card || x.plate || '(blank)', v = vehForCard(x.plate, x.card) || fv(assign[k0]); if(!v){ skipped++; return; }
-      if(!vehForCard(x.plate, x.card) && x.card && cardKey(x.card).length >= 4 && !remembered.has(v.id) && !v.fuelCard){ Store.put('truck', Object.assign({}, fv(v.id), {fuelCard:x.card})); remembered.add(v.id); }
+      if(!vehForCard(x.plate, x.card) && x.card && cardKey(x.card).length >= 4 && !remembered.has(v.id) && !v.fuelCard){ Store.put('truck', Object.assign({}, fv(v.id), {fuelCard:maskCard(x.card)})); remembered.add(v.id); }
       const key = x.ref ? 'R:' + x.ref : [x.date, cardKey(x.card) || plateKey(x.plate), x.litres, x.amount, x.station].join('|');
-      const all = Store.list('ffuel');
-      if(all.some(f => f.cardRef === key)){ dup++; return; }
+      const all = Store.list('ffuel'), prov = fcProviderName();
+      if(all.some(f => f.cardRef === key || (x.ref && f.cardTxnId === x.ref && (!f.cardProvider || !prov || lc(f.cardProvider) === lc(prov))))){ dup++; return; }
       const near = all.filter(f => f.vehicleId === v.id && !f.cardRef && Math.abs((new Date(f.date) - new Date(x.date)) / 864e5) <= 1 && ((N(f.litres) && Math.abs(N(f.litres) - x.litres) / x.litres <= .03) || (N(f.cost) && x.amount && Math.abs(N(f.cost) - x.amount) / x.amount <= .02)))
         .sort((a, b) => Math.abs(N(a.litres) - x.litres) - Math.abs(N(b.litres) - x.litres))[0];
-      const card = {cardRef:key, cardDate:x.date, cardLitres:x.litres, cardAmount:x.amount, cardStation:x.station, cardNo:x.card, cardKm:x.km || '', cardAt:nowIso()};
+      const card = {cardRef:key, cardDate:x.date, cardTime:x.time || '', cardProduct:x.product || '', cardLitres:x.litres, cardAmount:x.amount, cardStation:x.station, cardNo:maskCard(x.card), cardKm:x.km || '', cardAt:nowIso(), cardProvider:prov || '', cardTxnId:x.ref || ''};
       if(near){ Store.put('ffuel', Object.assign({}, near, card)); linked++; return; }
       const odoOk = x.km && !validateOdo(v.id, x.km, x.date).error;
-      Store.put('ffuel', Object.assign({vehicleId:v.id, driverId:'', date:x.date, litres:x.litres, cost:x.amount, km:odoOk ? x.km : '', fuelType:/diesel|ago/i.test(x.product) ? 'Diesel (AGO)' : /gas|cng/i.test(x.product) ? 'Gas (CNG)' : /pms|petrol|premium|super/i.test(x.product) ? 'Petrol (PMS)' : '', full, station:x.station, receiptNo:x.ref || '', source:'card'}, card)); added++;
+      Store.put('ffuel', Object.assign({vehicleId:v.id, driverId:'', date:x.date, time:x.time || '', litres:x.litres, cost:x.amount, km:odoOk ? x.km : '', fuelType:/diesel|ago/i.test(x.product) ? 'Diesel (AGO)' : /gas|cng/i.test(x.product) ? 'Gas (CNG)' : /pms|petrol|premium|super/i.test(x.product) ? 'Petrol (PMS)' : '', full, station:x.station, receiptNo:x.ref || '', source:'card'}, card)); added++;
     });
     closeModal(); toast(`Fuel-card statement imported: ${linked} matched to drivers' entries, ${added} added${dup ? ', ' + dup + ' already imported' : ''}${skipped ? ', ' + skipped + ' skipped (no vehicle)' : ''}.`);
     segState.ffuel = 'cards'; renderFleetFuel();
@@ -13227,10 +13262,13 @@ function cardAssign(){
   if(!can('cashier')){ toast('Only a fleet manager or admin can change fuel cards.', true); return; }
   const vs = fvList();
   const box = modal(`<h2 style="margin-top:0">💳 Fuel card per vehicle</h2><p class="rf-note">Enter the card number (or its last 4–6 digits) as it appears on the statement. Vehicles are also matched by plate.</p>
-    ${vs.map(t => `<div class="grid2"><div class="field"><label>${esc(fvShort(t))} ${esc(t.model || '')}</label></div><div class="field"><input data-cav="${esc(t.id)}" value="${esc(t.fuelCard || '')}" inputmode="numeric" placeholder="card no."></div></div>`).join('') || '<div class="rf-empty">Add vehicles first.</div>'}
+    <p class="rf-note">A vehicle with cards from several companies: add them under “Other cards” as <code>Company: card</code>, separated by semicolons — e.g. <code>TotalEnergies: 700123******1111; MRS: 6045****8890</code>. Only the first 6 and last 4 digits are kept.</p>
+    ${vs.map(t => `<div class="field" style="border-top:1px solid #eee;padding-top:6px"><label>${esc(fvShort(t))} ${esc(t.model || '')}</label><div class="grid2"><input data-cav="${esc(t.id)}" value="${esc(t.fuelCard || '')}" placeholder="main card no."><input data-cao="${esc(t.id)}" value="${esc((Array.isArray(t.cards) ? t.cards : []).map(c => (c.provider ? c.provider + ': ' : '') + c.mask).join('; '))}" placeholder="Other cards"></div></div>`).join('') || '<div class="rf-empty">Add vehicles first.</div>'}
     <div class="rf-tools"><button class="rf-btn green" id="caSave">Save</button><button class="rf-btn grey" id="caX">Cancel</button></div>`);
   box.querySelector('#caX').onclick = closeModal;
-  box.querySelector('#caSave').onclick = () => { box.querySelectorAll('[data-cav]').forEach(i => { const t = fv(i.dataset.cav); if(t && (t.fuelCard || '') !== i.value.trim()) Store.put('truck', Object.assign({}, t, {fuelCard:i.value.trim()})); }); closeModal(); toast('Fuel cards saved.'); renderFleetFuel(); };
+  box.querySelector('#caSave').onclick = () => { box.querySelectorAll('[data-cav]').forEach(i => { const t = fv(i.dataset.cav); if(!t) return; const o = box.querySelector(`[data-cao="${i.dataset.cav}"]`);
+      const cards = String(o ? o.value : '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^([^:]+):\s*(.+)$/); return m ? {provider:m[1].trim(), mask:maskCard(m[2])} : {provider:'', mask:maskCard(x)}; }).filter(c => cardKey(c.mask).length >= 4);
+      const main = maskCard(i.value.trim()); if((t.fuelCard || '') !== main || JSON.stringify(t.cards || []) !== JSON.stringify(cards)) Store.put('truck', Object.assign({}, t, {fuelCard:main, cards})); }); closeModal(); toast('Fuel cards saved.'); renderFleetFuel(); };
 }
 function cardRange(){ const t = today(); if(cardPeriod === 'lastmonth'){ const p = periodOf('month', addMonths(t.slice(0, 8) + '01', -1)); return [p.f, p.t, 'Last month']; } if(cardPeriod === 'last90') return [addDays(t, -89), t, 'Last 90 days']; const p = periodOf('month'); return [p.f, p.t, 'This month']; }
 function renderCards(v, bar){
@@ -13682,11 +13720,35 @@ function pinMatch(d, val){
   try{ localStorage.setItem(key, JSON.stringify(f)); }catch(e){}
   toast(f.until && f.until > Date.now() ? 'Wrong PIN 5 times — ' + d.name + ' is locked for 15 minutes.' : 'Wrong driver PIN.', true); return false;
 }
-function storePin(did, pin){ const salt = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join(''); Store.put('fpin', {id:'pin_' + did, driverId:did, salt, hash:pinHash(salt, pin), setAt:nowIso()}); }
+// 9.2: in the Fleet Cloud PINs are kept and checked only by the server (5 wrong = 15 min lock); phones never hold PIN hashes
+const fleetCloudOn = () => typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud;
+let pinOffline = false;
+async function pinCheck(d, val){
+  pinOffline = false;
+  if(!d || !d.pin) return true;
+  try{ const mine = meDriver(); if(mine && mine.id === d.id) return true; }catch(e){}
+  if(!fleetCloudOn()) return pinMatch(d, val);
+  const v = String(val || '').trim(); if(!/^\d{4,6}$/.test(v)){ toast('Enter ' + d.name + '\'s PIN (4–6 digits).', true); return false; }
+  try{ const r = await Cloud.rest('POST', 'rpc/fc_pin_check', {p_driver:d.id, p_pin:v});
+    if(r.ok) return true;
+    if(r.locked_until){ toast(d.name + ' is locked after too many wrong PINs — try again at ' + new Date(r.locked_until).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) + ', or ask the fleet manager to unlock.', true); return false; }
+    toast('Wrong driver PIN' + (r.left != null ? ' — ' + r.left + ' tr' + (r.left === 1 ? 'y' : 'ies') + ' left before the lock.' : '.'), true); return false;
+  }catch(e){
+    if(/fc_pin_check|Could not find the function|PGRST202/i.test(e.message)) return pinMatch(d, val);           // Fleet Cloud not on 9.2 yet
+    if(navigator.onLine === false || /fetch|network|Failed|offline|timeout/i.test(e.message)){ pinOffline = true; toast('No connection: the PIN cannot be checked now. The entry is saved and marked "PIN not checked" for the fleet manager.'); return true; }
+    toast(e.message, true); return false;
+  }
+}
+function storePin(did, pin){
+  if(fleetCloudOn()){ Cloud.rest('POST', 'rpc/fc_pin_set', {p_driver:did, p_pin:pin}).then(() => toast('PIN saved on the server.')).catch(e => { if(/fc_pin_set|Could not find the function|PGRST202/i.test(e.message)) storePinLocal(did, pin); else toast('PIN not saved: ' + e.message, true); }); return; }
+  storePinLocal(did, pin);
+}
+function storePinLocal(did, pin){ const salt = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join(''); Store.put('fpin', {id:'pin_' + did, driverId:did, salt, hash:pinHash(salt, pin), setAt:nowIso()}); }
 
 if(FLEET){
   /* ---------- client-side rules (the same rules the Fleet Cloud enforces) ---------- */
   Store.put = (orig => function(kind, o, opts){
+    if(pinOffline && o && ['fcheck', 'fduty', 'ffuel', 'ftrip'].includes(kind)){ o = Object.assign({}, o, {pinUnchecked:true}); pinOffline = false; }
     if(kind === 'fdriver' && o && /^\d{4,6}$/.test(String(o.pin || ''))){ o = Object.assign({}, o); if(!o.id) o.id = uid('fdr'); const pin = String(o.pin); o.pin = '•'; const r = orig.call(this, kind, o, opts); try{ storePin(r.id, pin); }catch(e){} return r; }
     if(typeof mode !== 'undefined' && mode === 'cloud' && myPerms() !== null && o){
       const was = o.id ? Store.get(kind, o.id) : null, deny = m => { toast('⛔ ' + m, true); const e = new Error(m); e.rfAccess = true; throw e; };
@@ -13720,8 +13782,28 @@ if(FLEET){
 
 /* ---------- audit trail and backups (Setup) ---------- */
 const BK_ENC_LAST = 'rf3_enc_backup_last';
-async function encryptBackup(pass){
-  const data = new TextEncoder().encode(JSON.stringify(fullBackupData())), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+// photos (inspection and accident evidence) from the Fleet Cloud, as data URLs keyed by storage path
+async function backupMedia(progress){
+  if(!fleetCloudOn() || !Cloud.fleetId || typeof listMedia !== 'function') return {};
+  const paths = await listMedia(Cloud.fleetId + '/'), out = {}; let i = 0;
+  for(const p of paths){ i++; if(progress) progress(i, paths.length);
+    try{ const r = await fetch(await signedUrl(p)); if(!r.ok) continue; const b = await r.blob();
+      out[p] = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); }); }catch(e){} }
+  return out;
+}
+async function restoreMedia(media){
+  if(!fleetCloudOn() || !Cloud.fleetId || !media) return 0;
+  const have = new Set(await listMedia(Cloud.fleetId + '/')); let n = 0;
+  for(const [p, du] of Object.entries(media)){
+    if(have.has(p) || !p.startsWith(Cloud.fleetId + '/')) continue;
+    try{ const b = await (await fetch(du)).blob();
+      const r = await fetch(Cloud.cfg.url + '/storage/v1/object/rf-media/' + p.split('/').map(encodeURIComponent).join('/'), {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':b.type || 'image/jpeg', 'x-upsert':'false'}, body:b});
+      if(r.ok) n++; }catch(e){} }
+  return n;
+}
+async function encryptBackup(pass, withMedia){
+  const full = fullBackupData(); if(withMedia){ full.media = await backupMedia((i, n) => { if(i % 10 === 0 || i === n) toast('Adding photos ' + i + ' of ' + n + '…'); }); }
+  const data = new TextEncoder().encode(JSON.stringify(full)), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:200000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt']);
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data)), b64 = u => btoa(Array.from(u, c => String.fromCharCode(c)).join(''));
@@ -13739,8 +13821,8 @@ async function makeEncryptedBackup(){
   const p1 = await promptText('Passphrase for the backup (at least 10 characters). Write it down: without it the file cannot be opened.', ''); if(p1 === null) return;
   if(p1.length < 10){ toast('Use at least 10 characters.', true); return; }
   const p2 = await promptText('Type the passphrase again', ''); if(p2 !== p1){ toast('The passphrases are different.', true); return; }
-  toast('Encrypting…'); const txt = await encryptBackup(p1);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type:'application/octet-stream'})); a.download = 'robotik_fleet_backup_' + today() + '.rfbak'; document.body.appendChild(a); a.click(); a.remove();
+  const withMedia = !!($('secPh') && $('secPh').checked); toast('Encrypting…'); const txt = await encryptBackup(p1, withMedia);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type:'application/octet-stream'})); a.download = 'robotik_fleet_backup_' + today() + (withMedia ? '_with_photos' : '') + '.rfbak'; document.body.appendChild(a); a.click(); a.remove();
   try{ localStorage.setItem(BK_ENC_LAST, nowIso()); }catch(e){} toast('Encrypted backup downloaded. Keep a copy off this phone (Google Drive, email to yourself, a USB stick).'); renderSetup();
 }
 async function restoreEncryptedBackup(file){
@@ -13751,7 +13833,8 @@ async function restoreEncryptedBackup(file){
   Object.entries(recs).forEach(([k, arr]) => (arr || []).forEach(x => { total++; const cur = Store.get(k, x.id); if(!cur) missing++; }));
   if(!(await askConfirm(`Backup of ${fmtDate(String(data.exportedAt || '').slice(0, 10))}: ${total} records, ${missing} of them are missing here. Put the missing ones back? Existing records are not changed.`))) return;
   let n = 0; Object.entries(recs).forEach(([k, arr]) => { if(['setting', 'role', 'staffrole'].includes(k)) return; (arr || []).forEach(x => { if(Store.get(k, x.id)) return; try{ const y = Object.assign({}, x); delete y._rev; delete y._srv; delete y._base; Store.put(k, y); n++; }catch(e){} }); });
-  toast(n + ' record(s) restored from the backup.'); renderSetup();
+  let ph = 0; if(data.media && Object.keys(data.media).length){ toast('Putting back missing photos…'); ph = await restoreMedia(data.media); }
+  toast(n + ' record(s)' + (ph ? ' and ' + ph + ' photo(s)' : '') + ' restored from the backup.'); renderSetup();
 }
 function securityCardHtml(){
   const cloud = typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud, last = (() => { try{ return localStorage.getItem(BK_ENC_LAST) || ''; }catch(e){ return ''; } })(), age = last ? Math.floor((Date.now() - new Date(last)) / 864e5) : null;
@@ -13759,18 +13842,33 @@ function securityCardHtml(){
     ${cloud && can('cashier') ? `<h3 class="fl-h3">Audit trail</h3><p class="rf-note">Every change is kept in the change history, sealed in a chain: no one — not even Robotik Fix — can alter or remove an entry without the check below showing it. Keep the seal from the weekly report email.</p>
       <div class="rf-tools"><button class="rf-btn grey" id="secVerify">🔍 Check the audit trail</button></div><div id="secVerOut" class="rf-note"></div>` : ''}
     ${cloud && can('admin') ? `<h3 class="fl-h3">Nightly backups in the Fleet Cloud</h3><p class="rf-note">An encrypted copy of all your records is taken every night and kept for 14 days. Restore brings back records that were deleted or lost since then.</p>
-      <div id="secSnaps"><div class="rf-empty">Loading…</div></div><div class="rf-tools"><button class="rf-btn grey" id="secSnapNow">Back up now</button></div>` : ''}
+      <div id="secSnaps"><div class="rf-empty">Loading…</div></div><div class="rf-tools"><button class="rf-btn grey" id="secSnapNow">Back up now</button></div>
+      <h3 class="fl-h3">Recovery tests</h3><p class="rf-note">Every Sunday the Fleet Cloud opens your newest backup and checks it can be restored, and that every inspection and accident photo it lists still exists.</p>
+      <div id="secTests"><div class="rf-empty">Loading…</div></div><div class="rf-tools"><button class="rf-btn grey" id="secTestNow">🧪 Test recovery now</button></div>` : ''}
+    ${cloud && can('cashier') ? `<h3 class="fl-h3">Driver PINs</h3><p class="rf-note">PINs are checked by the Fleet Cloud, never stored on phones. Five wrong PINs lock a driver for 15 minutes.</p><div id="secPins"><div class="rf-empty">Loading…</div></div>` : ''}
     <h3 class="fl-h3">Encrypted backup file</h3><p class="rf-note">A complete copy locked with your passphrase (AES-256). Keep it away from this phone. ${last ? `Last one: <b>${esc(fmtDate(last.slice(0, 10)))}</b>${age > 7 ? ' — <b style="color:#b45309">over a week ago</b>' : ''}.` : 'None made on this phone yet.'}</p>
+    ${cloud && canP('export') ? '<label class="chk" style="display:block"><input type="checkbox" id="secPh"> Include inspection and accident photos (larger file — keep it off-site for disaster recovery)</label>' : ''}
     <div class="rf-tools">${canP('export') ? '<button class="rf-btn" id="secEnc">🔒 Download encrypted backup</button>' : ''}${can('admin') ? '<label class="rf-btn grey" style="cursor:pointer">♻ Restore from a backup file<input type="file" id="secRestore" accept=".rfbak,application/octet-stream,application/json" style="display:none"></label>' : ''}</div></div>`;
 }
 async function loadSnaps(){
   const box = $('secSnaps'); if(!box) return;
   try{ const L = await Cloud.rest('POST', 'rpc/fc_snapshots_list', {});
-    box.innerHTML = (L || []).map(s => `<div class="rf-row"><div class="t"><span>${esc(new Date(s.taken_at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}</span><span>${nf(s.records)} records</span></div><div class="acts"><button class="rf-btn grey sm" data-snr="${s.id}" data-m="missing">Restore missing</button><button class="rf-btn grey sm" data-snr="${s.id}" data-m="all">Restore everything to this point</button></div></div>`).join('') || '<div class="rf-empty">No backups yet — the first is taken tonight.</div>';
+    box.innerHTML = (L || []).map(s => `<div class="rf-row"><div class="t"><span>${esc(new Date(s.taken_at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}</span><span>${nf(s.records)} records${s.media != null ? ' · ' + nf(s.media) + ' photos' : ''}</span></div><div class="acts"><button class="rf-btn grey sm" data-snr="${s.id}" data-m="missing">Restore missing</button><button class="rf-btn grey sm" data-snr="${s.id}" data-m="all">Restore everything to this point</button></div></div>`).join('') || '<div class="rf-empty">No backups yet — the first is taken tonight.</div>';
     bind(box, '[data-snr]', 'click', async el => { const all = el.dataset.m === 'all';
       if(!(await askConfirm(all ? 'Put every record back to how it was in this backup? Changes made since then to those records are replaced (they stay in the change history).' : 'Bring back the records that were deleted or lost since this backup?'))) return;
-      try{ const r = await Cloud.rest('POST', 'rpc/fc_snapshot_restore', {p_id:Number(el.dataset.snr), p_mode:all ? 'all' : 'missing'}); toast(r.restored + ' record(s) restored.'); Cloud.pull && Cloud.pull(); }catch(e){ toast(e.message, true); } }); }
+      try{ const r = await Cloud.rest('POST', 'rpc/fc_snapshot_restore', {p_id:Number(el.dataset.snr), p_mode:all ? 'all' : 'missing'}); toast(r.restored + ' record(s) restored.' + (r.photos_missing ? ' ' + r.photos_missing + ' photo(s) listed in this backup are missing from the cloud — restore them from an encrypted backup file with photos.' : '')); Cloud.pull && Cloud.pull(); }catch(e){ toast(e.message, true); } }); }
   catch(e){ box.innerHTML = `<p class="rf-note">${esc(/fc_snapshots|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.1 to switch on nightly backups.' : e.message)}</p>`; }
+}
+async function loadRecovery(){
+  const tb = $('secTests');
+  if(tb){ try{ const L = await Cloud.rest('POST', 'rpc/fc_restore_tests_list', {});
+      tb.innerHTML = L.map(t => `<div class="rf-row"><div class="t"><span>${t.ok ? '✅' : '⛔'} ${esc(new Date(t.at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}</span><span>${t.records != null ? nf(t.records) + ' records' : ''}${t.media != null ? ' · ' + nf(t.media) + ' photos' : ''}</span></div><div class="m">${esc(t.detail || '')}${t.media_missing ? ' · <b style="color:#b45309">' + t.media_missing + ' photo(s) missing</b>' : ''}</div></div>`).join('') || '<div class="rf-empty">No test yet.</div>'; }
+    catch(e){ tb.innerHTML = '<p class="rf-note">' + esc(/fc_restore|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.2 to switch on recovery tests.' : e.message) + '</p>'; } }
+  const pb = $('secPins');
+  if(pb){ try{ const st = await Cloud.rest('POST', 'rpc/fc_pins_status', {}), locked = st.locked || [];
+      pb.innerHTML = `<p class="rf-note">${(st.pins || []).length} driver(s) have a PIN.</p>` + (locked.length ? locked.map(l => { const d = fd(l.driver); return `<div class="rf-row"><div class="t"><span>🔒 ${esc(d ? d.name : l.driver)}</span><span>until ${esc(new Date(l.until).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}))}</span></div><div class="acts"><button class="rf-btn grey sm" data-pinu="${esc(l.driver)}">Unlock</button></div></div>`; }).join('') : '<p class="rf-note">No driver is locked.</p>');
+      bind(pb, '[data-pinu]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_pin_unlock', {p_driver:el.dataset.pinu}); toast('Unlocked.'); loadRecovery(); }catch(e){ toast(e.message, true); } }); }
+    catch(e){ pb.innerHTML = '<p class="rf-note">' + esc(/fc_pins|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.2 to check PINs on the server.' : e.message) + '</p>'; } }
 }
 if(FLEET){
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments);
@@ -13781,12 +13879,14 @@ if(FLEET){
         if($('secVerify')) $('secVerify').onclick = async () => { const o = $('secVerOut'); o.textContent = 'Checking…';
           try{ const v = await Cloud.rest('POST', 'rpc/fc_audit_verify', {}); o.innerHTML = v.ok ? `✅ <b>Intact</b>: ${nf(v.rows)} entries checked${v.redacted ? ' (' + v.redacted + ' with personal data removed under the retention rules)' : ''}. Seal: <code>${esc(String(v.seal || '').slice(0, 16))}</code>` : `⛔ <b>Not intact</b> at entry ${esc(String(v.broken_at))} (${esc(new Date(v.at).toLocaleString('en-GB'))}): ${esc(v.reason)}. Tell Robotik Fix at once.`; }
           catch(e){ o.textContent = /fc_audit_verify|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.1 first.' : e.message; } };
+        if($('secTestNow')) $('secTestNow').onclick = async () => { try{ const r = await Cloud.rest('POST', 'rpc/fc_restore_test_now', {}); toast(r.ok ? '✅ Backup opened and checked: ' + nf(r.records) + ' records' + (r.media_missing ? ', ' + r.media_missing + ' photo(s) missing' : '') + '.' : '⛔ ' + r.detail, !r.ok); loadRecovery(); }catch(e){ toast(e.message, true); } };
+        if($('secTests') || $('secPins')) loadRecovery();
         if($('secSnapNow')) $('secSnapNow').onclick = async () => { try{ const r = await Cloud.rest('POST', 'rpc/fc_snapshot_now', {}); toast('Backup taken: ' + r.records + ' records.'); loadSnaps(); }catch(e){ toast(e.message, true); } };
         loadSnaps(); } }catch(e){ console.error(e); }
     return r; })(renderSetup);
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ if(can('admin')){ const last = localStorage.getItem(BK_ENC_LAST); const age = last ? (Date.now() - new Date(last)) / 864e5 : 999; if(age > 7 && fvList().length) out.push({sev:1, icon:'💾', text:last ? 'No encrypted backup file for ' + Math.floor(age) + ' days — download one in Setup' : 'Download an encrypted backup file and keep it off this phone (Setup → Audit trail & backups)', act:['priv', '']}); } }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
 }
-Object.assign(window.RF = window.RF || {}, {PERMS, myPerms, canP, sha256Hex, pinHash, pinMatch, encryptBackup, decryptBackup, roleEditor:r => roleEditor(r)});
+Object.assign(window.RF = window.RF || {}, {PERMS, myPerms, canP, sha256Hex, pinHash, pinMatch, pinCheck, storePin, encryptBackup, decryptBackup, roleEditor:r => roleEditor(r)});
 
 /* ===================== FLEET MANAGER v9.1: data quality =====================
    • Odometer review and correction: every reading of a vehicle with the ones that go backwards or jump flagged;
@@ -13799,13 +13899,13 @@ Object.assign(window.RF = window.RF || {}, {PERMS, myPerms, canP, sha256Hex, pin
 function odoReadings(vid){
   const out = [], add = (kind, rec, field, src, date) => { const km = N(rec[field]); if(km > 0 && date) out.push({kind, id:rec.id, field, src, date:String(date).slice(0, 10), km}); };
   const t = fv(vid); if(t && N(t.addedKm)) out.push({kind:'truck', id:t.id, field:'addedKm', src:'vehicle added', date:String(t.addedDate || String(t.createdAt || today()).slice(0, 10)), km:N(t.addedKm)});
-  Store.list('ffuel').forEach(x => { if(x.vehicleId === vid) add('ffuel', x, 'km', 'fuel', x.date); });
-  Store.list('ftrip').forEach(x => { if(x.vehicleId === vid){ add('ftrip', x, 'startKm', 'trip start', x.date); add('ftrip', x, 'endKm', 'trip end', x.date); } });
-  Store.list('fcheck').forEach(x => { if(x.vehicleId === vid && !x.healthId) add('fcheck', x, 'km', 'daily check', x.date); });
-  Store.list('fservice').forEach(x => { if(x.vehicleId === vid && !x.baseline) add('fservice', x, 'km', 'service', x.date); });
-  Store.list('tyreevent').forEach(x => { if(x.truckId === vid) add('tyreevent', x, 'km', 'tyre record', x.date); });
-  Store.list('fhealth').forEach(x => { if(x.vehicleId === vid) add('fhealth', x, 'km', 'health assessment', x.date); });
-  Store.list('fduty').forEach(x => { if(x.vehicleId === vid){ add('fduty', x, 'odoStart', 'clock-on', String(x.start || '').slice(0, 10)); add('fduty', x, 'odoEnd', 'clock-off', String(x.end || x.start || '').slice(0, 10)); } });
+  vlist('ffuel', vid).forEach(x => { if(x.vehicleId === vid) add('ffuel', x, 'km', 'fuel', x.date); });
+  vlist('ftrip', vid).forEach(x => { if(x.vehicleId === vid){ add('ftrip', x, 'startKm', 'trip start', x.date); add('ftrip', x, 'endKm', 'trip end', x.date); } });
+  vlist('fcheck', vid).forEach(x => { if(x.vehicleId === vid && !x.healthId) add('fcheck', x, 'km', 'daily check', x.date); });
+  vlist('fservice', vid).forEach(x => { if(x.vehicleId === vid && !x.baseline) add('fservice', x, 'km', 'service', x.date); });
+  vlist('tyreevent', vid, 'truckId').forEach(x => { if(x.truckId === vid) add('tyreevent', x, 'km', 'tyre record', x.date); });
+  vlist('fhealth', vid).forEach(x => { if(x.vehicleId === vid) add('fhealth', x, 'km', 'health assessment', x.date); });
+  vlist('fduty', vid).forEach(x => { if(x.vehicleId === vid){ add('fduty', x, 'odoStart', 'clock-on', String(x.start || '').slice(0, 10)); add('fduty', x, 'odoEnd', 'clock-off', String(x.end || x.start || '').slice(0, 10)); } });
   out.sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
   const ty = (fv(vid) || {}).type; let prev = null;
   out.forEach(r => { r.flag = '';
@@ -13817,7 +13917,7 @@ function odoReadings(vid){
 }
 function odoFlags(vid){ return odoReadings(vid).filter(r => r.flag && !Store.list('fodo').some(o => o.recordId === r.id && o.field === r.field && o.status !== 'declined')); }
 function odoModal(vid){
-  const t = fv(vid); if(!t) return; const R = odoReadings(vid).slice().reverse(), reqs = Store.list('fodo').filter(o => o.vehicleId === vid).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const t = fv(vid); if(!t) return; const R = odoReadings(vid).slice().reverse(), reqs = vlist('fodo', vid).filter(o => o.vehicleId === vid).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const box = modal(`<h2 style="margin-top:0">🧮 Odometer — ${esc(fvShort(t))}</h2><p class="rf-note">Every reading, newest first. ⚠ marks a reading lower than an earlier one or a jump the vehicle could not cover. Tap Correct on the wrong reading. ${canP('odo') ? 'You can apply corrections; each one is kept in the audit trail.' : 'Your correction goes to the fleet manager for approval.'}</p>
     ${reqs.filter(o => o.status === 'requested').map(o => `<div class="fl-flag"><b>Correction asked by ${esc(o.by || '')}</b>: ${esc(o.src)} of ${esc(fmtDate(o.date))} from ${nf(o.wrongKm)} to <b>${nf(o.rightKm)} km</b> — ${esc(o.reason || '')}${canP('odo') ? `<div class="rf-tools"><button class="rf-btn green sm" data-odap="${esc(o.id)}">Apply</button><button class="rf-btn grey sm" data-oddc="${esc(o.id)}">Decline</button></div>` : ''}</div>`).join('')}
     <div style="max-height:52vh;overflow:auto"><table class="rf-table"><tr><th>Date</th><th>Source</th><th class="n">km</th><th></th></tr>${R.map((r, i) => `<tr${r.flag ? ' style="background:#fff7ed"' : ''}><td>${esc(fmtDate(r.date))}</td><td>${esc(r.src)}${r.flag ? '<div class="rf-note">⚠ ' + esc(r.flag) + '</div>' : ''}</td><td class="n">${nf(r.km)}</td><td>${r.kind === 'truck' && !can('admin') ? '' : `<button class="rf-btn grey sm" data-odfix="${i}">Correct</button>`}</td></tr>`).join('') || '<tr><td colspan="4">No readings yet.</td></tr>'}</table></div>
@@ -14256,7 +14356,7 @@ function renderClaims(v){
 /* ---------- recalls and warranty ---------- */
 function warrantyState(t){
   const out = []; if(t.warrantyExp){ const d = daysTo(t.warrantyExp); out.push({what:'Vehicle warranty', left:d, text:d < 0 ? 'ended ' + fmtDate(t.warrantyExp) : 'until ' + fmtDate(t.warrantyExp) + (N(t.warrantyKm) ? ' or ' + nf(t.warrantyKm) + ' km' : '')}); }
-  Store.list('fservice').filter(s => s.vehicleId === t.id && (N(s.warrantyMonths) || N(s.warrantyKm))).forEach(s => { const end = N(s.warrantyMonths) ? addMonths(s.date, N(s.warrantyMonths)) : null, kmEnd = N(s.warrantyKm) && N(s.km) ? N(s.km) + N(s.warrantyKm) : null, active = (!end || daysTo(end) >= 0) && (!kmEnd || curKm(t.id) <= kmEnd);
+  vlist('fservice', t.id).filter(s => s.vehicleId === t.id && (N(s.warrantyMonths) || N(s.warrantyKm))).forEach(s => { const end = N(s.warrantyMonths) ? addMonths(s.date, N(s.warrantyMonths)) : null, kmEnd = N(s.warrantyKm) && N(s.km) ? N(s.km) + N(s.warrantyKm) : null, active = (!end || daysTo(end) >= 0) && (!kmEnd || curKm(t.id) <= kmEnd);
     if(active) out.push({what:'Repair warranty: ' + (s.desc || s.type), left:end ? daysTo(end) : 999, text:(s.vendor || '') + (end ? ' until ' + fmtDate(end) : '') + (kmEnd ? (end ? ' or ' : ' until ') + nf(kmEnd) + ' km' : ''), svc:s}); });
   return out;
 }
@@ -14267,7 +14367,7 @@ async function nhtsaRecalls(t){
   if(!r.ok) throw new Error('The recall service did not answer (' + r.status + ').'); const j = await r.json(); return (j.results || j.Results || []);
 }
 function recallModal(vid){
-  const t = fv(vid); if(!t) return; const W = warrantyState(t), R = Store.list('frecall').filter(r => r.vehicleId === vid).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const t = fv(vid); if(!t) return; const W = warrantyState(t), R = vlist('frecall', vid).filter(r => r.vehicleId === vid).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const box = modal(`<h2 style="margin-top:0">🔔 Recalls &amp; warranty — ${esc(fvShort(t))}</h2>
     <h3 class="fl-h3">Warranty</h3>${W.map(w => `<div class="m">${w.left < 0 ? '⛔' : w.left <= 60 ? '⚠' : '✅'} <b>${esc(w.what)}</b> ${esc(w.text)}</div>`).join('') || '<p class="rf-note">No warranty recorded. Add the vehicle warranty below; repair warranties are entered on each service record.</p>'}
     <div class="grid2"><div class="field"><label for="wrE">Vehicle warranty ends</label><input id="wrE" type="date" value="${esc(t.warrantyExp || '')}"></div><div class="field"><label for="wrK">…or at (km)</label><input id="wrK" type="number" value="${esc(String(t.warrantyKm || ''))}"></div></div>
@@ -14305,7 +14405,7 @@ if(FLEET){
       const sv = box.querySelector('#rfMs'), h = sv.onclick; sv.onclick = async function(){ const wm = N(box.querySelector('#esWm').value), wk = N(box.querySelector('#esWk').value), before = new Set(Store.list('fservice').map(x => x.id)); await h.apply(this, arguments);
         const x = id ? Store.get('fservice', id) : Store.list('fservice').find(z => !before.has(z.id)); if(x && (N(x.warrantyMonths) !== wm || N(x.warrantyKm) !== wk)) Store.put('fservice', Object.assign({}, x, {warrantyMonths:wm || '', warrantyKm:wk || ''}));
         if(x && !id){ const w = warrantyState(fv(x.vehicleId) || {}).filter(z => z.svc && z.svc.id !== x.id && (z.svc.type === x.type)); if(w.length) toast('⚠ This vehicle still has a warranty on an earlier ' + x.type.toLowerCase() + ' (' + w[0].text + ') — ask the workshop before paying.', true); } }; } }catch(e){} return r; })(editService);
-  vehicleCard = (orig => function(t){ const open = Store.list('frecall').filter(r => r.vehicleId === t.id && r.status !== 'done').length; return orig.apply(this, arguments).replace('<div class="rf-tools" style="flex-wrap:wrap">', '<div class="rf-tools" style="flex-wrap:wrap"><button class="rf-btn grey" data-frcl="' + esc(t.id) + '">🔔 Recalls &amp; warranty' + (open ? ' ⚠' + open : '') + '</button>'); })(vehicleCard);
+  vehicleCard = (orig => function(t){ const open = vlist('frecall', t.id).filter(r => r.vehicleId === t.id && r.status !== 'done').length; return orig.apply(this, arguments).replace('<div class="rf-tools" style="flex-wrap:wrap">', '<div class="rf-tools" style="flex-wrap:wrap"><button class="rf-btn grey" data-frcl="' + esc(t.id) + '">🔔 Recalls &amp; warranty' + (open ? ' ⚠' + open : '') + '</button>'); })(vehicleCard);
   renderFleetVehicles = (orig => function(){ const r = orig.apply(this, arguments), v = $('view-fvehicles'); if(v) bind(v, '[data-frcl]', 'click', el => recallModal(el.dataset.frcl)); return r; })(renderFleetVehicles);
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments);
     try{ Store.list('frecall').filter(r => r.status !== 'done').forEach(r => { const t = fv(r.vehicleId); if(t) out.push({sev:2, icon:'🔔', text:`${fvShort(t)}: open recall ${r.campaign || ''} — ${r.component || r.summary || ''}`.slice(0, 160), act:['recall', t.id]}); });
@@ -14326,16 +14426,28 @@ Object.assign(window.RF = window.RF || {}, {journalLines, rbRun, setReport:d => 
    Each company can also create API keys and signed webhooks (documented at docs/api.html). */
 const NT_EVENTS = [['defect', 'Critical defects (vehicle grounded)'], ['incident', 'Incidents and accidents'], ['approval', 'Repair estimates waiting for approval'], ['booking', 'Vehicle booking requests'], ['expiry', 'Papers and licences expiring (daily check)'], ['pm', 'Preventive maintenance work orders'], ['odo', 'Odometer correction requests'], ['datainc', 'Data incidents']];
 function apiDocsUrl(){ return (EDITION === 'robotik' ? '' : '../') + 'docs/api.html'; }
+const API_SCOPES = [['fuel:write', 'send fuel card transactions'], ['fuel:read', 'read back its own transactions'], ['fuel:reverse', 'send reversals and refunds'], ['fuel:status', 'check whether transactions were accepted'],
+  ['vehicles:reference', 'see registrations, fleet numbers, fuel type, tank size and its own card numbers (masked)'], ['reports:read', 'read the monthly summary of its own transactions'],
+  ['records:read', 'read whole records (your own systems only)'], ['records:write', 'add fuel, trips, costs, services and tyre events (your own systems only)']];
+const API_TEMPLATES = [{label:'Fuel card company (recommended for Fuel Connect)', scopes:['fuel:write', 'fuel:reverse', 'fuel:status', 'vehicles:reference'], fuel:true},
+  {label:'Fuel card company + read-back and monthly report', scopes:['fuel:write', 'fuel:read', 'fuel:reverse', 'fuel:status', 'vehicles:reference', 'reports:read'], fuel:true},
+  {label:'Our own ERP / accounting (read records)', scopes:['records:read'], fuel:false}, {label:'Our own system (read and write records)', scopes:['records:read', 'records:write'], fuel:false},
+  {label:'Choose permissions myself', scopes:[], fuel:true}];
+async function webhookDeliveries(id){
+  let L = []; try{ L = await Cloud.rest('POST', 'rpc/fc_webhook_deliveries', {p_hook:id, p_limit:50}); }catch(e){ toast(e.message, true); return; }
+  modal(`<h2 style="margin-top:0">Webhook deliveries</h2><div style="max-height:60vh;overflow:auto">${L.map(m => `<div class="rf-row"><div class="t"><span>#${m.id} · ${esc(m.event || '')}</span><span><b>${esc(m.status)}</b>${m.code ? ' ' + m.code : ''}</span></div><div class="m">${esc(new Date(m.at).toLocaleString('en-GB'))} · ${m.attempts} attempt(s)${m.next_at && m.status === 'retry' ? ' · next try ' + esc(new Date(m.next_at).toLocaleTimeString('en-GB')) : ''}${m.error ? '<br>' + esc(m.error) : ''}</div>${['failed', 'retry', 'skipped'].includes(m.status) ? `<div class="acts"><button class="rf-btn grey sm" data-whr="${m.id}">Send again</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing sent yet.</p>'}</div><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  document.querySelectorAll('[data-whr]').forEach(b => b.onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_redeliver', {p_msg:Number(b.dataset.whr)}); toast('Queued again.'); webhookDeliveries(id); }catch(e){ toast(e.message, true); } });
+}
 function integrationsCardHtml(){
   return `<div class="card" id="rfInt91"><h2>🔔 NOTIFICATIONS &amp; INTEGRATIONS</h2>
     <h3 class="fl-h3">Alerts and scheduled reports</h3><p class="rf-note">Sent by the Fleet Cloud in the background — no phone needs to be open. Separate several emails or WhatsApp numbers with commas.</p>
     <div id="ntBox"><div class="rf-empty">Loading…</div></div>
-    <h3 class="fl-h3">API keys</h3><p class="rf-note">Let your ERP, fuel-card or tracking system read your records or add fuel, trips, costs and services. <a href="${apiDocsUrl()}" target="_blank" rel="noopener">API guide</a></p><div id="apBox"><div class="rf-empty">Loading…</div></div>
+    <h3 class="fl-h3">API keys</h3><p class="rf-note">Give each outside system its own key with only the permissions it needs — a fuel card company sends fuel transactions only. <a href="${apiDocsUrl()}" target="_blank" rel="noopener">API guide</a></p><div id="apBox"><div class="rf-empty">Loading…</div></div>
     <h3 class="fl-h3">Webhooks</h3><p class="rf-note">We post each new or changed record of the kinds you choose to your https address, signed with a secret (header X-Robotik-Signature).</p><div id="whBox"><div class="rf-empty">Loading…</div></div></div>`;
 }
 async function loadIntegrations(){
   const nb = $('ntBox'), ab = $('apBox'), wb = $('whBox'); if(!nb) return;
-  const need = e => /fc_notify|fc_api|fc_webhook|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.1 first (Robotik Fix does this once).' : e.message;
+  const need = e => /fc_notify|fc_api|fc_webhook|function/i.test(e.message) ? 'Run the Fleet Cloud update ' + (/fc_webhook_deliveries|fc_api_key_new.*p_provider|p_provider|fc_webhook_test/i.test(e.message) ? '9.2' : '9.1') + ' first (Robotik Fix does this once).' : e.message;
   try{ const n = await Cloud.rest('POST', 'rpc/fc_notify_get', {});
     nb.innerHTML = `${!n.email_ready && !n.whatsapp_ready ? '<div class="fl-flag">Robotik Fix has not switched on email or WhatsApp sending yet — your choices are saved and will be used once it does.</div>' : ''}
       <div class="field"><label for="ntE">Email to${n.email_ready ? '' : ' (email sending not on yet)'}</label><input id="ntE" value="${esc(n.emails)}" placeholder="fleet@company.com, md@company.com"></div>
@@ -14347,17 +14459,35 @@ async function loadIntegrations(){
     $('ntSave').onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_notify_set', {p:{emails:$('ntE').value.trim(), whatsapp:$('ntW').value.trim(), events:[...document.querySelectorAll('[data-nte]:checked')].map(i => i.dataset.nte), weekly:$('ntWk').checked, monthly:$('ntMo').checked}}); toast('Notifications saved.'); loadIntegrations(); }catch(e){ toast(e.message, true); } }; }
   catch(e){ nb.innerHTML = '<p class="rf-note">' + esc(need(e)) + '</p>'; }
   try{ const K = await Cloud.rest('POST', 'rpc/fc_api_keys_list', {});
-    ab.innerHTML = K.filter(k => !k.revoked).map(k => `<div class="rf-row"><div class="t"><span>${esc(k.name)} · <code>${esc(k.prefix)}…</code></span><span>${esc((k.scopes || []).join(' + '))}</span></div><div class="m">Created ${esc(fmtDate(String(k.created_at).slice(0, 10)))} · ${k.last_used ? 'last used ' + esc(new Date(k.last_used).toLocaleString('en-GB')) + ' · ' + nf(k.uses) + ' calls' : 'not used yet'}</div><div class="acts"><button class="rf-btn grey sm" data-apr="${k.id}">Revoke</button></div></div>`).join('') + `<div class="grid2"><div class="field"><input id="apN" placeholder="Name, e.g. ERP"></div><div class="field"><select id="apS"><option value="read">Read only</option><option value="read,write">Read and write</option></select></div></div><div class="rf-tools"><button class="rf-btn" id="apNew">＋ Create API key</button></div>`;
-    $('apNew').onclick = async () => { try{ const r = await Cloud.rest('POST', 'rpc/fc_api_key_new', {p_name:$('apN').value.trim() || 'API key', p_scopes:$('apS').value.split(',')});
-      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
+    ab.innerHTML = K.filter(k => !k.revoked).map(k => `<div class="rf-row"><div class="t"><span>${esc(k.name)} · <code>${esc(k.prefix)}…</code>${k.provider ? ' · ⛽ ' + esc(k.provider) : ''}</span><span>${k.rate || 60}/min</span></div>
+      <div class="m">${(k.scopes || []).map(s => '<code>' + esc(s) + '</code>').join(' ')}<br>Created ${esc(fmtDate(String(k.created_at).slice(0, 10)))}${k.expires_at ? ' · expires ' + esc(fmtDate(String(k.expires_at).slice(0, 10))) : ''} · ${k.last_used ? 'last used ' + esc(new Date(k.last_used).toLocaleString('en-GB')) + ' · ' + nf(k.uses) + ' calls' : 'not used yet'}${k.errors_24h ? ' · <b style="color:#b45309">' + k.errors_24h + ' refused in 24 h</b>' : ''}</div>
+      <div class="acts"><button class="rf-btn grey sm" data-apr="${k.id}">Revoke</button></div></div>`).join('') +
+      `<div class="field"><label for="apT">Who is the key for?</label><select id="apT">${API_TEMPLATES.map((t, i) => `<option value="${i}">${esc(t.label)}</option>`).join('')}</select></div>
+      <div class="grid2"><div class="field"><label for="apN">Name</label><input id="apN" placeholder="e.g. TotalEnergies TemC+ feed"></div><div class="field"><label for="apP">Fuel card company</label><input id="apP" placeholder="needed for fuel permissions"></div></div>
+      <div style="display:grid;grid-template-columns:1fr;gap:2px" id="apScopes">${API_SCOPES.map(([k, l]) => `<label class="chk"><input type="checkbox" data-aps="${k}"> <code>${k}</code> — ${esc(l)}</label>`).join('')}</div>
+      <div class="grid2"><div class="field"><label for="apR">Requests per minute</label><input id="apR" type="number" min="1" max="600" value="60"></div><div class="field"><label for="apD">Expires after (days, empty = never)</label><input id="apD" type="number" min="1" placeholder="e.g. 365"></div></div>
+      <p class="rf-note">A fuel card company should get only the fuel permissions — never whole records. Keys are tied to that company: it can see and change only its own transactions.</p>
+      <div class="rf-tools"><button class="rf-btn" id="apNew">＋ Create API key</button></div>`;
+    const tpl = () => { const t = API_TEMPLATES[N($('apT').value)] || API_TEMPLATES[0]; document.querySelectorAll('[data-aps]').forEach(i => { i.checked = t.scopes.includes(i.dataset.aps); }); $('apP').closest('.field').style.display = t.fuel ? '' : 'none'; };
+    $('apT').onchange = tpl; tpl();
+    $('apNew').onclick = async () => { const sc = [...document.querySelectorAll('[data-aps]:checked')].map(i => i.dataset.aps);
+      if(!sc.length){ toast('Tick at least one permission.', true); return; }
+      if(sc.some(s => /^records:/.test(s)) && sc.some(s => /^fuel:/.test(s)) && !(await askConfirm('This key can read or write whole records AND fuel transactions. A fuel card company should not get whole-record access. Continue?'))) return;
+      try{ const r = await Cloud.rest('POST', 'rpc/fc_api_key_new', {p_name:$('apN').value.trim() || 'API key', p_scopes:sc, p_provider:$('apP').value.trim() || null, p_rate:N($('apR').value) || 60, p_days:N($('apD').value) || null});
+      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" onclick="this.select()"><p class="rf-note">Permissions: ${esc((r.scopes || []).join(', '))}${r.provider ? ' · tied to ' + esc(r.provider) : ''}</p><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
     bind(ab, '[data-apr]', 'click', async el => { if(!(await askConfirm('Revoke this API key? Systems using it stop working at once.'))) return; try{ await Cloud.rest('POST', 'rpc/fc_api_key_revoke', {p_id:Number(el.dataset.apr)}); loadIntegrations(); }catch(e){ toast(e.message, true); } }); }
   catch(e){ ab.innerHTML = '<p class="rf-note">' + esc(need(e)) + '</p>'; }
   try{ const W = await Cloud.rest('POST', 'rpc/fc_webhooks_list', {}), kinds = [['*', 'Everything'], ['ffuel', 'Fuel'], ['ftrip', 'Trips'], ['fservice', 'Services'], ['fcost', 'Costs'], ['fcheck', 'Inspections'], ['fincident', 'Incidents'], ['freq', 'Repair requests'], ['fbook', 'Bookings'], ['truck', 'Vehicles']];
-    wb.innerHTML = W.map(w => `<div class="rf-row"><div class="t"><span>${esc(w.url)}</span><span>${esc((w.kinds || []).join(', '))}</span></div><div class="m">${w.last ? 'Last: ' + esc(w.last.status) + (w.last.error ? ' — ' + esc(w.last.error) : '') : 'Nothing sent yet'}</div><div class="acts"><button class="rf-btn grey sm" data-whd="${w.id}">Remove</button></div></div>`).join('') +
-      `<div class="field"><input id="whU" placeholder="https://your-system.com/robotik-webhook"></div><div style="display:flex;flex-wrap:wrap;gap:8px">${kinds.map(([k, l]) => `<label class="chk"><input type="checkbox" data-whk="${k}"${k === '*' ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div><div class="rf-tools"><button class="rf-btn" id="whAdd">＋ Add webhook</button></div>`;
+    wb.innerHTML = W.map(w => `<div class="rf-row"><div class="t"><span>${w.active ? '' : '⛔ '}${esc(w.url)}</span><span>${esc((w.kinds || []).join(', '))}</span></div>
+      <div class="m">${w.active ? '' : '<b style="color:#b91c1c">Switched off after 20 failed messages in a row — fix your system, then press Test.</b><br>'}${w.delivered_24h != null ? nf(w.delivered_24h) + ' delivered in 24 h · ' + nf(w.waiting || 0) + ' waiting / retrying · ' + (w.failed_7d ? '<b style="color:#b45309">' + w.failed_7d + ' failed in 7 days</b>' : 'no failures in 7 days') + '<br>' : ''}${w.last ? 'Last: ' + esc(w.last.status) + (w.last.code ? ' (' + w.last.code + ')' : '') + (w.last.error ? ' — ' + esc(w.last.error) : '') : 'Nothing sent yet'}</div>
+      <div class="acts"><button class="rf-btn grey sm" data-whl="${w.id}">Deliveries</button><button class="rf-btn grey sm" data-wht="${w.id}">Test</button><button class="rf-btn grey sm" data-whd="${w.id}">Remove</button></div></div>`).join('') +
+      `<p class="rf-note">Failed deliveries are retried automatically after 1, 2, 4, 8… minutes (8 tries over about 4 hours). Each delivery carries <code>X-Robotik-Delivery</code> so your system can ignore repeats.</p>
+      <div class="field"><input id="whU" placeholder="https://your-system.com/robotik-webhook"></div><div style="display:flex;flex-wrap:wrap;gap:8px">${kinds.map(([k, l]) => `<label class="chk"><input type="checkbox" data-whk="${k}"${k === '*' ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div><div class="rf-tools"><button class="rf-btn" id="whAdd">＋ Add webhook</button></div>`;
     $('whAdd').onclick = async () => { const ks = [...document.querySelectorAll('[data-whk]:checked')].map(i => i.dataset.whk); try{ const r = await Cloud.rest('POST', 'rpc/fc_webhook_set', {p_url:$('whU').value.trim(), p_kinds:ks.includes('*') || !ks.length ? ['*'] : ks});
       modal(`<h2 style="margin-top:0">Webhook added</h2><p>Signing secret (shown only once) — your system checks <code>X-Robotik-Signature: sha256=HMAC(body, secret)</code>:</p><input readonly value="${esc(r.secret)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
-    bind(wb, '[data-whd]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_delete', {p_id:Number(el.dataset.whd)}); loadIntegrations(); }catch(e){ toast(e.message, true); } }); }
+    bind(wb, '[data-whd]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_delete', {p_id:Number(el.dataset.whd)}); loadIntegrations(); }catch(e){ toast(e.message, true); } });
+    bind(wb, '[data-wht]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_test', {p_hook:Number(el.dataset.wht)}); toast('Test message queued — it is sent within a minute.'); setTimeout(loadIntegrations, 2000); }catch(e){ toast(e.message, true); } });
+    bind(wb, '[data-whl]', 'click', el => webhookDeliveries(Number(el.dataset.whl))); }
   catch(e){ wb.innerHTML = '<p class="rf-note">' + esc(need(e)) + '</p>'; }
 }
 if(FLEET){
@@ -14383,7 +14513,295 @@ if(EDITION === 'robotik'){
         if(p.resend_key && !/^re_/.test(p.resend_key)){ toast('A Resend key starts with re_.', true); return; }
         try{ const s2 = await fcRpc(c, 'fc_set_secrets', {p_key:c.reg, p}); ['sdRk', 'sdWt'].forEach(id => { $(id).value = ''; }); toast('Sending accounts saved — email ' + (s2.email ? 'on' : 'off') + ', WhatsApp ' + (s2.whatsapp ? 'on' : 'off') + '.'); }catch(e){ toast(e.message, true); } }; }catch(e){ console.error(e); } return r; })(fleetCloudPanel);
 }
-Object.assign(window.RF = window.RF || {}, {loadIntegrations, apiDocsUrl});
+/* ---------- Robotik Fix HQ: off-site copy of the Fleet Cloud backups (9.2) ---------- */
+function offsiteCardHtml(){
+  return `<div class="card" id="fcOffsite"><h2>🗄 FLEET CLOUD — OFF-SITE BACKUP</h2>
+    <p class="rf-note">Each night the Fleet Cloud takes an encrypted snapshot of every company. Keep a copy outside Supabase so the companies can be recovered even if the Fleet Cloud project is lost. Do this weekly, and store the file and the key in <b>different</b> places (e.g. file on Google Drive, key in a password manager or printed in the safe).</p>
+    <div class="rf-tools"><button class="rf-btn green" id="osDl">⬇ Download latest snapshots</button><button class="rf-btn grey" id="osKey">🔑 Show the backup key</button><label class="rf-btn grey" style="cursor:pointer">⬆ Import after a disaster<input type="file" id="osImp" accept=".json,application/json" style="display:none"></label></div>
+    <p class="rf-note" id="osLast"></p></div>`;
+}
+async function offsiteWire(c){
+  const last = (() => { try{ return localStorage.getItem('rf3_offsite_last') || ''; }catch(e){ return ''; } })();
+  if($('osLast')) $('osLast').innerHTML = last ? 'Last off-site download on this device: <b>' + esc(fmtDate(last.slice(0, 10))) + '</b>' + ((Date.now() - new Date(last)) / 864e5 > 8 ? ' — <b style="color:#b45309">over a week ago</b>' : '') : 'No off-site download from this device yet.';
+  $('osDl').onclick = async () => { try{ toast('Preparing…'); const j = await fcRpc(c, 'fc_snapshots_export', {p_key:c.reg});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j)], {type:'application/json'})); a.download = 'robotik_fleet_cloud_offsite_' + today() + '.json'; document.body.appendChild(a); a.click(); a.remove();
+      try{ localStorage.setItem('rf3_offsite_last', nowIso()); }catch(e){} toast((j.snapshots || []).length + ' company snapshot(s) downloaded (encrypted).'); offsiteWire(c); }
+    catch(e){ toast(/fc_snapshots_export|function/i.test(e.message) ? 'Run fleet-cloud-9.2.sql in the Fleet Cloud first.' : e.message, true); } };
+  $('osKey').onclick = async () => { if(!(await askConfirm('Show the key that opens every snapshot? Anyone with the key AND a snapshot file can read all companies\' records. Make sure nobody is watching your screen.'))) return;
+    try{ const r = await fcRpc(c, 'fc_backup_key_export', {p_key:c.reg});
+      modal(`<h2 style="margin-top:0">🔑 Fleet Cloud backup key</h2><p class="rf-note">${esc(r.note)}</p><input readonly value="${esc(r.backup_key)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); }
+    catch(e){ toast(e.message, true); } };
+  $('osImp').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+    let j; try{ j = JSON.parse(await f.text()); }catch(x){ toast('Not a Robotik off-site backup file.', true); return; }
+    if(!(await askConfirm('Put the ' + ((j.snapshots || []).length) + ' snapshot(s) from this file into this Fleet Cloud? Each company must be registered again first (same company code). Company admins then restore from Setup.'))) return;
+    try{ const r = await fcRpc(c, 'fc_snapshots_import', {p_key:c.reg, p_file:j}); toast(r.imported + ' snapshot(s) imported' + ((r.companies_not_registered_yet || []).length ? ' — not registered yet: ' + r.companies_not_registered_yet.join(', ') : '') + '.'); }catch(x){ toast(x.message, true); } };
+}
+if(EDITION === 'robotik'){
+  fleetCloudPanel = (orig => async function(box, keys, which){ const r = await orig.apply(this, arguments); try{ if((which || 'fleet') !== 'fleet') return r; const c = fcHqCfg('fleet'); if(!c.url || !c.reg || $('fcOffsite')) return r;
+      const d = document.createElement('div'); d.innerHTML = offsiteCardHtml(); const after = $('fcSendCard') || $('fcPanel'); if(after) after.after(d.firstElementChild); else box.prepend(d.firstElementChild); offsiteWire(c); }catch(e){ console.error(e); } return r; })(fleetCloudPanel);
+}
+Object.assign(window.RF = window.RF || {}, {loadIntegrations, apiDocsUrl, webhookDeliveries});
+/* ===================== ROBOTIK FUEL CONNECT (v9.2) =====================
+   Fuel card partnership programme inside Robotik Fleet Manager.
+   Fleet app (Fuel & trips → 🤝 Fuel Connect, managers only):
+     • partner fuel cards published by Robotik Fix (fuelconnect/partners.json — edited at HQ, no app release needed);
+     • "Request a card through Robotik": the fleet's size and monthly litres, shared only with consent (NDPA);
+     • card-transaction checks the card company cannot do alone: over the tank, wrong product, vehicle off road,
+       two fills a day, odometer going back, price above the fleet's own average, outside permitted hours;
+     • monthly per-vehicle summary, savings from partner pricing, and a live feed through the 9.1 API (fc_api_put).
+   Robotik Fix HQ (Fleet tab → ⛽ Fuel Connect): partner list (download partners.json to publish), requests from the
+   Fleet Cloud (fc_fuel_requests, 9.2) and from WhatsApp, pipeline and estimated referral commission.
+   Commission rates stay on the HQ device: they are removed from the published partners.json. */
+const FC_WA = '2348032516258';
+const FC_STAGES = [['requested', 'Requested'], ['with_partner', 'With the card company'], ['issued', 'Card issued'], ['declined', 'Declined']];
+const fcStage = k => (FC_STAGES.find(s => s[0] === k) || FC_STAGES[0])[1];
+function fcPartnersUrl(){ return (EDITION === 'robotik' ? '' : '../') + 'fuelconnect/partners.json'; }
+let fcPub = null;
+function fcPublished(){ if(fcPub) return fcPub; try{ fcPub = JSON.parse(localStorage.getItem('rf3_fcpartners') || 'null'); }catch(e){} return fcPub || {updated:'', partners:[]}; }
+async function fcLoadPartners(){
+  try{ const r = await fetch(fcPartnersUrl() + '?t=' + Date.now(), {cache:'no-store'}); if(r.ok){ const j = await r.json(); if(j && Array.isArray(j.partners)){ fcPub = j; try{ localStorage.setItem('rf3_fcpartners', JSON.stringify(j)); }catch(e){} } } }catch(e){}
+  return fcPublished();
+}
+// HQ sees its own draft list (with commission rates); fleets see what was published
+function fcPartners(){ if(EDITION === 'robotik'){ const d = Store.setting().fcPartnersDraft; if(Array.isArray(d)) return d; } return fcPublished().partners || []; }
+const fcPartner = id => fcPartners().find(p => p.id === id) || null;
+function fcMyCard(){ return Store.setting().fcMyCard || {}; }
+function fcProviderName(){ const c = fcMyCard(), p = fcPartner(c.partnerId); return p ? p.name : (c.other || ''); }
+function fcHours(){ const h = Store.setting().fcHours || {}; return {on:!!h.on, from:h.from || '05:00', to:h.to || '22:00'}; }
+const fcProd = s => /diesel|ago|gasoil/i.test(s || '') ? 'diesel' : /pms|petrol|premium|super|gasoline|unleaded/i.test(s || '') ? 'petrol' : /cng|gas\b|lpg/i.test(s || '') ? 'gas' : '';
+function cardTimeOf(s){ const m = String(s || '').match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?/i); if(!m) return ''; let h = N(m[1]); if(m[3]){ const pm = /p/i.test(m[3]); if(pm && h < 12) h += 12; if(!pm && h === 12) h = 0; } return h < 24 ? String(h).padStart(2, '0') + ':' + m[2] : ''; }
+
+/* ---------- card transaction checks ---------- */
+function fcRange(per){ const t = today(); if(per === 'lastmonth'){ const p = periodOf('month', addMonths(t.slice(0, 8) + '01', -1)); return [p.f, p.t, 'Last month']; } if(per === 'last90') return [addDays(t, -89), t, 'Last 90 days']; const p = periodOf('month'); return [p.f, p.t, 'This month']; }
+let fcPer = 'month';
+function fcCardTx(f, t){ return Store.list('ffuel').filter(x => x.cardRef && fInR(x.cardDate || x.date, f, t)); }
+function fcFlags(list){
+  const out = [], all = Store.list('ffuel'), cardAll = all.filter(x => x.cardRef), hrs = fcHours(), byVeh = {}, downs = {};
+  all.forEach(x => (byVeh[x.vehicleId] = byVeh[x.vehicleId] || []).push(x));
+  Object.values(byVeh).forEach(a => a.sort((p, q) => String(p.cardDate || p.date).localeCompare(String(q.cardDate || q.date))));
+  Store.list('fdown').forEach(o => (downs[o.vehicleId] = downs[o.vehicleId] || []).push(o));
+  const ppl = {}; cardAll.forEach(x => { if(x.cardStatus === 'reversed') return; const p = fcProd(x.cardProduct || x.fuelType) || fcProd((fv(x.vehicleId) || {}).fuelType) || 'any'; if(N(x.cardLitres) > 0 && N(x.cardAmount) > 0) (ppl[p] = ppl[p] || []).push(N(x.cardAmount) / N(x.cardLitres)); });
+  const med = {}; Object.entries(ppl).forEach(([k, a]) => { if(a.length >= 5){ a.sort((p, q) => p - q); med[k] = a[Math.floor(a.length / 2)]; } });
+  const perDay = {}; cardAll.forEach(x => { if(x.cardStatus === 'reversed') return; const k = x.vehicleId + '|' + (x.cardDate || x.date); perDay[k] = (perDay[k] || 0) + 1; });
+  list.forEach(x => {
+    const v = fv(x.vehicleId) || {}, L = N(x.cardLitres) || N(x.litres), A = N(x.cardAmount) || N(x.cost), d = x.cardDate || x.date, flags = [], w = Array.isArray(x.cardWarnings) ? x.cardWarnings.join(' ') : '';
+    if(x.cardStatus === 'reversed'){ out.push({fill:x, flags:[[1, 'Reversed by the card company', (x.cardRefunds || []).map(r => r.id + (r.reason ? ' — ' + r.reason : '')).join('; ') || 'No charge']], sev:1, amount:0, ok:!!x.fcOk}); return; }
+    if(N(v.tankL) && L > N(v.tankL) * 1.02) flags.push([3, 'More than the tank', nf(L, 1) + ' L — the tank holds ' + nf(v.tankL) + ' L']);
+    const pv = fcProd(v.fuelType), pc = fcProd(x.cardProduct || (x.source === 'card' ? x.fuelType : ''));
+    if(pv && pc && pv !== pc) flags.push([3, 'Wrong product', 'Card shows ' + (x.cardProduct || x.fuelType) + ' — ' + fvShort(v) + ' runs on ' + v.fuelType]);
+    if(/card_vehicle_mismatch/.test(w)) flags.push([3, 'Card belongs to another vehicle', 'The card company says this card is mapped to a different vehicle']);
+    const down = (downs[x.vehicleId] || []).find(o => String(o.from).slice(0, 10) < d && (!o.to || String(o.to).slice(0, 10) > d));
+    if(down) flags.push([3, 'Vehicle was off road', 'Off road since ' + fmtDate(String(down.from).slice(0, 10)) + (down.cat ? ' (' + down.cat + ')' : '')]);
+    if(perDay[x.vehicleId + '|' + d] > 1) flags.push([2, 'Two or more card fills that day', perDay[x.vehicleId + '|' + d] + ' card transactions for ' + fvShort(v) + ' on ' + fmtDate(d)]);
+    if(N(x.cardKm)){ let pk = 0; for(const o of (byVeh[x.vehicleId] || [])){ const od = o.cardDate || o.date; if(od >= d) break; if(o.id !== x.id) pk = Math.max(pk, N(o.km) || N(o.cardKm)); }
+      if(pk && N(x.cardKm) < pk) flags.push([3, 'Odometer at the pump went back', nf(x.cardKm) + ' km after ' + nf(pk) + ' km']); }
+    const m = med[pc || pv || 'any']; if(m && L && A / L > m * 1.08) flags.push([2, 'Price above your average', money(A / L) + '/L — your usual price is ' + money(m) + '/L']);
+    const tm = x.cardTime || (x.source === 'card' ? x.time : ''); if(hrs.on && tm && (tm < hrs.from || tm > hrs.to)) flags.push([2, 'Outside permitted hours', 'Fuelled at ' + tm + ' (allowed ' + hrs.from + '–' + hrs.to + ')']);
+    if(x.pinUnchecked) flags.push([2, 'Driver PIN not checked', 'Entered while the phone was offline']);
+    if(x.cardStatus === 'refunded') flags.push([1, 'Part refunded by the card company', (x.cardRefunds || []).map(r => money(r.amount) + (r.reason ? ' — ' + r.reason : '')).join('; ')]);
+    if(/card_not_mapped/.test(w)) flags.push([1, 'Card not mapped to a vehicle', 'Add it under Fuel cards → Cards per vehicle']);
+    if(x.source === 'card') flags.push([1, 'No driver entry', 'Only on the card — no driver or odometer recorded']);
+    if(x.source !== 'card' && ((N(x.litres) && Math.abs(N(x.litres) - N(x.cardLitres)) > Math.max(1, N(x.cardLitres) * .02)) || (N(x.cost) && Math.abs(N(x.cost) - N(x.cardAmount)) > Math.max(100, N(x.cardAmount) * .01))) && x.cardStatus !== 'refunded')
+      flags.push([2, 'Card and driver do not agree', 'Card ' + nf(x.cardLitres, 1) + ' L / ' + money(x.cardAmount) + ' · driver ' + nf(x.litres, 1) + ' L / ' + money(x.cost)]);
+    if(flags.length) out.push({fill:x, flags:flags.sort((a, b) => b[0] - a[0]), sev:Math.max(...flags.map(f => f[0])), amount:A, ok:!!x.fcOk});
+  });
+  return out.sort((a, b) => (a.ok - b.ok) || b.sev - a.sev || String(b.fill.cardDate || b.fill.date).localeCompare(String(a.fill.cardDate || a.fill.date)));
+}
+// card transactions sent by a fuel-card company through the API (or imported without a driver entry) are joined to the driver's entry for the same fill
+function fcLinkFeed(){
+  if(!can('cashier') || (typeof canP === 'function' && !canP('delete'))) return 0;
+  let n = 0; const all = Store.list('ffuel');
+  all.filter(x => x.source === 'card' && x.cardRef && x.cardStatus !== 'reversed').forEach(c => {
+    const L = N(c.cardLitres), A = N(c.cardAmount);
+    const near = all.filter(f => f.vehicleId === c.vehicleId && !f.cardRef && f.id !== c.id && Math.abs((new Date(f.date) - new Date(c.cardDate || c.date)) / 864e5) <= 1 && ((N(f.litres) && L && Math.abs(N(f.litres) - L) / L <= .03) || (N(f.cost) && A && Math.abs(N(f.cost) - A) / A <= .02)))
+      .sort((a, b) => Math.abs(N(a.litres) - L) - Math.abs(N(b.litres) - L))[0];
+    if(!near) return;
+    const keep = {}; ['cardRef', 'cardDate', 'cardTime', 'cardLitres', 'cardAmount', 'cardStation', 'cardNo', 'cardKm', 'cardProduct', 'cardAt', 'fcOk', 'cardProvider', 'cardTxnId', 'cardUnitPrice', 'cardStationId', 'cardStatus', 'cardRefunds', 'cardWarnings', 'cardFull', 'cardDriverRef'].forEach(k => { if(c[k] != null && c[k] !== '') keep[k] = c[k]; });
+    Store.put('ffuel', Object.assign({}, near, keep)); Store.remove('ffuel', c.id); near.cardRef = keep.cardRef; n++;
+  });
+  return n;
+}
+function fcMarkOk(id){
+  const x = Store.get('ffuel', id); if(!x) return;
+  if(x.fcOk){ if(!confirm('Mark this transaction as not checked again?')) return; const y = Object.assign({}, x); delete y.fcOk; Store.put('ffuel', y); renderFleetFuel(); return; }
+  const note = prompt('What did you find? (e.g. receipt seen, generator top-up approved, refund requested)', ''); if(note == null) return;
+  Store.put('ffuel', Object.assign({}, x, {fcOk:{by:myName() || '', at:nowIso(), note:note.trim()}})); toast('Marked as checked.'); renderFleetFuel();
+}
+
+/* ---------- request a partner card ---------- */
+function fcEstimate(){
+  const f = addDays(today(), -89), fills = Store.list('ffuel').filter(x => fInR(x.cardDate || x.date, f, today()));
+  const litres = fills.reduce((a, x) => a + (N(x.cardLitres) || N(x.litres)), 0), days = Math.max(30, Math.min(90, fills.length ? (Date.now() - new Date(fills.map(x => x.cardDate || x.date).sort()[0])) / 864e5 + 1 : 90));
+  const vs = fvList(), cnt = k => vs.filter(t => fcProd(t.fuelType) === k).length;
+  return {vehicles:vs.length, diesel:cnt('diesel'), petrol:cnt('petrol'), gas:cnt('gas'), litres:litres ? Math.round(litres / days * 30 / 10) * 10 : ''};
+}
+function fcRequestText(r){
+  return ['*Robotik Fuel Connect — fuel card request*', 'Ref: ' + r.ref, 'Company: ' + r.company, 'Contact: ' + [r.contact, r.phone, r.email].filter(Boolean).join(', '),
+    'Vehicles: ' + r.vehicles + (r.diesel || r.petrol || r.gas ? ' (' + [r.diesel ? 'diesel ' + r.diesel : '', r.petrol ? 'petrol ' + r.petrol : '', r.gas ? 'gas ' + r.gas : ''].filter(Boolean).join(', ') + ')' : ''),
+    'Monthly litres (est.): ' + (r.litres ? nf(r.litres) : 'not known'), 'Areas: ' + (r.areas || '—'), 'Card wanted: ' + (r.partnerName || 'Best offer for our routes'), 'Payment: ' + (r.payment || 'Either'),
+    'Current card: ' + (r.currentCard || 'None'), r.notes ? 'Notes: ' + r.notes : '', 'Consent to share with Robotik Fix and the card company: yes'].filter(Boolean).join('\n');
+}
+function fcRequest(partnerId){
+  if(!can('cashier')){ toast('Only a fleet manager or admin can request a fuel card.', true); return; }
+  const e = fcEstimate(), b = brandVals(), me = {}, ps = fcPartners().filter(p => p.status !== 'hidden'), cloud = typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud;
+  const fields = [{k:'partnerId', label:'Card wanted', type:'select', opts:[['', 'Best offer for our routes']].concat(ps.map(p => [p.id, p.name + (p.card ? ' — ' + p.card : '') + (p.status === 'soon' ? ' (coming soon)' : '')]))},
+    {k:'company', label:'Company', req:true}, {k:'contact', label:'Contact person', req:true, half:true}, {k:'phone', label:'Phone / WhatsApp', type:'tel', req:true, half:true}, {k:'email', label:'Email', type:'email'},
+    {k:'vehicles', label:'Vehicles', type:'number', req:true, half:true}, {k:'litres', label:'Litres per month (estimate)', type:'number', half:true, hint:e.litres ? 'From your last 90 days of fuel records.' : 'Add fuel records or enter your best estimate.'},
+    {k:'diesel', label:'Diesel vehicles', type:'number', half:true}, {k:'petrol', label:'Petrol vehicles', type:'number', half:true},
+    {k:'areas', label:'Where you mostly fuel (towns, routes)', ph:'e.g. Lekki, Ikeja, Lagos–Ibadan'}, {k:'payment', label:'Payment', type:'select', opts:['Either', 'Prepaid (top up)', 'Postpaid (monthly invoice)'], half:true}, {k:'currentCard', label:'Card you use now', ph:'none', half:true},
+    {k:'notes', label:'Anything else', type:'textarea', rows:2},
+    {k:'consent', label:'We agree that Robotik Fix and the chosen card company may use these details to contact us about a fuel card. No driver or vehicle records are shared.', type:'check'}];
+  formModal('⛽ Request a fuel card through Robotik', fields, {partnerId:partnerId || '', company:b.bizFull || b.biz, contact:myName() || '', phone:me.phone || '', email:me.email || '', vehicles:e.vehicles || '', litres:e.litres, diesel:e.diesel || '', petrol:e.petrol || '', payment:'Either', consent:false}, v => {
+    if(!v.consent) throw new Error('Tick the consent box to send the request.');
+    if(!(N(v.vehicles) > 0)) throw new Error('Enter the number of vehicles.');
+    const p = fcPartner(v.partnerId), r = Object.assign({}, v, {ref:'FCR-' + Date.now().toString(36).toUpperCase().slice(-6), date:today(), partnerName:p ? p.name + (p.card ? ' ' + p.card : '') : '', status:'requested', shared:true, consentAt:nowIso(), consentBy:myName() || ''});
+    Store.put('fcreq', r);
+    openWhatsApp(FC_WA, fcRequestText(r));
+    toast(cloud ? 'Request saved and shared with Robotik Fix. Send the WhatsApp message too so we can call you quickly.' : 'Request saved. Send the WhatsApp message to Robotik Fix to complete it.');
+    renderFleetFuel();
+  });
+}
+function fcEditMyCard(){
+  const c = fcMyCard(), h = fcHours(), ps = fcPartners();
+  formModal('💳 Your fuel card', [{k:'partnerId', label:'Card company', type:'select', opts:[['', '— not a Fuel Connect partner / none —']].concat(ps.map(p => [p.id, p.name + (p.card ? ' — ' + p.card : '')]))},
+    {k:'other', label:'Or the name of your current card', ph:'e.g. a bank fuel card'}, {k:'since', label:'Using it since', type:'date', half:true}, {k:'discountPerL', label:'Your agreed discount (₦ per litre)', type:'number', half:true, hint:'Used to show your savings. Leave empty if you have no discount.'},
+    {k:'hoursOn', label:'Flag card fills outside working hours', type:'check'}, {k:'from', label:'Allowed from', type:'time', half:true}, {k:'to', label:'Allowed until', type:'time', half:true}],
+    {partnerId:c.partnerId || '', other:c.other || '', since:c.since || '', discountPerL:c.discountPerL || (fcPartner(c.partnerId) || {}).discountPerL || '', hoursOn:h.on, from:h.from, to:h.to}, v => {
+      if(!can('admin')) throw new Error('Only an admin can change the fuel card settings.');
+      Store.saveSetting({fcMyCard:{partnerId:v.partnerId, other:v.other, since:v.since, discountPerL:N(v.discountPerL) || ''}, fcHours:{on:v.hoursOn, from:v.from || '05:00', to:v.to || '22:00'}}); toast('Saved.'); renderFleetFuel(); });
+}
+
+/* ---------- the fleet screen ---------- */
+function renderFuelConnect(v, bar){
+  const linked = fcLinkFeed(); if(linked) toast(linked + ' card transaction(s) joined to drivers\' fuel entries.');
+  const [f, t, label] = fcRange(fcPer), tx = fcCardTx(f, t), flags = fcFlags(tx), open = flags.filter(x => !x.ok && x.sev >= 2), my = fcMyCard(), mp = fcPartner(my.partnerId);
+  const L = tx.reduce((a, x) => a + N(x.cardLitres), 0), A = tx.reduce((a, x) => a + N(x.cardAmount), 0), disc = N(my.discountPerL), feed = Store.list('ffuel').filter(x => String(x._by || '').startsWith('API:')).map(x => x.cardDate || x.date).sort().pop();
+  const reqs = Store.list('fcreq').sort((a, b) => String(b.date).localeCompare(String(a.date))), ps = fcPartners().filter(p => p.status !== 'hidden'), per = [['month', 'This month'], ['lastmonth', 'Last month'], ['last90', 'Last 90 days']];
+  const rows = fvList(true).map(tr => { const xs = tx.filter(x => x.vehicleId === tr.id); if(!xs.length) return null; const l = xs.reduce((a, x) => a + N(x.cardLitres), 0), a = xs.reduce((s, x) => s + N(x.cardAmount), 0), iv = fuelIntervals(tr.id).filter(i => fInR(i.fill.date, f, t)), km = iv.length ? iv.reduce((s, i) => s + i.kmpl, 0) / iv.length : 0;
+    return {tr, n:xs.length, l, a, ppl:l ? a / l : 0, km, fl:flags.filter(z => z.fill.vehicleId === tr.id && !z.ok && z.sev >= 2).length}; }).filter(Boolean).sort((p, q) => q.a - p.a);
+  const flagRow = z => `<div class="rf-row${z.ok ? ' fc-ok' : ''}"><div class="t"><span>${z.sev >= 3 ? '🔴' : z.sev === 2 ? '🟠' : '⚪'} ${esc(fvShort(fv(z.fill.vehicleId)))} · ${esc(fmtDate(z.fill.cardDate || z.fill.date))}${z.fill.cardTime ? ' ' + esc(z.fill.cardTime) : ''}</span><span>${money(z.amount)}</span></div>
+    <div class="m">${z.flags.map(g => `<b>${esc(g[1])}</b> — ${esc(g[2])}`).join('<br>')}${z.fill.cardStation ? '<br>Station: ' + esc(z.fill.cardStation) : ''}${z.ok ? '<br>✔ Checked by ' + esc(z.fill.fcOk.by || '') + (z.fill.fcOk.note ? ': ' + esc(z.fill.fcOk.note) : '') : ''}</div>
+    <div class="rf-tools"><button class="rf-btn ${z.ok ? 'grey' : 'green'}" data-fcok="${esc(z.fill.id)}">${z.ok ? 'Undo' : '✔ Checked'}</button><button class="rf-btn grey" data-fcopen="${esc(z.fill.id)}">Open</button></div></div>`;
+  v.innerHTML = bar + `<div class="card" id="fcMain"><h2 class="red">⛽ ROBOTIK FUEL CONNECT — ${esc(label.toUpperCase())}</h2>
+    <p class="rf-note">Your fuel card shows what was bought. Fuel Connect checks it against your vehicles, drivers and odometers — tank size, fuel type, off-road days, double fills, prices and hours — so leakage is caught every month.</p>
+    <div class="dv-per">${per.map(([k, l]) => `<button data-fcper="${k}" class="${k === fcPer ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${fleetKpis([['Card spend', shortMoney(A)], ['Card litres', nf(L, 1)], ['Average price / L', L ? money(A / L) : '—'], ['To check', open.length, open.length ? 'neg' : ''], ['Value to check', shortMoney(open.reduce((s, z) => s + z.amount, 0)), open.length ? 'neg' : ''], ['Saved by your discount', disc && L ? shortMoney(disc * L) : '—']])}
+    <div class="rf-tools"><button class="rf-btn green" id="fcImp">⬆ Import card statement</button><button class="rf-btn grey" id="fcCard">💳 ${mp ? esc(mp.name) : my.other ? esc(my.other) : 'Your fuel card'}</button><button class="rf-btn grey" id="fcCsv">⬇ Monthly summary (CSV)</button></div>
+    <p class="rf-note">${feed ? '🟢 Live feed from your card company — last transaction ' + esc(fmtDate(feed)) + '.' : 'Statements: import the CSV from your card portal each week. Live feed: if your card company can send transactions automatically, create an API key in <b>Setup → Notifications &amp; integrations</b> and give it to them (guide: <a href="' + esc(apiDocsUrl()) + '#fuel-feed" target="_blank" rel="noopener">fuel card feed</a>).'}</p></div>
+  <div class="card"><h2>🚩 CARD TRANSACTIONS TO CHECK (${open.length})</h2>
+    ${flags.filter(z => z.sev >= 2 || z.ok).map(flagRow).join('') || '<p class="rf-note">' + (tx.length ? 'Nothing to check — every card transaction fits the vehicle that made it.' : 'No card transactions in this period. Import a statement or connect a live feed.') + '</p>'}
+    ${flags.some(z => z.sev < 2 && !z.ok) ? `<details><summary class="rf-note">${flags.filter(z => z.sev < 2 && !z.ok).length} card-only transaction(s) with no driver entry</summary>${flags.filter(z => z.sev < 2 && !z.ok).map(flagRow).join('')}</details>` : ''}</div>
+  <div class="card"><h2>🚚 PER VEHICLE</h2>${rows.length ? `<div style="overflow-x:auto"><table class="rf-table"><tr><th>Vehicle</th><th class="n">Fills</th><th class="n">Litres</th><th class="n">Spend</th><th class="n">₦/L</th><th class="n">km/L</th><th class="n">To check</th></tr>${rows.map(r => `<tr><td>${esc(fvShort(r.tr))}</td><td class="n">${r.n}</td><td class="n">${nf(r.l, 1)}</td><td class="n">${money(r.a)}</td><td class="n">${r.ppl ? nf(r.ppl) : ''}</td><td class="n">${r.km ? nf(r.km, 1) : ''}</td><td class="n">${r.fl || ''}</td></tr>`).join('')}</table></div>` : '<p class="rf-note">No card transactions yet.</p>'}</div>
+  <div class="card"><h2>🤝 PARTNER FUEL CARDS</h2>
+    <p class="rf-note">Robotik Fix negotiates fleet pricing with fuel card companies for Robotik Fleet Manager users. Tell us your fleet size and monthly litres and we will match you with the best card for your routes — free.</p>
+    ${ps.map(p => `<div class="rf-row"><div class="t"><span><b>${esc(p.name)}</b>${p.card ? ' — ' + esc(p.card) : ''}</span><span>${p.status === 'soon' ? 'Coming soon' : '✅ Partner'}</span></div><div class="m">${p.offer ? esc(p.offer) + '<br>' : ''}${p.network ? esc(p.network) + ' · ' : ''}${[p.prepaid ? 'prepaid' : '', p.postpaid ? 'postpaid' : ''].filter(Boolean).join(' / ')}${p.feed === 'api' ? ' · live feed' : ''}</div>
+      <div class="rf-tools"><button class="rf-btn green" data-fcreq="${esc(p.id)}">Request this card</button></div></div>`).join('') || '<p class="rf-note">We are signing our first fuel card partners now. Send a request and we will call you with the best offer.</p>'}
+    <div class="rf-tools"><button class="rf-btn green big" id="fcReq">⛽ Request a fuel card through Robotik</button></div>
+    ${reqs.length ? '<h3 class="fl-h3">Your requests</h3>' + reqs.map(r => `<div class="rf-row"><div class="t"><span>${esc(r.ref)} · ${esc(fmtDate(r.date))}</span><span><b>${esc(fcStage(r.status))}</b></span></div><div class="m">${esc(r.partnerName || 'Best offer')} · ${esc(String(r.vehicles))} vehicles${r.litres ? ' · ' + nf(r.litres) + ' L/month' : ''}${r.hqNote ? '<br>Robotik Fix: ' + esc(r.hqNote) : ''}</div>
+      <div class="rf-tools"><button class="rf-btn grey" data-fcwa="${esc(r.id)}">WhatsApp Robotik</button>${r.status !== 'issued' && r.status !== 'declined' ? `<button class="rf-btn grey" data-fcdone="${esc(r.id)}">Card received</button><button class="rf-btn grey" data-fcwd="${esc(r.id)}">Withdraw</button>` : ''}</div></div>`).join('') : ''}</div>`;
+  bind(v, '[data-fcper]', 'click', el => { fcPer = el.dataset.fcper; renderFleetFuel(); });
+  bind(v, '[data-fcok]', 'click', el => fcMarkOk(el.dataset.fcok)); bind(v, '[data-fcopen]', 'click', el => editFuel(el.dataset.fcopen));
+  bind(v, '[data-fcreq]', 'click', el => fcRequest(el.dataset.fcreq)); $('fcReq').onclick = () => fcRequest('');
+  bind(v, '[data-fcwa]', 'click', el => { const r = Store.get('fcreq', el.dataset.fcwa); if(r) openWhatsApp(FC_WA, fcRequestText(r)); });
+  bind(v, '[data-fcdone]', 'click', el => { const r = Store.get('fcreq', el.dataset.fcdone); if(!r) return; Store.put('fcreq', Object.assign({}, r, {status:'issued', issuedAt:today()})); const p = fcPartner(r.partnerId); if(p && !fcMyCard().partnerId) Store.saveSetting({fcMyCard:Object.assign({}, fcMyCard(), {partnerId:p.id, since:today(), discountPerL:fcMyCard().discountPerL || p.discountPerL || ''})}); toast('Great — record your cards per vehicle and import the first statement.'); renderFleetFuel(); });
+  bind(v, '[data-fcwd]', 'click', el => { const r = Store.get('fcreq', el.dataset.fcwd); if(!r || !confirm('Withdraw this request and stop sharing it with Robotik Fix?')) return; Store.put('fcreq', Object.assign({}, r, {status:'declined', shared:false, hqNote:'Withdrawn by the fleet'})); renderFleetFuel(); });
+  $('fcImp').onclick = cardImport; $('fcCard').onclick = fcEditMyCard;
+  $('fcCsv').onclick = () => downloadCsv('fuel_connect_' + f + '_' + t + '.csv', [['Vehicle', 'Card fills', 'Litres', 'Spend', 'Price per litre', 'km per litre', 'To check']].concat(rows.map(r => [fvShort(r.tr), r.n, r.l.toFixed(1), r.a.toFixed(2), r.ppl ? r.ppl.toFixed(2) : '', r.km ? r.km.toFixed(2) : '', r.fl]))
+    .concat([[], ['Transaction', 'Date', 'Vehicle', 'Litres', 'Amount', 'Station', 'Checks', 'Checked by', 'Note']]).concat(flags.map(z => [z.fill.cardRef, z.fill.cardDate || z.fill.date, fvShort(fv(z.fill.vehicleId)), z.fill.cardLitres, z.fill.cardAmount, z.fill.cardStation || '', z.flags.map(g => g[1]).join('; '), z.ok ? z.fill.fcOk.by : '', z.ok ? z.fill.fcOk.note : ''])));
+  fcLoadPartners().then(j => { if(EDITION !== 'robotik' && JSON.stringify(j.partners) !== JSON.stringify(ps) && $('fcMain') && segState.ffuel === 'connect') renderFleetFuel(); });
+}
+if(FLEET){
+  renderFleetFuel = (orig => function(){
+    const v = $('view-ffuel'); if(!v) return; const sg = segState.ffuel || 'fuel', mgr = can('cashier');
+    const ex = fuelExceptions().filter(e => e.sev >= 2).length, items = [['fuel', '⛽ Fuel'], ['trips', '🛣 Trips'], ['exceptions', '🚩 Exceptions' + (ex ? ' (' + ex + ')' : '')], ['cards', '💳 Fuel cards']].concat(mgr ? [['connect', '🤝 Fuel Connect']] : []);
+    const bar = seg('ffuel', items, sg);
+    if(sg === 'connect' && mgr) return renderFuelConnect(v, bar);
+    const r = orig.apply(this, arguments); const s0 = v.querySelector('.rf-seg'); if(s0) s0.outerHTML = seg('ffuel', items, segState.ffuel || sg); return r;
+  })(renderFleetFuel);
+}
+
+/* ---------- Robotik Fix HQ: partners, requests, commission ---------- */
+const FC_PUBLIC = ['id', 'name', 'card', 'status', 'offer', 'discountPerL', 'network', 'prepaid', 'postpaid', 'feed', 'url'];
+function fcPublicJson(){ return JSON.stringify({updated:today(), contact:'0803 251 6258', partners:fcPartners().filter(p => p.status !== 'hidden').map(p => { const o = {}; FC_PUBLIC.forEach(k => { if(p[k] !== '' && p[k] != null) o[k] = p[k]; }); return o; })}, null, 2); }
+function fcEditPartner(id){
+  const list = fcPartners().slice(), p = list.find(x => x.id === id) || {status:'soon', prepaid:true, postpaid:true, feed:'statement'};
+  formModal(id ? 'Edit fuel card partner' : 'Add fuel card partner', [{k:'name', label:'Company', req:true, ph:'e.g. TotalEnergies Marketing Nigeria'}, {k:'card', label:'Card name', ph:'e.g. TemC+'},
+    {k:'status', label:'Status', type:'select', opts:[['soon', 'Coming soon (talks)'], ['live', 'Partner — live'], ['hidden', 'Hidden']], half:true}, {k:'feed', label:'Transactions', type:'select', opts:[['statement', 'Statement import'], ['api', 'Live feed (API)']], half:true},
+    {k:'offer', label:'Offer shown to fleets', ph:'e.g. ₦10/L off pump price for Robotik fleets'}, {k:'discountPerL', label:'Fleet discount (₦ per litre)', type:'number', half:true}, {k:'commissionPerL', label:'Robotik commission (₦ per litre) — HQ only, never published', type:'number', half:true},
+    {k:'network', label:'Network', ph:'e.g. ~530 stations nationwide'}, {k:'prepaid', label:'Prepaid', type:'check'}, {k:'postpaid', label:'Postpaid', type:'check'}, {k:'contact', label:'Partner contact (HQ only)'}, {k:'url', label:'Partner web page'}],
+    p, v => { const x = Object.assign({}, p, v, {id:p.id || 'fcp_' + lc(v.name).replace(/[^a-z0-9]+/g, '_').slice(0, 24)}); const i = list.findIndex(y => y.id === x.id); if(i >= 0) list[i] = x; else list.push(x);
+      Store.saveSetting({fcPartnersDraft:list}); toast('Saved. Download partners.json to publish it to fleets.'); renderFleetTabHQ(); },
+    id ? {label:'Delete', fn:() => { if(!confirm('Delete this partner?')) return false; Store.saveSetting({fcPartnersDraft:list.filter(y => y.id !== id)}); renderFleetTabHQ(); }} : null);
+}
+function fcParseWa(txt){
+  const g = re => { const m = String(txt).match(re); return m ? m[1].trim() : ''; }, c = g(/Contact:\s*(.+)/i).split(/,\s*/);
+  const veh = g(/Vehicles:\s*(.+)/i);
+  return {ref:g(/Ref:\s*(\S+)/i), company:g(/Company:\s*(.+)/i), contact:c[0] || '', phone:c.find(s => /\d{7,}/.test(s.replace(/\D/g, ''))) || '', email:c.find(s => /@/.test(s)) || '', vehicles:N((veh.match(/^\d+/) || [''])[0]) || '',
+    diesel:N((veh.match(/diesel\s*(\d+)/i) || [, ''])[1]) || '', petrol:N((veh.match(/petrol\s*(\d+)/i) || [, ''])[1]) || '', litres:N(g(/Monthly litres[^:]*:\s*([\d,]+)/i).replace(/,/g, '')) || '', areas:g(/Areas:\s*(.+)/i).replace(/^—$/, ''), partnerName:g(/Card wanted:\s*(.+)/i), payment:g(/Payment:\s*(.+)/i), currentCard:g(/Current card:\s*(.+)/i)};
+}
+function fcEditLead(id, preset){
+  const x = id ? Store.get('fclead', id) : Object.assign({date:today(), status:'requested', source:'WhatsApp'}, preset || {}), ps = fcPartners();
+  formModal(id ? 'Fuel Connect request' : 'Add a fuel card request', [{k:'_p', type:'html', html:id ? '' : '<div class="field"><label for="fcPaste">Paste the WhatsApp request (fills the form)</label><textarea id="fcPaste" rows="3" placeholder="*Robotik Fuel Connect — fuel card request* …"></textarea></div>'},
+    {k:'company', label:'Company', req:true}, {k:'contact', label:'Contact', half:true}, {k:'phone', label:'Phone', half:true}, {k:'email', label:'Email'}, {k:'vehicles', label:'Vehicles', type:'number', half:true}, {k:'litres', label:'Litres / month', type:'number', half:true},
+    {k:'areas', label:'Areas'}, {k:'partnerId', label:'Partner', type:'select', opts:[['', '— not chosen —']].concat(ps.map(p => [p.id, p.name]))}, {k:'status', label:'Stage', type:'select', opts:FC_STAGES, half:true}, {k:'date', label:'Received', type:'date', half:true},
+    {k:'cardsIssued', label:'Cards issued', type:'number', half:true}, {k:'commissionPerL', label:'Commission ₦/L (if different)', type:'number', half:true}, {k:'hqNote', label:'Note', type:'textarea', rows:2}],
+    x, v => { Store.put('fclead', Object.assign({}, x, v)); toast('Saved.'); renderFleetTabHQ(); }, id ? {label:'Delete', fn:() => { if(!confirm('Delete this request?')) return false; Store.remove('fclead', id); renderFleetTabHQ(); }} : null);
+  const pa = $('fcPaste'); if(pa) pa.oninput = () => { const d = fcParseWa(pa.value), m = $('rfModal'); if(!d.company) return; const p = ps.find(q => d.partnerName && lc(d.partnerName).includes(lc(q.name)));
+    const set = (i, val) => { const el = $('rfF_' + i); if(el && val !== '' && val != null) el.value = val; };
+    set(1, d.company); set(2, d.contact); set(3, d.phone); set(4, d.email); set(5, d.vehicles); set(6, d.litres); set(7, d.areas); if(p) set(8, p.id); set(13, [d.ref, d.payment && 'Payment: ' + d.payment, d.currentCard && 'Current card: ' + d.currentCard].filter(Boolean).join(' · ')); if(m) m.scrollTop = 0; };
+}
+async function fcCloudRequests(){ const c = typeof fcHqCfg === 'function' ? fcHqCfg('fleet') : {}; if(!c.url || !c.reg) return {list:[], err:''};
+  try{ return {list:(await fcRpc(c, 'fc_fuel_requests', {p_key:c.reg})) || [], err:''}; }catch(e){ return {list:[], err:/fc_fuel_requests|function/i.test(e.message) ? 'Run fleet-cloud-9.2.sql in the Fleet Cloud to receive requests directly.' : e.message}; } }
+async function fcCloudUpdate(r, patch){ const c = fcHqCfg('fleet'); try{ await fcRpc(c, 'fc_fuel_request_update', {p_key:c.reg, p_fleet:r.fleet_code, p_id:r.id, p_patch:patch}); toast('Updated — the fleet sees it in its app.'); renderFleetTabHQ(); }catch(e){ toast(e.message, true); } }
+let fcHqCloud = {list:[], err:''};
+function renderFuelConnectHQ(v, bar){
+  const ps = fcPartners(), leads = Store.list('fclead').map(l => Object.assign({}, l, {_src:'local'})), cl = fcHqCloud.list.map(r => Object.assign({}, r.data, {_src:'cloud', _r:r, company:r.data.company || r.fleet_name}));
+  const all = cl.concat(leads).sort((a, b) => String(b.date).localeCompare(String(a.date))), rate = l => N(l.commissionPerL) || N((fcPartner(l.partnerId) || {}).commissionPerL);
+  const issued = all.filter(l => l.status === 'issued'), pipeL = all.filter(l => ['requested', 'with_partner'].includes(l.status)).reduce((a, l) => a + N(l.litres), 0), monthly = issued.reduce((a, l) => a + N(l.litres) * rate(l), 0);
+  v.innerHTML = bar + `<div class="card"><h2 class="red">⛽ ROBOTIK FUEL CONNECT</h2><p class="rf-note">Fuel card partnership programme. Fleets request cards in their app (shared with consent); you pass them to the partner and track the referral commission.</p>
+    ${fleetKpis([['Requests', all.length], ['Open', all.filter(l => ['requested', 'with_partner'].includes(l.status)).length], ['Cards issued (fleets)', issued.length], ['Litres / month in pipeline', nf(pipeL)], ['Est. commission / month', shortMoney(monthly)]])}
+    ${fcHqCloud.err ? '<p class="rf-note">' + esc(fcHqCloud.err) + '</p>' : ''}
+    <div class="rf-tools"><button class="rf-btn green" id="fcLeadAdd">＋ Add request (paste WhatsApp)</button><button class="rf-btn grey" id="fcHqRef">↻ Refresh</button></div>
+    ${all.map(l => `<div class="rf-row"><div class="t"><span><b>${esc(l.company || '')}</b> · ${esc(fmtDate(l.date))}${l._src === 'cloud' ? ' · ☁ ' + esc(l._r.fleet_code) : ''}</span><span>${esc(fcStage(l.status))}</span></div>
+      <div class="m">${esc([l.contact, l.phone, l.email].filter(Boolean).join(' · '))}<br>${esc(String(l.vehicles || '?'))} vehicles${N(l.litres) ? ' · ' + nf(l.litres) + ' L/month' : ''}${l.areas ? ' · ' + esc(l.areas) : ''} · ${esc(l.partnerName || (fcPartner(l.partnerId) || {}).name || 'best offer')}${rate(l) && N(l.litres) ? ' · est. ' + money(N(l.litres) * rate(l)) + '/month' : ''}${l.hqNote ? '<br>' + esc(l.hqNote) : ''}</div>
+      <div class="rf-tools">${l.phone ? `<button class="rf-btn grey" data-fcwh="${esc(l.phone)}">WhatsApp</button>` : ''}${l._src === 'cloud' ? FC_STAGES.filter(s => s[0] !== l.status).map(s => `<button class="rf-btn grey" data-fccs="${esc(l._r.fleet_code + '|' + l._r.id + '|' + s[0])}">${esc(s[1])}</button>`).join('') : `<button class="rf-btn grey" data-fcle="${esc(l.id)}">Edit</button>`}</div></div>`).join('') || '<p class="rf-note">No requests yet. Fleets send them from Fuel &amp; trips → 🤝 Fuel Connect.</p>'}</div>
+  <div class="card" id="fcSbx"><h2>🧪 PARTNER SANDBOX</h2><p class="rf-note">Give a fuel card company a test company with 5 demo vehicles and a 90-day test key, so its developers can try the API without touching any real customer's data. Send them the <a href="${esc(fcPortalUrl())}" target="_blank" rel="noopener">developer guide</a> with the details shown after you create it.</p>
+    <div id="fcSbxList"><div class="rf-empty">Loading…</div></div><div class="rf-tools"><button class="rf-btn green" id="fcSbxNew">＋ New sandbox for a partner</button></div></div>
+  <div class="card"><h2>🤝 PARTNERS</h2><p class="rf-note">What fleets see. After a change, download <b>partners.json</b> and publish it at <code>fuelconnect/partners.json</code> on the website — fleets pick it up without an app update. Commission rates and partner contacts are left out of the file.</p>
+    ${ps.map(p => `<div class="rf-row" data-fcpe="${esc(p.id)}" style="cursor:pointer"><div class="t"><span><b>${esc(p.name)}</b>${p.card ? ' — ' + esc(p.card) : ''}</span><span>${p.status === 'live' ? '✅ Live' : p.status === 'hidden' ? 'Hidden' : 'Coming soon'}</span></div><div class="m">${esc(p.offer || '')}${N(p.commissionPerL) ? ' · commission ₦' + nf(p.commissionPerL, 2) + '/L' : ''}</div></div>`).join('') || '<p class="rf-note">No partners yet.</p>'}
+    <div class="rf-tools"><button class="rf-btn green" id="fcPAdd">＋ Add partner</button><button class="rf-btn grey" id="fcPDl">⬇ partners.json</button></div></div>`;
+  fcSandboxWire();
+  $('fcLeadAdd').onclick = () => fcEditLead(); $('fcPAdd').onclick = () => fcEditPartner(); $('fcHqRef').onclick = async () => { fcHqCloud = await fcCloudRequests(); renderFleetTabHQ(); };
+  $('fcPDl').onclick = () => { const b = new Blob([fcPublicJson()], {type:'application/json'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'partners.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  bind(v, '[data-fcle]', 'click', el => fcEditLead(el.dataset.fcle)); bind(v, '[data-fcpe]', 'click', el => fcEditPartner(el.dataset.fcpe));
+  bind(v, '[data-fcwh]', 'click', el => openWhatsApp(el.dataset.fcwh, 'Hello, this is Robotik Fix about your Fuel Connect fuel card request.'));
+  bind(v, '[data-fccs]', 'click', el => { const [fc, id, st] = el.dataset.fccs.split('|'), r = fcHqCloud.list.find(x => x.fleet_code === fc && x.id === id); if(!r) return; const note = prompt('Note for the fleet (optional)', r.data.hqNote || ''); if(note == null) return; fcCloudUpdate(r, {status:st, hqNote:note}); });
+}
+function fcPortalUrl(){ return (EDITION === 'robotik' ? '' : '../') + 'docs/fuel-connect.html'; }
+async function fcSandboxWire(){
+  const c = typeof fcHqCfg === 'function' ? fcHqCfg('fleet') : {}, box = $('fcSbxList'); if(!box) return;
+  if(!c.url || !c.reg){ box.innerHTML = '<p class="rf-note">Connect the Fleet Cloud (Fleet clients) first.</p>'; $('fcSbxNew').disabled = true; return; }
+  try{ const L = await fcRpc(c, 'fc_sandbox_list', {p_key:c.reg});
+    box.innerHTML = L.map(x => `<div class="rf-row"><div class="t"><span><b>${esc(x.name)}</b> · ${esc(x.fleet_code)}</span><span>${x.active ? (x.expires_at ? 'key until ' + esc(fmtDate(String(x.expires_at).slice(0, 10))) : 'active') : 'closed'}</span></div><div class="m">${nf(x.transactions)} test transactions · ${nf(x.accepted)} accepted · ${nf(x.rejected)} rejected${x.last_call ? ' · last call ' + esc(new Date(x.last_call).toLocaleString('en-GB')) : ' · not used yet'}</div>${x.active ? `<div class="acts"><button class="rf-btn grey sm" data-sbxc="${esc(x.fleet_code)}">Close</button></div>` : ''}</div>`).join('') || '<p class="rf-note">No sandbox yet.</p>';
+    bind(box, '[data-sbxc]', 'click', async el => { if(!(await askConfirm('Close this sandbox? Its test key stops working.'))) return; try{ await fcRpc(c, 'fc_sandbox_close', {p_key:c.reg, p_code:el.dataset.sbxc}); fcSandboxWire(); }catch(e){ toast(e.message, true); } }); }
+  catch(e){ box.innerHTML = '<p class="rf-note">' + esc(/fc_sandbox|function/i.test(e.message) ? 'Run fleet-cloud-9.2.sql in the Fleet Cloud to switch on partner sandboxes.' : e.message) + '</p>'; }
+  $('fcSbxNew').onclick = async () => { const name = await promptText('Fuel card company name (as it will appear on its transactions)', ''); if(!name || !name.trim()) return;
+    try{ const r = await fcRpc(c, 'fc_sandbox_new', {p_key:c.reg, p_partner:name.trim()});
+      const info = 'Robotik Fuel Connect — sandbox for ' + r.provider + '\nFleet Cloud address: ' + c.url + '\nPublishable (anon) key: ' + (c.key || '') + '\nTest API key: ' + r.key + '\nExpires: ' + String(r.expires_at).slice(0, 10) + '\nTest vehicles: ' + r.vehicles.map(v => v.registration + ' (card ' + v.card_masked + ')').join(', ') + '\nDeveloper guide: ' + new URL(fcPortalUrl(), location.href).href;
+      modal(`<h2 style="margin-top:0">🧪 Sandbox created</h2><p class="rf-note">Send these details to ${esc(r.provider)}'s developers. The test key is shown only once. It works only on the sandbox company — never on real customers.</p><textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:12px">${esc(info)}</textarea><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('textarea').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`);
+      fcSandboxWire(); }catch(e){ toast(e.message, true); } };
+}
+if(EDITION === 'robotik'){
+  HQ_FLEET_SEGS.push(['fuelconnect', '⛽ Fuel Connect']);
+  renderFleetTabHQ = (orig => async function(){
+    if(segState.fleet === 'fuelconnect' && !can('cashier')) segState.fleet = 'tyres';
+    if(segState.fleet !== 'fuelconnect') return orig.apply(this, arguments);
+    const v = $('view-fleet'); if(!v) return; const bar = seg('fleet', HQ_FLEET_SEGS.map(x => x[0] === 'tyres' ? x : x.concat(['need-cashier'])), 'fuelconnect');
+    renderFuelConnectHQ(v, bar);
+    if(!fcHqCloud._loaded){ fcHqCloud = await fcCloudRequests(); fcHqCloud._loaded = true; if(segState.fleet === 'fuelconnect') renderFuelConnectHQ($('view-fleet'), bar); }
+  })(renderFleetTabHQ);
+}
+Object.assign(window.RF = window.RF || {}, {fcSandboxWire, fcPortalUrl, fcFlags, fcLinkFeed, fcRequest, fcRequestText, fcParseWa, fcPublicJson, fcPartners, fcLoadPartners, fcEstimate, cardTimeOf, renderFuelConnect, fcEditPartner, fcEditLead, fcMarkOk});
 
 })();
 </script>

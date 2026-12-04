@@ -1,36 +1,54 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager API</title>
 <style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}pre{background:#f4f6fa;border:1px solid #dde3ee;border-radius:8px;padding:10px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
-<h1>Robotik Fleet Manager API</h1><p class="v">Fleet Cloud · version 1 (app 9.1) · for your ERP, fuel-card, telematics or BI systems</p>
-<p>Each company creates its own API keys in <b>Setup → Notifications &amp; integrations</b> (admin only). A key reaches only that company's records. Keys are shown once, stored only as a hash, and can be revoked at any time. Use HTTPS only and keep keys on your server, never in a web page or mobile app.</p>
+<h1>Robotik Fleet Manager API</h1><p class="v">Fleet Cloud · version 2 (app 9.2) · for your ERP, fuel-card, telematics or BI systems</p>
+<p>Each company creates its own API keys in <b>Setup → Notifications &amp; integrations</b> (admin only). A key reaches only that company's data and only what its <b>permissions</b> allow. Keys are shown once, stored only as a hash, can expire, are rate limited, and can be revoked at any time. <b>Fuel card companies</b>: see the <a href="fuel-connect.html">Fuel Connect developer guide</a> — your key only sends and reads fuel transactions.</p>
 <h2>Endpoint and headers</h2>
-<p>All calls are <code>POST</code> requests to your Fleet Cloud address (shown in the app's Setup, e.g. <code>https://xxxx.supabase.co</code>):</p>
+<p>All calls are <code>POST</code> requests to the Fleet Cloud address (shown in the app's Setup, e.g. <code>https://xxxx.supabase.co</code>):</p>
 <pre>POST https://&lt;fleet-cloud&gt;.supabase.co/rest/v1/rpc/&lt;function&gt;
 apikey: &lt;the Fleet Cloud publishable key, from Robotik Fix&gt;
 Content-Type: application/json</pre>
-<h2>Read records — fc_api_records</h2>
-<pre>{"p_key": "rfk_…", "p_kind": "ffuel", "p_since": "2026-12-01T00:00:00Z", "p_limit": 500}</pre>
-<p>Returns up to 1,000 records changed after <code>p_since</code>, oldest change first: <code>[{"id", "kind", "deleted", "updated_at", "data"}]</code>. To sync, store the last <code>updated_at</code> you received and pass it next time. <code>p_kind</code> null = all kinds.</p>
+<h2>Permissions (scopes)</h2>
+<table><tr><th>Permission</th><th>Allows</th><th>Functions</th></tr>
+<tr><td><code>fuel:write</code></td><td>Send fuel card transactions (validated)</td><td>fc_fuel_put</td></tr>
+<tr><td><code>fuel:reverse</code></td><td>Send reversals and refunds</td><td>fc_fuel_reverse</td></tr>
+<tr><td><code>fuel:status</code></td><td>Check whether transactions were accepted</td><td>fc_fuel_status</td></tr>
+<tr><td><code>fuel:read</code></td><td>Read back the card company's own transactions</td><td>fc_fuel_read</td></tr>
+<tr><td><code>vehicles:reference</code></td><td>Registrations, fleet numbers, fuel type, tank size and that company's masked cards — nothing else</td><td>fc_fuel_vehicles</td></tr>
+<tr><td><code>reports:read</code></td><td>Monthly summary of the card company's own transactions</td><td>fc_fuel_report</td></tr>
+<tr><td><code>records:read</code></td><td>Whole records — for the company's own systems only</td><td>fc_api_records</td></tr>
+<tr><td><code>records:write</code></td><td>Add fuel, trips, costs, services, tyre events — own systems only</td><td>fc_api_put</td></tr></table>
+<p>Keys with any <code>fuel:</code> permission are tied to one fuel card company: they see and change only that company's transactions. Keys made before 9.2 with “read” / “write” became <code>records:read</code> / <code>records:write</code>.</p>
+<h2>Read records — fc_api_records (records:read)</h2>
+<pre>{"p_key": "rfk_live_…", "p_kind": "ffuel", "p_since": null, "p_after": null, "p_limit": 500}</pre>
+<p>Returns <code>{"records": [{"id", "kind", "deleted", "updated_at", "data"}], "next": {"since", "after"}, "more": true|false}</code>, oldest change first. To sync, send the returned <code>next.since</code> as <code>p_since</code> and <code>next.after</code> as <code>p_after</code> — this (time, id) cursor never skips records changed at the same moment. Repeat while <code>more</code> is true.</p>
+<p>Never returned, whatever the key: driver PINs, data-incident records, settings, roles, photos and Fuel Connect requests.</p>
 <table><tr><th>Kind</th><th>Records</th><th>Main fields in <code>data</code></th></tr>
-<tr><td>truck</td><td>Vehicles</td><td>plate, fleetNo, model, year, type, status, km, branch, dept (cost centre), insExp, licExp, rwExp, driverId</td></tr>
-<tr><td>fdriver</td><td>Drivers</td><td>name, phone, staffNo, licClass, licExp, status, branch (no PINs — they are never exposed)</td></tr>
-<tr><td>ffuel</td><td>Fuel</td><td>vehicleId, driverId, date, litres, cost, km, full, station, receiptNo, cardRef</td></tr>
+<tr><td>truck</td><td>Vehicles</td><td>plate, fleetNo, model, year, type, status, km, branch, dept (cost centre), fuelType, tankL, insExp, licExp, rwExp, driverId</td></tr>
+<tr><td>fdriver</td><td>Drivers</td><td>name, phone, staffNo, licClass, licExp, status, branch</td></tr>
+<tr><td>ffuel</td><td>Fuel</td><td>vehicleId, driverId, date, time, litres, cost, km, full, station, receiptNo; card fields cardRef, cardProvider, cardTxnId, cardLitres, cardAmount, cardStatus</td></tr>
 <tr><td>ftrip</td><td>Trips</td><td>vehicleId, driverId, date, from, to, startKm, endKm, purpose, income</td></tr>
 <tr><td>fservice</td><td>Services and repairs</td><td>vehicleId, date, km, type, vendor, desc, cost, downtime, ref</td></tr>
 <tr><td>fcost</td><td>Other costs</td><td>vehicleId, date, category, amount, note</td></tr>
 <tr><td>fcheck</td><td>Daily inspections</td><td>vehicleId, driverId, date, km, items, defects, safety, fixed</td></tr>
 <tr><td>fincident</td><td>Incidents</td><td>vehicleId, driverId, when, type, desc, estimate, claimStatus</td></tr>
 <tr><td>freq, fbook, fduty, tyreevent, fpart, fpo</td><td>Repair requests, bookings, duty shifts, tyre events, parts, purchase requests</td><td>see the record</td></tr></table>
-<h2>Add or update — fc_api_put (keys with write access)</h2>
-<pre>{"p_key": "rfk_…", "p_kind": "ffuel", "p_id": "card-20261203-0001",
- "p_data": {"vehicleId": "&lt;vehicle id&gt;", "date": "2026-12-03", "litres": 40, "cost": 41000, "km": 85230, "station": "Total Lekki", "full": true}}</pre>
-<p>Kinds: <code>ffuel</code>, <code>ftrip</code>, <code>fcost</code>, <code>fservice</code>, <code>tyreevent</code>. Give your own stable <code>p_id</code> so sending the same item twice updates it instead of adding a copy. Every change is recorded in the audit trail as “API: &lt;key name&gt;”. Answer: <code>{"ok": true, "id": "…"}</code>.</p>
+<h2>Add or update — fc_api_put (records:write)</h2>
+<pre>{"p_key": "rfk_live_…", "p_kind": "ftrip", "p_id": "erp-trip-20261203-0001",
+ "p_data": {"vehicleId": "&lt;vehicle id&gt;", "driverId": "&lt;driver id&gt;", "date": "2026-12-03", "from": "Apapa", "to": "Ikeja", "startKm": 85230, "endKm": 85262}}</pre>
+<p>Kinds: <code>ffuel</code>, <code>ftrip</code>, <code>fcost</code>, <code>fservice</code>, <code>tyreevent</code>. The vehicle and driver must belong to the company; dates cannot be in the future; litres, cost, amount and km cannot be negative. A refused record returns <code>{"ok": false, "error": "…"}</code>. Fuel card transactions must use <code>fc_fuel_put</code>. Give your own stable <code>p_id</code> so sending the same item twice updates it instead of duplicating it.</p>
 <h2>Webhooks</h2>
 <p>Add an https address in Setup and choose the kinds. For each new or changed record we POST:</p>
 <pre>{"event": "insert" | "update", "kind": "ffuel", "id": "…", "at": "2026-12-03T09:14:00Z", "data": { … }}
 X-Robotik-Event: ffuel
+X-Robotik-Delivery: 81234          (the same for every retry of this message)
+X-Robotik-Attempt: 1
 X-Robotik-Signature: sha256=&lt;hex HMAC-SHA256 of the raw body with your signing secret&gt;</pre>
-<p>Check the signature before trusting the message, answer with any 2xx code within 5 seconds, and treat messages as “at least once” (use <code>id</code> to ignore repeats). Sending is retried only by sending the record again.</p>
+<p>Check the signature, answer with any 2xx code within 5 seconds, and ignore a <code>X-Robotik-Delivery</code> you have already processed. Failed deliveries are retried automatically after 1, 2, 4, 8, 16, 32 and 64 minutes (8 attempts). After 20 messages in a row fail, the webhook is switched off and the company's admins are told; the admin sees every delivery and can resend it in Setup.</p>
 <h2>Errors and limits</h2>
-<table><tr><th>Message</th><th>Meaning</th></tr><tr><td>Invalid API key.</td><td>Wrong, revoked, or the company's account is switched off</td></tr><tr><td>This API key cannot write.</td><td>The key is read-only</td></tr><tr><td>The API can write fuel, trips, costs, services and tyre events only.</td><td>Other kinds are changed in the app</td></tr></table>
-<p>At most 10 active keys and 5 webhooks per company; 1,000 records per read. Please keep to about one call per second per key.</p>
+<table><tr><th>Message</th><th>Meaning</th></tr>
+<tr><td>Invalid API key. / This API key has expired.</td><td>Wrong, revoked or expired key, or the company's account is switched off</td></tr>
+<tr><td>This API key does not have the … permission.</td><td>Ask the company admin for a key with that permission</td></tr>
+<tr><td>Rate limit: N requests a minute for this key.</td><td>Wait a minute, then retry (HTTP 400, code P0429)</td></tr>
+<tr><td>Records of kind … are never available through the API.</td><td>PINs, settings, roles and similar are not exposed</td></tr></table>
+<p>Each key has its own limit (60 calls a minute unless the admin sets otherwise, at most 600). At most 10 active keys and 5 webhooks per company; 1,000 records per read; 100 fuel transactions per call. Every call is logged for the company admin.</p>
 <p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>
