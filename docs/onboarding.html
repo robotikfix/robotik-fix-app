@@ -12,7 +12,7 @@
 <tr><td>3</td><td>Invite users: admin, fleet manager, accounts, drivers. Each sees only what their role allows</td><td>Team tab → Staff accounts and roles</td><td>Admin</td></tr>
 <tr><td>3</td><td>Driver PINs and which drivers may drive which vehicles</td><td>Drivers → driver → PIN; Vehicles → authorised drivers</td><td>Fleet manager</td></tr>
 <tr><td>4</td><td>Service schedules, budgets per vehicle and department, approval limit for invoices before payment</td><td>Service; Reports → 💰 Budgets; Reports → Maintenance audit → Pre-payment audit settings</td><td>Fleet manager, accounts</td></tr>
-<tr><td>5</td><td>Account codes for the accounting export (numeric codes if you use Sage)</td><td>Reports → Accounting export → Account codes</td><td>Accounts</td></tr></table>
+<tr><td>5</td><td>Choose the accounting engine: export files (account codes; numeric codes if you use Sage) or ERPNext (posts automatically — Robotik Fix can set it up if you have no accounting software)</td><td>Reports → Accounting export → Account codes</td><td>Accounts</td></tr></table>
 <h2>Week 2 — run</h2>
 <ul><li><b>Drivers</b> do the daily check and record fuel and trips from their phones.</li>
 <li><b>Workshops</b> send itemised invoices; the fleet manager snaps quotations and invoices under the service record. The parts auditor checks every line before payment.</li>
@@ -32,5 +32,5 @@
 <h2>For IT</h2>
 <ul><li>The app is a progressive web app: no installation, works offline, updates itself. Phones need a current Chrome, Safari or Edge.</li>
 <li>Data is stored in the Robotik Fleet Cloud (Supabase, PostgreSQL) with row-level security per company, encrypted nightly snapshots and a monthly full recovery drill.</li>
-<li>Integration: <a href="api.html">API</a> · <a href="fuel-connect.html">Fuel Connect for card companies</a>.</li></ul>
+<li>Integration: <a href="api.html">API</a> · <a href="erpnext.html">ERPNext accounting</a> · <a href="fuel-connect.html">Fuel Connect for card companies</a>.</li></ul>
 <p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>

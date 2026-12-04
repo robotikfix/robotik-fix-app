@@ -2719,7 +2719,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '9.4';
+const RF_VERSION = '9.5';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'global';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -15515,6 +15515,147 @@ if(FLEET){
   readings = (orig => function(id){ return tickMemo('rdw|' + id, () => orig.apply(this, arguments)); })(readings);
   if(typeof odoReadings === 'function') odoReadings = (orig => function(vid){ return tickMemo('odo|' + vid, () => orig.apply(this, arguments)); })(odoReadings);
 }
+/* ===================== ERPNEXT FINANCIAL ENGINE (v9.5) =====================
+   A company chooses its accounting engine in Reports → Accounting export:
+   • Files — journal CSV, QuickBooks Online, Sage (as before), or
+   • ERPNext — each fuel entry, service invoice, tyre job and cost is posted to the company's own ERPNext as a submitted
+     Journal Entry (expense account per category, cost centre per department, payable to the workshop / card company).
+   Calls go through the Fleet Cloud (update 9.4): the ERPNext API secret is stored there and never on phones.
+   Companies with no accounting software can ask Robotik Fix to set up and manage an ERPNext site for them. */
+const ERP_CATS = [['fuel', 'Fuel', 'Fuel'], ['maint', 'Repairs & maintenance', 'Vehicle repairs and maintenance'], ['tyres', 'Tyres', 'Tyres'], ['ins', 'Insurance', 'Vehicle insurance'],
+  ['lic', 'Licences & permits', 'Vehicle licences and permits'], ['fin', 'Finance / interest', 'Vehicle finance costs'], ['other', 'Other vehicle costs', 'Other vehicle costs']];
+const erpHash = s => { let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function acctEngine(){ return Store.setting().fleetAcctEngine === 'erpnext' ? 'erpnext' : 'files'; }
+// one entry per fleet record; the Fleet Cloud turns it into a Journal Entry with the company's ERPNext accounts
+function erpEntries(f, t){
+  const out = [], add = (x, kind, date, ref, desc, party, lines) => { if(!date || (f && date < f) || (t && date > t)) return; lines = lines.filter(l => N(l.amount) > 0); if(!lines.length) return;
+    const e = {src:x.id, kind, date:String(date).slice(0, 10), ref:String(ref || '').slice(0, 140), desc:String(desc || '').slice(0, 300), party:String(party || '').trim().slice(0, 140), lines};
+    e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+  const ln = (cat, amount, x) => { const v = fv(x.vehicleId) || {}; return {cat, amount:Math.round(N(amount) * 100) / 100, dept:x.costCentre || v.dept || '', veh:v.plate ? fvShort(v) : ''}; };
+  Store.list('ffuel').forEach(x => { const card = String(x.cardRef || '').startsWith('API:') || x.source === 'card' || x.cardProvider;
+    add(x, 'ffuel', x.cardDate || x.date, x.receiptNo || x.cardTxnId || '', 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' — ' + x.station : ''), card ? x.cardProvider : '', [ln('fuel', x.cardAmount || x.cost, x)]); });
+  Store.list('fservice').forEach(x => { if(['awaiting', 'query'].includes(x.payStatus)) return; const vat = N(x.vat), net = N(x.cost) - vat, cat = x.type === 'Tyres' ? 'tyres' : 'maint';
+    add(x, 'fservice', x.date, x.ref || '', (x.type || 'Service') + (x.desc ? ': ' + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), /in-?house/i.test(x.vendor || '') ? '' : x.vendor,
+      vat > 0 && (Store.setting().fleetErpVat !== false) ? [ln(cat, net, x), ln('vat', vat, x)] : [ln(cat, x.cost, x)]); });
+  Store.list('tyreevent').forEach(x => { if(N(x.cost)) add(x, 'tyreevent', x.date, '', 'Tyre ' + (x.action || '') + ' ' + (x.pos || ''), x.vendor || '', [ln('tyres', x.cost, {vehicleId:x.truckId})]); });
+  Store.list('fcost').forEach(x => { const c = x.category || ''; add(x, 'fcost', x.date, x.ref || '', c + (x.note ? ': ' + x.note : ''), x.vendor || '',
+    [ln(/insur/i.test(c) ? 'ins' : /licen|permit/i.test(c) ? 'lic' : /financ|interest|loan/i.test(c) ? 'fin' : 'other', x.amount, x)]); });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+async function erpPost(entries, quiet){
+  let tot = {queued:0, unchanged:0, reposting:0, cancelling:0};
+  for(let i = 0; i < Math.max(entries.length, 1); i += 500){ const r = await Cloud.rest('POST', 'rpc/fc_erp_post', {p_entries:entries.slice(i, i + 500)}); Object.keys(tot).forEach(k => tot[k] += N(r[k])); }
+  if(!quiet) toast(tot.queued + tot.reposting + tot.cancelling ? `Sent to ERPNext: ${tot.queued} new, ${tot.reposting} changed, ${tot.cancelling} to cancel. They post within a minute or two.` : 'Nothing new to post — ERPNext is up to date.');
+  return tot;
+}
+let erpSt = null;
+const erpOn = () => FLEET && typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud;
+async function erpLoad(){ try{ erpSt = await Cloud.rest('POST', 'rpc/fc_erp_status', {}); }catch(e){ erpSt = {error:/fc_erp_status|function/i.test(e.message) ? 'Run fleet-cloud-9.4.sql in the Fleet Cloud to use ERPNext.' : e.message}; } return erpSt; }
+function erpSetupHtml(s){
+  const adm = can('admin'), M = s.map || {}, meta = s.meta || {}, A = (meta.accounts || []).filter(a => !N(a.is_group)), CCs = meta.cost_centers || [];
+  const opt = (list, sel, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') + list.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const exp = A.filter(a => a.root_type === 'Expense').map(a => a.name), bal = A.filter(a => ['Asset', 'Liability'].includes(a.root_type)).map(a => a.name);
+  const missing = ERP_CATS.filter(([k, , n]) => !M[k] && !A.some(a => a.account_name === n)).map(x => x[2]);
+  const cnt = s.counts || {}, curWarn = s.currency && s.currency !== curCode() ? `<p class="rf-note" style="color:#B45309">⚠ ERPNext company currency is ${esc(s.currency)}, the app uses ${esc(curCode())}. Amounts are posted as they are — use the same currency.</p>` : '';
+  return `<p>${s.status === 'ok' ? '🟢 Connected' : s.status === 'checking' ? '🟡 Checking the connection…' : '🔴 Not working'} — <b>${esc(s.url)}</b>${s.user ? ' as ' + esc(s.user) : ''}${s.managed ? ' · managed by Robotik Fix' : ''}</p>
+    ${s.last_error ? `<p class="rf-note" style="color:#B91C1C">⛔ ${esc(s.last_error)}</p>` : ''}${curWarn}
+    ${fleetKpis([['Posted', nf(cnt.posted || 0)], ['Waiting', nf((cnt.queued || 0) + (cnt.cancel || 0))], ['Failed', nf(cnt.failed || 0), cnt.failed ? 'neg' : ''], ['Cancelled', nf(cnt.cancelled || 0)]])}
+    <div class="rf-tools"><button class="rf-btn green" id="erpPost">⬆ Post to ERPNext now</button><button class="rf-btn grey" id="erpReload">↻ Refresh</button>${cnt.failed ? '<button class="rf-btn grey" id="erpRetry">Retry failed</button>' : ''}</div>
+    ${(s.failed || []).length ? `<h3>Not posted</h3>${s.failed.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m" style="color:#B91C1C">${esc(x.error || '')}</div></div>`).join('')}` : ''}
+    ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${esc(s.url)}/app/journal-entry/${encodeURIComponent(x.erp_name)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
+    <h3>Settings</h3>${adm ? '' : '<p class="rf-note">Only an admin can change these.</p>'}
+    <fieldset ${adm ? '' : 'disabled'} style="border:0;padding:0;margin:0">
+    ${(meta.companies || []).length > 1 || !s.company ? `<div class="field"><label for="erpCo">ERPNext company</label><select id="erpCo">${opt((meta.companies || []).map(c => c.name), s.company, '— choose —')}</select></div>` : `<p class="rf-note">Company: <b>${esc(s.company)}</b> (${esc(s.currency || '')})</p>`}
+    ${s.company && !A.length ? '<p class="rf-note">Reading the chart of accounts… press Refresh in a moment.</p>' : ''}
+    ${A.length ? `<table class="rf-table"><tr><th>Fleet cost</th><th>ERPNext account</th></tr>${ERP_CATS.map(([k, l]) => `<tr><td>${esc(l)}</td><td><select data-erpm="${k}">${opt(exp, M[k], '— choose —')}</select></td></tr>`).join('')}
+      <tr><td>VAT on workshop invoices</td><td><select data-erpm="vat">${opt(bal.concat(exp), M.vat, '— include in the expense —')}</select></td></tr>
+      <tr><td>Paid without a supplier (cash, own staff)</td><td><select data-erpm="credit">${opt(bal, M.credit, '— choose —')}</select></td></tr></table>
+      ${missing.length && adm ? `<div class="rf-tools"><button class="rf-btn grey" id="erpMk">＋ Create ${missing.length} fleet account${missing.length === 1 ? '' : 's'} in ERPNext</button></div>` : ''}
+      <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="erpParty" ${M.party === 'off' ? '' : 'checked'}> Post as payable to the workshop / card company (suppliers are created in ERPNext; credited to ${esc(s.payable || 'the default payable account')})</label>
+      ${(meta.supplier_groups || []).length ? `<div class="field"><label for="erpSg">Supplier group for new suppliers</label><select id="erpSg">${opt(meta.supplier_groups.map(g => g.name), s.supplier_group)}</select></div>` : ''}
+      ${depts().length ? `<table class="rf-table"><tr><th>Department</th><th>ERPNext cost centre</th></tr>${depts().map(d => `<tr><td>${esc(d)}</td><td><select data-erpcc="${esc(d)}">${opt(CCs.map(c => c.name), (M.cc || {})[d], (s.cost_center || 'company default'))}</select></td></tr>`).join('')}</table>` : `<p class="rf-note">All costs go to the cost centre ${esc(s.cost_center || '')}. Give vehicles a department to split them.</p>`}` : ''}
+    <div class="field"><label for="erpStart">Post records dated from</label><input type="date" id="erpStart" value="${esc(String(s.start_date || '').slice(0, 10))}"></div>
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="erpAuto" ${s.auto ? 'checked' : ''}> Post new and changed records automatically (every few hours while an admin or cashier uses the app)</label>
+    ${adm ? '<div class="rf-tools"><button class="rf-btn green" id="erpSave">Save settings</button><button class="rf-btn grey" id="erpConn">Change connection</button><button class="rf-btn grey" id="erpOff">Disconnect</button></div>' : ''}</fieldset>
+    <p class="rf-note">Invoices waiting for pre-payment approval or queried are posted once approved. A record changed after posting is cancelled in ERPNext and posted again; a deleted record is cancelled. <a href="../docs/erpnext.html" target="_blank" rel="noopener">How it works</a></p>`;
+}
+function erpConnectHtml(s){
+  return `<p>Post fleet costs straight into <b>ERPNext</b>, the free open-source accounting system: journal entries per vehicle, cost centre and supplier, with no file to import.</p>
+    <div class="card" style="background:#F0F7FF;border:1px solid #BFDBFE;box-shadow:none"><b>No accounting software yet?</b><p class="rf-note">Robotik Fix can set up ERPNext for your company and look after it — hosting is about $5–$50 a month depending on size; no per-user fees.</p>
+      <div class="rf-tools"><button class="rf-btn wa" id="erpAsk">💬 Ask Robotik Fix to set it up</button></div></div>
+    ${can('admin') ? `<h3>Connect your ERPNext</h3><div class="field"><label for="erpUrl">ERPNext address</label><input id="erpUrl" placeholder="https://yourcompany.frappe.cloud" value="${esc((s && s.url) || '')}"></div>
+    <div class="field"><label for="erpKey">API key</label><input id="erpKey" autocomplete="off"></div><div class="field"><label for="erpSec">API secret</label><input id="erpSec" type="password" autocomplete="new-password" placeholder="${s && s.url ? 'leave empty to keep the saved secret' : ''}"></div>
+    <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager</b> role → open the user → Settings → API Access → Generate Keys. The secret is kept only in the Fleet Cloud and is never shown again. <a href="../docs/erpnext.html" target="_blank" rel="noopener">Step-by-step guide</a></p>
+    <div class="rf-tools"><button class="rf-btn green" id="erpGo">Connect</button>${s && s.url ? '<button class="rf-btn grey" id="erpCancelConn">Cancel</button>' : ''}</div>` : '<p class="rf-note">An admin connects ERPNext.</p>'}`;
+}
+async function erpCard(box, force){
+  const host = box.querySelector('#erpBody'); if(!host) return;
+  if(!erpOn()){ host.innerHTML = '<p class="rf-note">ERPNext needs the Robotik Fleet Cloud (Setup → Robotik Fleet Cloud): the connection runs there so the ERPNext password never sits on phones.</p>'; return; }
+  if(force || !erpSt) await erpLoad(); const s = erpSt;
+  if(s.error){ host.innerHTML = '<p class="rf-note">' + esc(s.error) + '</p>'; return; }
+  host.innerHTML = !s.connected || host.dataset.edit ? erpConnectHtml(s.connected ? s : null) : erpSetupHtml(s);
+  const again = f => erpCard(box, f !== false);
+  if($('erpAsk')) $('erpAsk').onclick = () => openWhatsApp('2348032516258', 'Hello Robotik Fix, we use Robotik Fleet Manager (' + fleetName() + ') and would like you to set up ERPNext accounting for us.');
+  if($('erpGo')) $('erpGo').onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_erp_connect', {p_url:$('erpUrl').value, p_key:$('erpKey').value, p_secret:$('erpSec').value}); delete host.dataset.edit; toast('Connecting to ERPNext…'); setTimeout(again, 4000); again(); }catch(e){ toast(e.message, true); } };
+  if($('erpCancelConn')) $('erpCancelConn').onclick = () => { delete host.dataset.edit; again(false); };
+  if($('erpConn')) $('erpConn').onclick = () => { host.dataset.edit = '1'; again(false); };
+  if($('erpReload')) $('erpReload').onclick = async () => { try{ if(can('admin')) await Cloud.rest('POST', 'rpc/fc_erp_refresh', {}); }catch(e){} toast('Refreshing…'); setTimeout(again, 3000); };
+  if($('erpOff')) $('erpOff').onclick = async () => { if(!(await askConfirm('Disconnect ERPNext? Entries already posted stay in ERPNext; nothing more is posted.'))) return; try{ await Cloud.rest('POST', 'rpc/fc_erp_disconnect', {}); again(); }catch(e){ toast(e.message, true); } };
+  if($('erpRetry')) $('erpRetry').onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_erp_retry', {}); toast('Trying again…'); setTimeout(again, 3000); }catch(e){ toast(e.message, true); } };
+  if($('erpMk')) $('erpMk').onclick = async () => { const names = ERP_CATS.filter(([k, , n]) => !(s.map || {})[k] && !((s.meta || {}).accounts || []).some(a => a.account_name === n)).map(x => x[2]);
+    try{ const r = await Cloud.rest('POST', 'rpc/fc_erp_create_accounts', {p_names:names}); toast('Creating ' + r.creating + ' account(s) under ' + r.under + '…'); setTimeout(async () => { await erpLoad();
+      const M = Object.assign({}, erpSt.map || {}); ERP_CATS.forEach(([k, , n]) => { const a = ((erpSt.meta || {}).accounts || []).find(x => x.account_name === n); if(!M[k] && a) M[k] = a.name; });
+      await Cloud.rest('POST', 'rpc/fc_erp_settings', {p:{map:M}}); again(); }, 5000); }catch(e){ toast(e.message, true); } };
+  if($('erpSave')) $('erpSave').onclick = async () => { const M = {}; host.querySelectorAll('[data-erpm]').forEach(el => { if(el.value) M[el.dataset.erpm] = el.value; });
+    const cc = {}; host.querySelectorAll('[data-erpcc]').forEach(el => { if(el.value) cc[el.dataset.erpcc] = el.value; }); M.cc = cc; M.party = $('erpParty') && !$('erpParty').checked ? 'off' : 'on';
+    const p = {map:M, auto:$('erpAuto').checked, start_date:$('erpStart').value}; if($('erpCo') && $('erpCo').value) p.company = $('erpCo').value; if($('erpSg')) p.supplier_group = $('erpSg').value;
+    try{ await Cloud.rest('POST', 'rpc/fc_erp_settings', {p}); toast('ERPNext settings saved.'); again(); }catch(e){ toast(e.message, true); } };
+  if($('erpPost')) $('erpPost').onclick = async () => { const b = $('erpPost'); b.disabled = true; try{ await erpPost(erpEntries(String(s.start_date || '').slice(0, 10), today())); setTimeout(again, 4000); }catch(e){ toast(e.message, true); } b.disabled = false; };
+}
+// automatic posting: new and changed records, at most every 6 hours, while an admin or cashier has the app open
+async function erpAuto(){
+  try{ if(!erpOn() || acctEngine() !== 'erpnext' || !can('cashier')) return; const last = N(localStorage.getItem('rf3_erp_auto_at')); if(Date.now() - last < 6 * 3600e3) return;
+    localStorage.setItem('rf3_erp_auto_at', String(Date.now())); const s = await erpLoad(); if(!s.connected || !s.auto || s.status !== 'ok' || !s.company) return;
+    const have = s.srcs || {}, from = String(s.start_date || '').slice(0, 10), E = erpEntries(from, today()).filter(e => !have[e.src] || have[e.src][1] !== e.hash || have[e.src][0] === 'cancelled');
+    const posted = Object.keys(have).filter(k => have[k][0] === 'posted');
+    if(E.length || posted.some(k => !['ffuel', 'fservice', 'tyreevent', 'fcost'].some(kind => Store.get(kind, k)))) await erpPost(E, true);
+  }catch(e){}
+}
+if(FLEET){
+  setTimeout(erpAuto, 20000); setInterval(erpAuto, 30 * 60000);
+  renderAcctExport = (orig => function(v, bar){ const r = orig.apply(this, arguments);
+    try{ const eng = acctEngine(), first = v.querySelector('.card'); if(!first) return r;
+      first.insertAdjacentHTML('beforebegin', `<div class="card" id="erpEngine"><h2>ACCOUNTING ENGINE</h2>
+        <div class="dv-per">${[['files', '📄 Files (QuickBooks, Sage, CSV)'], ['erpnext', '🧮 ERPNext']].map(([k, l]) => `<button data-acen="${k}" class="${k === eng ? 'on' : ''}"${can('admin') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+        ${eng === 'erpnext' ? '<div id="erpBody"><div class="rf-empty">Loading…</div></div>' : '<p class="rf-note">Download the journal below and import it into your accounting software. No accounting software? Switch to ERPNext.</p>'}</div>`);
+      bind(v, '[data-acen]', 'click', el => { Store.saveSetting({fleetAcctEngine:el.dataset.acen}); erpSt = null; renderFleetReports(); });
+      if(eng === 'erpnext') erpCard(v, false);
+    }catch(e){ console.error(e); } return r; })(renderAcctExport);
+}
+
+/* ---------- Robotik Fix HQ: ERPNext sites it manages for clients ---------- */
+if(EDITION === 'robotik'){
+  fleetCloudPanel = (orig => async function(box, keys, which){ const r = await orig.apply(this, arguments); try{ if((which || 'fleet') !== 'fleet') return r; const c = fcHqCfg('fleet'); if(!c.url || !c.reg || $('fcErp')) return r;
+      const d = document.createElement('div'); d.innerHTML = `<div class="card" id="fcErp"><h2>🧮 ERPNEXT ACCOUNTING — CLIENTS</h2><div id="fcErpL"><div class="rf-empty">Loading…</div></div>
+        <details><summary><b>Set up ERPNext for a client</b></summary><ol class="rf-note" style="padding-left:18px">
+          <li>On <a href="https://frappe.io/cloud" target="_blank" rel="noopener">Frappe Cloud</a> (Robotik Fix account) create a site with ERPNext for the client, e.g. <i>clientname.frappe.cloud</i>.</li>
+          <li>Run the setup wizard: company name as registered, country Nigeria, currency NGN, financial year, standard chart of accounts.</li>
+          <li>Create a user <i>fleet-api@…</i> with the role <b>Accounts Manager</b>; open it → Settings → API Access → Generate Keys.</li>
+          <li>Enter the client's Fleet Cloud code, the site address and the key and secret below. Then the client's admin maps the accounts in Reports → Accounting export → ERPNext (or press “Create fleet accounts”).</li>
+          <li>Invite the client's accountant to the ERPNext site as a normal user.</li></ol>
+          <div class="field"><label for="erpHqCode">Company code (Fleet Cloud)</label><input id="erpHqCode" placeholder="ACME01"></div>
+          <div class="field"><label for="erpHqUrl">ERPNext site address</label><input id="erpHqUrl" placeholder="https://acme.frappe.cloud"></div>
+          <div class="field"><label for="erpHqKey">API key</label><input id="erpHqKey" autocomplete="off"></div><div class="field"><label for="erpHqSec">API secret</label><input id="erpHqSec" type="password" autocomplete="new-password"></div>
+          <div class="rf-tools"><button class="rf-btn green" id="erpHqGo">Connect the client's site</button></div></details></div>`;
+      const after = $('fcErrs') || $('fcOffsite') || $('fcPanel'); if(after) after.after(d.firstElementChild); else box.appendChild(d.firstElementChild);
+      const load = async () => { const L = $('fcErpL'); try{ const E = await fcRpc(c, 'fc_erp_hq', {p_key:c.reg});
+          L.innerHTML = E.map(e => { const n = e.counts || {}; return `<div class="rf-row"><div class="t"><span>${e.status === 'ok' ? '🟢' : e.status === 'checking' ? '🟡' : '🔴'} ${esc(e.name)} <span class="rf-note">${esc(e.code)}</span></span><span>${e.managed ? 'managed' : 'own ERPNext'}</span></div>
+            <div class="m"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.url)}</a> · ${esc(e.company || 'no company chosen')} · posted ${nf(n.posted || 0)}${n.failed ? ' · <b style="color:#B91C1C">' + nf(n.failed) + ' failed</b>' : ''}${(n.queued || 0) + (n.cancel || 0) ? ' · waiting ' + nf((n.queued || 0) + (n.cancel || 0)) : ''}${e.last_error ? '<br>⛔ ' + esc(e.last_error) : ''}</div></div>`; }).join('') || '<p class="rf-note">No client uses ERPNext yet.</p>'; }
+        catch(e){ L.innerHTML = '<p class="rf-note">' + esc(/fc_erp_hq|function/i.test(e.message) ? 'Run fleet-cloud-9.4.sql in the Fleet Cloud to use ERPNext.' : e.message) + '</p>'; } };
+      $('erpHqGo').onclick = async () => { try{ await fcRpc(c, 'fc_erp_hq_connect', {p_key:c.reg, p_code:$('erpHqCode').value, p_url:$('erpHqUrl').value, p_api_key:$('erpHqKey').value, p_secret:$('erpHqSec').value}); $('erpHqSec').value = ''; toast('Connected — checking the site…'); setTimeout(load, 4000); }catch(e){ toast(e.message, true); } };
+      load(); }catch(e){} return r; })(fleetCloudPanel);
+}
+Object.assign(window.RF = window.RF || {}, {erpEntries, erpHash, acctEngine});
 
 })();
 </script>

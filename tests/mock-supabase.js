@@ -83,12 +83,31 @@ const srv = http.createServer((req, res) => {
       if(p === '/rest/v1/rpc/fc_sandbox_close'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); fc.sbx.forEach(x => { if(x.fleet_code === body.p_code) x.active = false; }); return send(res, 200, {ok:true}); }
       if(p === '/rest/v1/rpc/fc_snapshots_export'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, {format:'rf-offsite-1', exported_at:ts(), snapshots:[{fleet_code:'RF-TEST', payload:'AAAA'}]}); }
       if(p === '/rest/v1/rpc/fc_backup_key_export'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, {backup_key:'deadbeef', note:'Keep this key OFF-SITE.'}); }
+      // ERPNext engine (fleet-cloud-9.4): the mock answers as if the Fleet Cloud had already heard back from ERPNext
+      if(p.startsWith('/rest/v1/rpc/fc_erp_')){ const fn = p.slice(13), E = fc.erp, r0 = role(u0);
+        const view = () => Object.assign({connected:true, url:E.url, key_hint:E.key.slice(0, 4) + '…', managed:!!E.managed, status:E.status, user:'fleet-api@acme.ng', company:E.company, abbr:'ALL', currency:'NGN', cost_center:'Main - ALL', payable:'Creditors - ALL', supplier_group:E.sg || 'Local', map:E.map, auto:E.auto, start_date:E.start, meta:E.meta,
+          counts:{posted:Object.keys(fc.erpDocs).length}, failed:[], posted:Object.entries(fc.erpDocs).slice(-20).map(([src, d]) => ({src, date:d.date, erp_name:d.name, desc:d.desc, hash:d.hash})), srcs:Object.fromEntries(Object.entries(fc.erpDocs).map(([k, d]) => [k, ['posted', d.hash, d.name]]))});
+        if(fn === 'fc_erp_hq'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, E ? [Object.assign({code:'ACME', name:'Lagos Haulage Ltd'}, view())] : []); }
+        if(fn === 'fc_erp_hq_connect'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); fc.erpHq = body; return send(res, 200, {ok:true}); }
+        if(!['admin', 'cashier'].includes(r0)) return send(res, 400, {message:'Only an admin or cashier can post to ERPNext.'});
+        const adm = ['fc_erp_connect', 'fc_erp_settings', 'fc_erp_create_accounts', 'fc_erp_disconnect', 'fc_erp_refresh'].includes(fn); if(adm && r0 !== 'admin') return send(res, 400, {message:'Only an admin can set up ERPNext.'});
+        if(fn === 'fc_erp_status') return send(res, 200, E ? view() : {connected:false});
+        if(fn === 'fc_erp_connect'){ if(!/^https:\/\//.test(body.p_url || '')) return send(res, 400, {message:'Enter the ERPNext address starting with https://'}); fc.erpSecret = body.p_secret;
+          fc.erp = {url:body.p_url.replace(/\/$/, ''), key:body.p_key, status:'ok', company:'Acme Logistics Ltd', map:{}, auto:true, start:'2026-01-01', meta:{companies:[{name:'Acme Logistics Ltd'}], supplier_groups:[{name:'Local'}, {name:'Services'}], cost_centers:[{name:'Main - ALL'}, {name:'Logistics - ALL'}],
+            accounts:[['Indirect Expenses', 'Expense', 1], ['Creditors', 'Liability'], ['Cash', 'Asset'], ['VAT Input', 'Asset'], ['Miscellaneous Expenses', 'Expense']].map(([n, rt, g]) => ({name:n + ' - ALL', account_name:n, root_type:rt, is_group:g || 0}))}}; fc.erpDocs = {}; fc.erpCalls = []; return send(res, 200, {ok:true, status:'checking'}); }
+        if(!E) return send(res, 400, {message:'Connect ERPNext first.'});
+        if(fn === 'fc_erp_settings'){ const q = body.p; if(q.map) E.map = q.map; if(q.auto != null) E.auto = q.auto; if(q.start_date) E.start = q.start_date; if(q.supplier_group) E.sg = q.supplier_group; return send(res, 200, {ok:true}); }
+        if(fn === 'fc_erp_create_accounts'){ (body.p_names || []).forEach(n => E.meta.accounts.push({name:n + ' - ALL', account_name:n, root_type:'Expense', is_group:0})); return send(res, 200, {ok:true, creating:(body.p_names || []).length, under:'Indirect Expenses - ALL'}); }
+        if(fn === 'fc_erp_post'){ const t = {ok:true, queued:0, unchanged:0, reposting:0, cancelling:0}; fc.erpCalls.push(body.p_entries);
+          (body.p_entries || []).forEach(x => { if(x.date < E.start) return; const d = fc.erpDocs[x.src]; if(d && d.hash === x.hash) t.unchanged++; else { if(d) t.reposting++; else t.queued++; fc.erpDocs[x.src] = Object.assign({}, x, {name:'ACC-JV-2026-' + String(Object.keys(fc.erpDocs).length + 1).padStart(5, '0')}); } }); return send(res, 200, t); }
+        if(fn === 'fc_erp_disconnect'){ fc.erp = null; return send(res, 200, {ok:true}); }
+        return send(res, 200, {ok:true}); }
       fc.errs = fc.errs || [];
       if(p === '/rest/v1/rpc/fc_error_log'){ (body.p_items || []).forEach(x => { const e = fc.errs.find(y => y.message === x.message); if(e) e.count++; else fc.errs.push(Object.assign({sig:'s' + fc.errs.length, count:1, fleets:1, last_at:ts(), fixed:false}, x)); }); return send(res, 200, (body.p_items || []).length); }
       if(p === '/rest/v1/rpc/fc_errors_list'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); return send(res, 200, fc.errs); }
       if(p === '/rest/v1/rpc/fc_error_fixed'){ fc.errs.forEach(e => { if(e.sig === body.p_sig) e.fixed = true; }); return send(res, 200, {ok:true}); }
       if(p === '/rest/v1/rpc/fc_recovery_drill_now'){ if(adminOnly()) return; const t = {at:ts(), ok:true, records:records.size, media:0, media_missing:0, detail:'Full drill: ' + records.size + ' records restored into a scratch table; all match'}; fc.tests.unshift(t); return send(res, 200, Object.assign({kinds:{truck:1}}, t)); }
-      if(p === '/__fc92'){ return send(res, 200, {errs:fc.errs, pins:fc.pins, pinged:fc.pinged || 0, keys:fc.keys, hooks:fc.hooks}); }
+      if(p === '/__fc92'){ return send(res, 200, {erp:fc.erp, erpSecret:fc.erpSecret, erpDocs:fc.erpDocs, erpCalls:fc.erpCalls, erpHq:fc.erpHq, errs:fc.errs, pins:fc.pins, pinged:fc.pinged || 0, keys:fc.keys, hooks:fc.hooks}); }
       if(p === '/rest/v1/rpc/fc_new_invite'){ if(role(u0) !== 'admin') return send(res, 400, {message:'Only a fleet admin can add staff.'}); const t = 'inv' + (++seq); fc.invites.set(t, body.p_role || 'technician'); return send(res, 200, t); }
     }
     if(p === '/auth/v1/signup'){ if(users.find(u => u.email === body.email)) return send(res, 400, {msg:'User already registered'});
