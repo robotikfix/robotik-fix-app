@@ -33,10 +33,12 @@ const { chromium } = require('playwright');
     const r = await titles(ids.shockR), l = await titles(ids.shockL);
     if(r.some(x => /too early/.test(x))) throw new Error('FR flagged: ' + r.join(' / ')); if(!l.some(x => /too early/.test(x))) throw new Error('FL not flagged: ' + l.join(' / '));
   });
-  await step('estimated engine oil capacity exceeded: advisory only (L20); verified: serious', async () => {
+  await step('estimated engine oil capacity exceeded: advisory only (L20); serious only when that figure is verified (v9.9)', async () => {
     let o = (await titles(ids.oil)).find(x => /engine oil than/.test(x)) || ''; if(!/^1 /.test(o) || !/advisory/.test(o)) throw new Error(o);
     await F.evaluate(v => RF.Store.put('truck', Object.assign({}, RF.Store.get('truck', v), {specVerified:true, specSource:'owner manual'})), ids.v);
-    o = (await titles(ids.oil)).find(x => /engine oil than/.test(x)) || ''; if(!/^3 /.test(o)) throw new Error('verified: ' + o);
+    o = (await titles(ids.oil)).find(x => /engine oil than/.test(x)) || ''; if(!/^1 /.test(o)) throw new Error('v9.9: a blanket "verified" alone must stay advisory: ' + o);
+    await F.evaluate(v => RF.Store.put('truck', Object.assign({}, RF.Store.get('truck', v), {engineOilL:6, specChecks:{engineOilL:true}, specSource:'owner manual'})), ids.v);
+    o = (await titles(ids.oil)).find(x => /engine oil than/.test(x)) || ''; if(!/^3 /.test(o) || !/verified specification/.test(o)) throw new Error('oil figure verified: ' + o);
   });
   await step('several findings on one line: recovery counted once (L21)', async () => {
     const r = await F.evaluate(() => { const S = RF.Store, P = RF.pcMatch('brake pads').id, v = S.list('truck')[0].id, d = new Date().toISOString().slice(0, 10);

@@ -21,10 +21,17 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   await step('welcome says free with no time limit; start loads the sample fleet with no test-drive banner', async () => {
     if(!(await G.isVisible('#flTrial.on'))) throw new Error('no welcome');
     const t = await G.textContent('#flTrial'); if(!t.includes('no time limit') || t.includes('test drive')) throw new Error(t.slice(0, 200));
-    await G.fill('#twCo', 'Accra Haulage'); await G.fill('#twName', 'Kofi Mensah'); await G.fill('#twPh', '0244123456'); await c(G, '#twGo'); await G.waitForTimeout(1200);
+    if(!(await G.$('#flTrial a[href="../legal/privacy.html"]')) || !(await G.$('#flTrial a[href="../legal/terms.html"]'))) throw new Error('no privacy/terms links');
+    await G.selectOption('#twCountry', 'GH'); if((await G.$eval('#twCur', s => s.value)) !== 'GHS') throw new Error('country did not set currency');
+    await G.fill('#twCo', 'Accra Haulage'); await G.fill('#twName', 'Kofi Mensah'); await G.fill('#twPh', '024412');
+    await c(G, '#twGo'); if(!(await G.isVisible('#flTrial.on'))) throw new Error('6-digit phone accepted');
+    await G.fill('#twPh', '0244123456'); await c(G, '#twGo'); if(!(await G.isVisible('#flTrial.on'))) throw new Error('started without consent');
+    await G.check('#twConsent'); await c(G, '#twGo'); await G.waitForTimeout(1200);
     if(await G.isVisible('#flTrial.on')) throw new Error('overlay still open');
     if(await G.$('#flTrialBar')) throw new Error('test-drive banner shown');
     const n = await G.evaluate(() => RF.Store.list('truck').length); if(n !== 5) throw new Error('trucks ' + n);
+    const co = await G.evaluate(() => [RF.curCode ? RF.curCode() : '', (JSON.parse(JSON.stringify(RF.Store.setting().brand || {})).companies || [{}])[0].currency, RF.waPhone('0244123456')]);
+    if(co[1] !== 'GHS' || co[2] !== '233244123456') throw new Error('onboarding currency/dial ' + JSON.stringify(co));
     const lead = mock.porders.find(o => o.garage === 'Accra Haulage'); if(!lead || !/global/.test(lead.data.notes)) throw new Error(JSON.stringify(lead || {}).slice(0, 200));
   });
   await step('no Robotik Fix tab; the old tab address opens the dashboard', async () => {
@@ -56,15 +63,16 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     if((await G.evaluate(() => RF.trialState().state)) !== 'licensed') throw new Error('state');
     await G.evaluate(() => window.showTab('fvehicles')); await G.waitForTimeout(400); if(!(await G.isVisible('#view-fvehicles'))) throw new Error('vehicles not open');
   });
-  await step('currency defaults to USD with no VAT; Ghana cedi and calling code 233 work', async () => {
+  await step('Ghana cedi chosen at sign-up is the company currency; calling code 233 works; no naira shown', async () => {
     const d = await G.evaluate(() => [RF.HQ_JOBS, RF.INTL]); if(d[0] !== false || d[1] !== true) throw new Error(JSON.stringify(d));
     await G.evaluate(() => window.showTab('sync')); await G.waitForTimeout(600);
-    const cur = await G.$eval('#fcCur', s => s.value); if(cur !== 'USD') throw new Error('default ' + cur);
+    const cur = await G.$eval('#fcCur', s => s.value); if(cur !== 'GHS') throw new Error('company currency ' + cur);
     if(!(await G.$('#dialCard'))) throw new Error('no calling-code card');
-    await G.selectOption('#fcCur', 'GHS'); await G.fill('#dialIn', '233'); await c(G, '#dialSave');
+    await G.fill('#dialIn', '233'); await c(G, '#dialSave');
     const btn = await G.$$eval('#rfFleetCo button', b => b.map(e => e.id).filter(Boolean)); const save = btn.find(i => /save/i.test(i)) || btn[0]; await c(G, '#' + save); await G.waitForTimeout(400);
-    const r = await G.evaluate(() => [RF.waPhone('0244123456'), document.body.innerHTML.includes('₵') || true]);
-    if(r[0] !== '233244123456') throw new Error(JSON.stringify(r));
+    await G.evaluate(() => window.showTab('home')); await G.waitForTimeout(500);
+    const r = await G.evaluate(() => [RF.waPhone('0244123456'), (document.querySelector('#view-home').textContent.match(/SPENT THIS MONTH\s*(\S+)/i) || [])[1] || '', document.querySelector('#view-home').textContent.includes('₦')]);
+    if(r[0] !== '233244123456' || !/GH₵|₵/.test(r[1]) || r[2]) throw new Error(JSON.stringify(r));
   });
   await step('Fuel Connect works without the Nigerian partner fuel cards', async () => {
     await G.evaluate(() => window.showTab('ffuel')); await G.waitForTimeout(400); await c(G, '[data-seg="ffuel"][data-k="connect"]'); await G.waitForTimeout(800);
@@ -79,7 +87,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   });
   await step('own offline copy and install name', async () => {
     const m = await (await G.request.get('http://localhost:8080/fleet-global/manifest.webmanifest')).json(); if(m.name !== 'Robotik Fleet Manager' || /Robotik Fix/.test(m.description)) throw new Error(JSON.stringify(m));
-    const sw = await (await G.request.get('http://localhost:8080/fleet-global/sw.js')).text(); if(!/robotik-fleetg-v9-8/.test(sw)) throw new Error('cache name');
+    const sw = await (await G.request.get('http://localhost:8080/fleet-global/sw.js')).text(); if(!/robotik-fleetg-v9-9/.test(sw)) throw new Error('cache name');
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
   await browser.close(); process.exit(errors.length ? 1 : 0);

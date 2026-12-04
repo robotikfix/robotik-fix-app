@@ -36,11 +36,12 @@ const { chromium } = require('playwright');
   await step('report: register, recovery, workshop grades, vehicle report', async () => {
     await F.evaluate(() => window.showTab('freports')); await F.waitForTimeout(300); await hc('[data-seg="freports"][data-k="maudit"]'); await F.waitForTimeout(900);
     const t = await F.textContent('#view-freports'); for(const x of ['COST RECOVERY', 'WORKSHOP OVERCHARGING', 'VEHICLE TECHNICAL AUDIT REPORTS', 'PRE-PAYMENT AUDIT SETTINGS', 'Ade Motors']) if(!t.includes(x)) throw new Error('missing ' + x);
-    const grade = await F.evaluate(() => RF.workshopScores('2000-01-01', '2100-01-01').find(x => x.k === 'Ade Motors').grade); if(grade !== 'D') throw new Error('grade ' + grade);
+    const g0 = await F.evaluate(() => RF.workshopScores('2000-01-01', '2100-01-01').find(x => x.k === 'Ade Motors')); if(g0.grade === 'D' || g0.flagged) throw new Error('v9.9: unconfirmed findings must not grade: ' + JSON.stringify(g0));
     const key = await F.evaluate(() => document.querySelector('[data-mar]').dataset.mar); await hc(`[data-mar="${key}"]`); await F.waitForTimeout(300);
     await F.selectOption('#rfF_2', 'recovered'); await F.fill('#rfF_4', '4500'); await F.fill('#rfF_5', 'credit note CN-12'); await hc('#rfMs'); await F.waitForTimeout(600);
     const rec = await F.evaluate(() => RF.registerRows('2000-01-01', '2100-01-01').filter(r => r.status === 'recovered').map(r => r.recovered)); if(rec[0] !== 4500) throw new Error(JSON.stringify(rec));
     if(!/Actually recovered/.test(await F.textContent('#maRec'))) throw new Error('kpi');
+    const g1 = await F.evaluate(() => RF.workshopScores('2000-01-01', '2100-01-01').find(x => x.k === 'Ade Motors')); if(g1.flagged !== 1 || (g1.n < 5 ? g1.grade !== '—' : g1.grade === 'A')) throw new Error('grade after recovery ' + JSON.stringify(g1));
     const log = await F.evaluate(k => RF.Store.get('fservice', k.split('|')[0]).findingLog, key); if(!log || log.length !== 1 || log[0].status !== 'recovered') throw new Error('history ' + JSON.stringify(log));
     await F.evaluate(() => { window.__printed = ''; }); await hc('#maVprint'); const ph = await F.evaluate(() => window.__printed); if(!/Monthly technical audit/.test(ph) || !/Component life/.test(ph) || !/Replaced again under warranty/.test(ph)) throw new Error('vehicle print');
     await F.evaluate(() => { window.__printed = ''; }); await hc('#maPrint'); if(!/Workshop performance/.test(await F.evaluate(() => window.__printed))) throw new Error('consolidated print');

@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 9.9 — audit and accounting corrections</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}</style></head><body>
+<h1>Release 9.9 — audit and accounting corrections</h1><p class="v">All apps · December 2026 · for Robotik Fix HQ and company admins</p>
+<p>9.9 adopts the corrections proposed in the 9.9.2 staging review, adjusted to the live 9.7 database controls. No database update is needed: the Fleet Cloud and workshop databases installed with 9.7 already enforce approvals, currency checks and duplicate checks on the server.</p>
+<h2>What changes</h2>
+<ul>
+<li><b>Price benchmarks (Fleet Manager parts auditor):</b> only earlier purchases count — not the same day, not later, not sample-fleet records, not unverified or disputed invoices — within the 24 months before the invoice being checked. Purchases are compared only with the same grade, and with the same position and brand when both are recorded; "same model" also means the same year and engine when recorded.</li>
+<li><b>Price audit thresholds:</b> an admin can set how far above the usual price a part may be (same model, fleet history, your own benchmark). Reports → Maintenance audit.</li>
+<li><b>Verified specifications:</b> each figure (engine oil, gearbox oil, coolant, cylinders, axles, tyres, batteries) is ticked as verified on its own, with a source. Only a verified figure makes a "more than the vehicle holds" finding critical. Vehicles marked "verified" before 9.9 need their figures ticked again.</li>
+<li><b>Recovery claims:</b> a claim cannot be more than the finding supports, the amount recovered cannot be more than the claim, one line or invoice carries one claim, and all claims together stay within the invoice total.</li>
+<li><b>Workshop grades:</b> A–D now counts only overcharges actually recovered; open, accepted or written-off findings do not grade a workshop, and at least 5 jobs are needed. Price index and suspected excess remain for information.</li>
+<li><b>Monthly audit snapshot:</b> downloads the month's vehicle audit reports as one file to keep with your records (not locked by the server).</li>
+<li><b>ERPNext:</b> sample-fleet records never reach the books. In the workshop books, an invoice or parts sale that is cancelled after it was posted is now cancelled in ERPNext together with its payments.</li>
+<li><b>Global Fleet Manager:</b> the welcome screen asks for country and currency (country fills the calling code), accepts phone numbers of 7–15 digits, and asks for consent with links to the privacy policy and terms.</li>
+<li><b>Sample fleet:</b> loading it no longer marks your own downtime records as sample data.</li>
+<li><b>Offline copies:</b> the main app no longer caches pages of the global Fleet Manager.</li>
+</ul>
+<h2>Not taken from the staging build, and why</h2>
+<table><tr><th>Staging change</th><th>Decision</th></tr>
+<tr><td>Price history and ERPNext posting only for invoices marked approved/paid with both approvals</td><td>Not taken: fleets that do not use the pre-payment audit have no approval status, so price checks and ERPNext posting would stop for them. Unverified invoices are still left out, and the Fleet Cloud holds unapproved invoices when approval is required.</td></tr>
+<tr><td>Block all ERPNext posting when the app and ERPNext currencies differ</td><td>Not taken: 9.7 lets an admin set an approved conversion rate; the database refuses entries in another currency without one.</td></tr>
+<tr><td>Block the whole batch on a possible duplicate</td><td>Not taken: the database already checks each entry and lets a user mark "not a duplicate" with a reason; blocking everything would stop all posting.</td></tr>
+<tr><td>Skip the call when there is nothing new to post; automatic posting off by default; admin only</td><td>Not taken: the empty call is what cancels entries whose records were deleted; automatic posting is the company's own switch; the database decides who may post (admin or cashier).</td></tr>
+<tr><td>Separate static sample page (demo.html)</td><td>Not taken: the app already has a full sample fleet.</td></tr>
+<tr><td>Title "Robotik Global Fleet Manager"</td><td>Not taken: the name stays "Robotik Fleet Manager".</td></tr></table>
+<h2>Rollback</h2><p>Republish the 9.8 files. No data changes are needed; findings, claims and per-figure verifications saved under 9.9 are kept and ignored by 9.8.</p>
+<p class="v">Robotik Fix · 0803 251 6258 · robotikfix@gmail.com</p>
+</body></html>
