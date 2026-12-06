@@ -49,5 +49,22 @@
     "band": "ACCIDENT REPORTS WITH PHOTOS"
    }
   ]
+ },
+ {
+  "date": "2026-12-06",
+  "posts": [
+   {
+    "id": "2026-12-06-a-team",
+    "band": "EVERY DRIVER ON ONE APP"
+   },
+   {
+    "id": "2026-12-06-b-fatigue",
+    "band": "SPOT TIRED DRIVERS EARLY"
+   },
+   {
+    "id": "2026-12-06-c-story",
+    "band": "WALK AROUND BEFORE EVERY TRIP"
+   }
+  ]
  }
 ]
