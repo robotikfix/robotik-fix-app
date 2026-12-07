@@ -2719,7 +2719,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '10.1';
+const RF_VERSION = '10.2';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2821,7 +2821,7 @@ window.rfFitImages = async function(root){
   });
   return () => undo.reverse().forEach(f => f());
 };
-const LOCAL_KINDS = ['ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
+const LOCAL_KINDS = ['lcust', 'lrate', 'lship', 'ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
 function loadLocal(){
   LOCAL_KINDS.forEach(k => {
     const b = bucket(k); b.clear();
@@ -16078,7 +16078,7 @@ if(FLEET && !HQ_JOBS){
   { const i = FS_VENDORS.indexOf('Robotik Fix'); if(i >= 0) FS_VENDORS.splice(i, 1); }
   ROLE_SAMPLES.forEach(r => { r.tabs = (r.tabs || []).filter(t => t !== 'frobotik'); });
   // no link with the workshop: nothing is fetched from or shared with Robotik Fix about jobs
-  loadFleetFeed = async function(){ fleetFeed = null; return null; };
+  loadFleetFeed = async function(){ fleetFeed = null; fleetFeedAt = Date.now(); return null; };   // v10.2: set the time, or Home re-renders forever when a fleet code is saved
   shareDueNow = async function(){ return null; };
   const _show = showTab;
   showTab = window.showTab = function(t){ return _show.call(this, t === 'frobotik' ? 'home' : t); };
@@ -16622,6 +16622,479 @@ if(FLEET){
     }catch(e){ console.error(e); } return r; })(renderSetup);
 }
 Object.assign(window.RF = window.RF || {}, {trkCfg, trkOn, trkFull, trkTracked, trkSeen, editDriverPhone, trkDay, trkLast, editTracker, renderTracking});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== PRICING & PLANS, LICENCES, SUBSCRIPTIONS (v10.2) =====================
+   No price is fixed in any app. Robotik HQ (main app, admin) keeps ONE price catalogue — products, pricing pattern
+   (flat, per vehicle, per user, per use, tiered, setup fee), plans with limits, currencies, trial and grace days, promo
+   codes — and publishes it to the Fleet Cloud (fc_catalog_set, registration key). Every Fleet Manager shows those prices.
+   Licences ("entitlements"): organisation + feature (logistics, ai_agent …) + plan + end date + limits.
+     • On the Fleet Cloud / enterprise server: granted by HQ (fc_entitle); enforced by the database itself.
+     • On a phone without the cloud: a licence CODE signed by Robotik HQ (ECDSA P-256). The app checks the signature with
+       Robotik's public key (published by HQ) and that the code is for this installation's fleet code. It cannot be edited.
+   HQ's signing key is created on the HQ admin's device and never leaves it (back it up with "Export signing key").
+   rfHas(feature) answers "may this organisation use this feature now?" for every licensed module. */
+const LIC_FEATURES = {logistics:'Logistics', ai_agent:'AI Fleet Agent', tracking_map:'GPS map & geofences', inhouse:'In-house workshop', enterprise:'Enterprise (self-hosted)'};
+const LIC_KEY = 'rf3_licence', ENT_KEY = 'rf3_entitlements', PUB_KEY = 'rf3_licence_pub', PRIV_KEY = 'rf3_licence_priv', CAT_KEY = 'rf3_catalog';
+const PATTERNS = {flat:'Flat price', per_vehicle:'Per vehicle', per_user:'Per user', usage:'Per use', tiered:'Tiered by vehicles'};
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
+const lsGet = (k, d) => { try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } };
+const lsSet = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+let licOk = lsGet(LIC_KEY + '_ok', null);   // last verified licence payload (re-verified at start)
+
+function catGet(){ return lsGet(CAT_KEY, null); }
+async function catLoad(){
+  try{ let c = null;
+    if(fcOn() && Cloud.cfg && Cloud.cfg.url) c = await fcRpc(Cloud.cfg, 'fc_catalog_get', {});
+    else { const rows = await hqFetch('rf_public?select=value&key=eq.price_catalog'); c = rows && rows[0] && rows[0].value; }
+    if(c && typeof c === 'object' && (c.plans || c.products)){ lsSet(CAT_KEY, c); return c; } }catch(e){}
+  return catGet();
+}
+function myCur(){ if(typeof INTL !== 'undefined' && INTL){ try{ const c = (Store.setting().currency || (Store.setting().brand || {}).currency || '').toUpperCase(); if(c) return c; }catch(e){} return 'USD'; } return 'NGN'; }
+function planMoney(n, cur){ try{ return new Intl.NumberFormat('en-NG', {style:'currency', currency:cur, maximumFractionDigits:0}).format(N(n)); }catch(e){ return cur + ' ' + nf(n); } }
+function priceText(item, cur, period){ const p = ((item.prices || {})[cur] || {}); const v = period === 'yearly' ? p.yearly : p.monthly;
+  if(item.free) return 'Free'; if(v == null || v === '') return 'Price on request';
+  const unit = item.pattern === 'per_vehicle' ? ' per vehicle' : item.pattern === 'per_user' ? ' per user' : item.pattern === 'usage' ? ' per ' + (item.unit || 'use') : '';
+  return planMoney(v, cur) + unit + (period === 'yearly' ? ' / year' : ' / month'); }
+
+/* ---------- entitlements: what this organisation may use ---------- */
+function entCloud(){ return lsGet(ENT_KEY, {at:null, list:[]}); }
+async function entRefresh(){ if(!(fcOn() && mode === 'cloud' && Cloud.sess)) return entCloud();
+  try{ const list = await Cloud.rest('POST', 'rpc/fc_my_entitlements', {}) || []; const v = {at:nowIso(), list}; lsSet(ENT_KEY, v); return v; }catch(e){ return entCloud(); } }
+function graceDays(){ const c = catGet(); return Math.min(60, Math.max(0, N(c && c.graceDays) || 7)); }
+function rfHas(feature){
+  if(!FLEET) return false;
+  if(fcOn() && mode === 'cloud') return entCloud().list.some(e => e.feature === feature && e.active);
+  const p = licOk; if(!p || !p.features || !p.features[feature]) return false;
+  return daysTo(p.features[feature].until) + graceDays() >= 0;
+}
+function licSummary(){
+  if(fcOn() && mode === 'cloud') return entCloud().list.map(e => ({feature:e.feature, plan:e.plan, until:e.until, active:e.active, grace:e.grace}));
+  const p = licOk; return p && p.features ? Object.entries(p.features).map(([f, x]) => ({feature:f, plan:x.plan, until:x.until, active:daysTo(x.until) + graceDays() >= 0, grace:daysTo(x.until) < 0 && daysTo(x.until) + graceDays() >= 0})) : [];
+}
+async function licPub(){ let j = lsGet(PUB_KEY, null);
+  try{ const rows = await hqFetch('rf_public?select=value&key=eq.licence_pub'); const v = rows && rows[0] && rows[0].value; if(v && v.kty === 'EC'){ j = v; lsSet(PUB_KEY, v); } }catch(e){}
+  return j; }
+/** Verify a Robotik licence code: RLC1.<payload>.<signature>. Returns the payload or throws a plain-language error. */
+async function licVerify(code, pubJwk){
+  const m = String(code || '').trim().match(/^RLC1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/); if(!m) throw new Error('That is not a Robotik licence code.');
+  if(!pubJwk) throw new Error('Connect to the internet once so the app can fetch Robotik\'s licence key, then try again.');
+  const key = await crypto.subtle.importKey('jwk', pubJwk, {name:'ECDSA', namedCurve:'P-256'}, false, ['verify']);
+  const ok = await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, key, unb64u(m[2]), new TextEncoder().encode(m[1]));
+  if(!ok) throw new Error('This licence code is not genuine or was changed.');
+  const p = JSON.parse(new TextDecoder().decode(unb64u(m[1])));
+  if(p.v !== 1 || !p.features) throw new Error('This licence code is not for this app version.');
+  const code0 = (typeof partnerCode === 'function' ? partnerCode() : '').toUpperCase();
+  if(!p.code || String(p.code).toUpperCase() !== code0) throw new Error('This licence code is for another installation (' + p.code + ').');
+  return p;
+}
+async function licInit(){ const code = lsGet(LIC_KEY, null); if(!code){ licOk = null; return; }
+  try{ licOk = await licVerify(code, lsGet(PUB_KEY, null) || await licPub()); lsSet(LIC_KEY + '_ok', licOk); }catch(e){ licOk = null; lsSet(LIC_KEY + '_ok', null); } }
+
+/* ---------- organisation: Setup → Subscriptions & licences ---------- */
+async function subsCardHtml(){
+  const cat = await catLoad(), cur = myCur(), L = licSummary(), cloud = fcOn() && mode === 'cloud';
+  const plans = (cat && cat.plans || []).filter(p => !p.hidden), prods = (cat && cat.products || []).filter(p => !p.hidden);
+  let reqs = []; if(cloud && can('admin')){ try{ reqs = await Cloud.rest('POST', 'rpc/fc_my_sub_requests', {}) || []; }catch(e){} }
+  return `<div class="card" id="rfSubsCard"><h2>💳 SUBSCRIPTIONS &amp; LICENCES</h2>
+    <p class="rf-note">The app is free. Paid add-ons and plans are provided by Robotik Fix; prices are set by Robotik Fix and shown here.</p>
+    <h3 class="fl-h3">Your licences</h3>${L.length ? L.map(x => `<div class="rf-row"><div class="t"><span>${esc(LIC_FEATURES[x.feature] || x.feature)}${x.plan ? ' · ' + esc(x.plan) : ''}</span><span class="rf-badge ${x.active ? (x.grace ? 'amber' : 'green') : ''}">${x.active ? (x.grace ? 'renew now' : 'active') : 'ended'}</span></div><div class="m">${x.active ? 'Until' : 'Ended'} ${esc(fmtDate(x.until))}${x.grace ? ' — grace period: renew to keep adding records' : ''}</div></div>`).join('') : '<p class="rf-note">No paid add-ons yet.</p>'}
+    ${plans.length ? `<h3 class="fl-h3">Plans</h3>${plans.map(p => `<div class="rf-row"><div class="t"><span><b>${esc(p.name)}</b></span><span>${esc(priceText(p, cur, 'monthly'))}</span></div>
+      <div class="m">${esc(p.desc || '')}${(p.features || []).length ? ' · Includes ' + esc((p.features || []).map(f => LIC_FEATURES[f] || f).join(', ')) : ''}${p.limits && N(p.limits.vehicles) ? ' · up to ' + nf(p.limits.vehicles) + ' vehicles' : ''}${(p.prices || {})[cur] && N(p.prices[cur].yearly) ? ' · or ' + esc(priceText(p, cur, 'yearly')) : ''}</div>
+      ${can('admin') ? `<div class="rf-tools"><button class="rf-btn sm" data-subreq="${esc(p.id)}">Request this plan</button></div>` : ''}</div>`).join('')}` : ''}
+    ${prods.length ? `<h3 class="fl-h3">Add-ons</h3>${prods.map(p => `<div class="rf-row"><div class="t"><span>${esc(p.name)}</span><span>${esc(priceText(p, cur, 'monthly'))}</span></div><div class="m">${esc(p.desc || '')}${N(((p.setupFee || {})[cur])) ? ' · setup ' + esc(planMoney(p.setupFee[cur], cur)) : ''}</div>
+      ${can('admin') && !p.free ? `<div class="rf-tools"><button class="rf-btn grey sm" data-subreq="${esc(p.id)}">Request</button></div>` : ''}</div>`).join('')}` : ''}
+    ${!plans.length && !prods.length ? '<p class="rf-note">Plans are not published yet. Contact Robotik Fix · WhatsApp 0803 251 6258.</p>' : ''}
+    ${N(cat && cat.trialDays) ? `<p class="rf-note">New add-ons start with a ${nf(cat.trialDays)}-day trial when Robotik Fix switches them on.</p>` : ''}
+    ${reqs.length ? `<h3 class="fl-h3">Your requests</h3>${reqs.slice(0, 5).map(r => `<div class="m">${esc(fmtDate(String(r.at).slice(0, 10)))} · ${esc(r.plan)} (${esc(r.period)}) · <b>${esc({new:'sent', invoiced:'payment link sent', done:'done', declined:'declined'}[r.status] || r.status)}</b>${r.hqNote ? ' — ' + esc(r.hqNote) : ''}</div>`).join('')}` : ''}
+    ${!cloud ? `<h3 class="fl-h3">Licence code (phones without the Fleet Cloud)</h3><div class="field"><label for="licCode">Paste the licence code Robotik Fix sent you</label><textarea id="licCode" rows="2" placeholder="RLC1.…"></textarea></div><div class="rf-tools"><button class="rf-btn green" id="licApply">Apply licence</button></div>` : ''}</div>`;
+}
+async function subRequest(id){
+  const cat = catGet() || {}, item = (cat.plans || []).concat(cat.products || []).find(x => x.id === id); if(!item) return;
+  const cur = myCur(), cloud = fcOn() && mode === 'cloud';
+  formModal('Request: ' + item.name, [{k:'period', label:'Billing', type:'select', opts:[['monthly', priceText(item, cur, 'monthly')], ['yearly', priceText(item, cur, 'yearly')]]}, {k:'promo', label:'Promo code (optional)'}, {k:'note', label:'Note for Robotik Fix (optional)', type:'textarea', rows:2}], {period:'monthly'},
+    async v => { const note = [v.promo ? 'Promo ' + v.promo : '', v.note].filter(Boolean).join(' · ');
+      if(cloud){ await Cloud.rest('POST', 'rpc/fc_sub_request', {p_plan:item.name, p_period:v.period, p_currency:cur, p_note:note}); toast('Request sent — Robotik Fix will send the payment link.'); }
+      else openWhatsApp('2348032516258', `Hello Robotik Fix, please activate ${item.name} (${v.period}) for fleet code ${partnerCode() || '—'}${note ? '. ' + note : ''}.`);
+      setTimeout(() => renderSetup(), 100); });
+}
+async function subsCardMount(){
+  if(!FLEET) return; const box = $('rfSetupCards') || $('view-sync'); if(!box) return;
+  const html = await subsCardHtml(); const old = $('rfSubsCard'); if(old) old.remove();
+  const d = document.createElement('div'); d.innerHTML = html; box.appendChild(d.firstElementChild);
+  bind(box, '[data-subreq]', 'click', el => subRequest(el.dataset.subreq));
+  if($('licApply')) $('licApply').onclick = async () => { const code = $('licCode').value.trim();
+    try{ const p = await licVerify(code, await licPub()); lsSet(LIC_KEY, code); licOk = p; lsSet(LIC_KEY + '_ok', p); toast('Licence applied: ' + Object.keys(p.features).map(f => LIC_FEATURES[f] || f).join(', ') + '.'); try{ applyProfileUI(); }catch(e){} renderSetup(); }
+    catch(e){ toast(e.message, true); } };
+}
+
+/* ---------- Robotik HQ: Pricing & Plans, licences, requests ---------- */
+function hqCat(){ return Object.assign({currencies:['NGN', 'USD'], trialDays:14, graceDays:7, products:[], plans:[], promos:[]}, (Store.setting() || {}).hqCatalog || {}); }
+function hqCatSave(c){ Store.saveSetting({hqCatalog:c}); }
+function priceFields(c, item){ return c.currencies.flatMap(cur => [{k:'m_' + cur, label:cur + ' per month', type:'number', half:true, def:((item.prices || {})[cur] || {}).monthly}, {k:'y_' + cur, label:cur + ' per year', type:'number', half:true, def:((item.prices || {})[cur] || {}).yearly}]); }
+function readPrices(c, v){ const p = {}; c.currencies.forEach(cur => { const m = v['m_' + cur], y = v['y_' + cur]; if(m !== '' || y !== '') p[cur] = {monthly:m === '' ? null : N(m), yearly:y === '' ? null : N(y)}; }); return p; }
+function hqEditProduct(i){
+  const c = hqCat(), it = i == null ? {pattern:'flat'} : c.products[i];
+  formModal(i == null ? 'New product / add-on' : it.name, [{k:'id', label:'Short id (letters, digits, _)', req:true, ph:'logistics_addon'}, {k:'name', label:'Name', req:true}, {k:'desc', label:'Description', type:'textarea', rows:2},
+    {k:'feature', label:'Licence it switches on', type:'select', opts:[['', '— none (service only) —']].concat(Object.entries(LIC_FEATURES))}, {k:'pattern', label:'Pricing pattern', type:'select', opts:Object.entries(PATTERNS)},
+    {k:'unit', label:'Unit (for "per use")', ph:'shipment, proposal …', half:true}, {k:'free', label:'Free', type:'check'}, {k:'hidden', label:'Hidden from customers', type:'check'}]
+    .concat(priceFields(c, it)).concat(c.currencies.map(cur => ({k:'s_' + cur, label:cur + ' one-off setup fee', type:'number', half:true, def:(it.setupFee || {})[cur]})))
+    .concat([{k:'tiers', label:'Tiers (tiered pattern): one per line "up to N vehicles = price per vehicle per month", e.g. 20=1500', type:'textarea', rows:3, def:(it.tiers || []).map(t => t.upTo + '=' + t.price).join('\n')}]),
+    Object.assign({}, it), v => { if(!/^[a-z0-9_]{2,40}$/.test(v.id)) throw new Error('Use a short id: lowercase letters, digits and _ only.');
+      if(c.products.some((p, j) => p.id === v.id && j !== i) || c.plans.some(p => p.id === v.id)) throw new Error('That id is already used.');
+      const tiers = String(v.tiers || '').split('\n').map(l => l.split('=').map(s => s.trim())).filter(x => x.length === 2 && N(x[0]) > 0).map(([u, p]) => ({upTo:N(u), price:N(p)})).sort((a, b) => a.upTo - b.upTo);
+      const setupFee = {}; c.currencies.forEach(cur => { if(v['s_' + cur] !== '' && v['s_' + cur] != null) setupFee[cur] = N(v['s_' + cur]); });
+      const p = {id:v.id, name:v.name, desc:v.desc || '', feature:v.feature || '', pattern:v.pattern, unit:v.unit || '', free:!!v.free, hidden:!!v.hidden, prices:readPrices(c, v), setupFee, tiers};
+      if(i == null) c.products.push(p); else c.products[i] = p; hqCatSave(c); renderView(curTab); });
+}
+function hqEditPlan(i){
+  const c = hqCat(), it = i == null ? {features:[], limits:{}} : c.plans[i];
+  formModal(i == null ? 'New plan' : it.name, [{k:'id', label:'Short id', req:true, ph:'pro'}, {k:'name', label:'Name', req:true, ph:'Pro'}, {k:'desc', label:'Description', type:'textarea', rows:2},
+    {k:'fx', label:'Included licences', type:'html', html:`<div class="field"><label>Included licences</label><div id="hqPlF">${Object.entries(LIC_FEATURES).map(([f, n]) => `<label class="chk" style="display:inline-flex;gap:6px;margin:0 10px 6px 0"><input type="checkbox" value="${f}"${(it.features || []).includes(f) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div></div>`},
+    {k:'lv', label:'Vehicles included (blank = unlimited)', type:'number', half:true, def:(it.limits || {}).vehicles}, {k:'lu', label:'Users included', type:'number', half:true, def:(it.limits || {}).users},
+    {k:'la', label:'AI agent proposals per month', type:'number', half:true, def:(it.limits || {}).aiProposals}, {k:'ls', label:'Shipments per month', type:'number', half:true, def:(it.limits || {}).shipments},
+    {k:'hidden', label:'Hidden from customers', type:'check'}].concat(priceFields(c, it)), Object.assign({}, it),
+    v => { if(!/^[a-z0-9_]{2,40}$/.test(v.id)) throw new Error('Use a short id: lowercase letters, digits and _ only.');
+      if(c.plans.some((p, j) => p.id === v.id && j !== i) || c.products.some(p => p.id === v.id)) throw new Error('That id is already used.');
+      const limits = {}; [['lv', 'vehicles'], ['lu', 'users'], ['la', 'aiProposals'], ['ls', 'shipments']].forEach(([k, n]) => { if(v[k] !== '' && v[k] != null) limits[n] = N(v[k]); });
+      const p = {id:v.id, name:v.name, desc:v.desc || '', features:[...document.querySelectorAll('#hqPlF input:checked')].map(x => x.value), limits, hidden:!!v.hidden, prices:readPrices(c, v)};
+      if(i == null) c.plans.push(p); else c.plans[i] = p; hqCatSave(c); renderView(curTab); });
+}
+function hqEditPromo(i){ const c = hqCat(), it = i == null ? {} : c.promos[i];
+  formModal(i == null ? 'New promo code' : it.code, [{k:'code', label:'Code', req:true, ph:'FOUNDING25'}, {k:'pct', label:'Discount %', type:'number', req:true, half:true}, {k:'until', label:'Valid until', type:'date', half:true}, {k:'note', label:'Applies to / note'}], Object.assign({}, it),
+    v => { if(!(N(v.pct) > 0 && N(v.pct) <= 100)) throw new Error('Discount between 1 and 100%.'); const p = {code:String(v.code).toUpperCase().replace(/[^A-Z0-9-]/g, ''), pct:N(v.pct), until:v.until || '', note:v.note || ''};
+      if(i == null) c.promos.push(p); else c.promos[i] = p; hqCatSave(c); renderView(curTab); }); }
+async function hqPublish(){
+  const c = hqCat(), fc = fcHqCfg('fleet'); if(!fc.url || !fc.reg) return toast('Open the Fleet Cloud first (Fleet → Fleet clients), with its registration key.', true);
+  const note = await promptText('What changed? (kept in the price history)', ''); if(note === null) return;
+  const data = {currencies:c.currencies, trialDays:N(c.trialDays), graceDays:N(c.graceDays), products:c.products, plans:c.plans, promos:c.promos.filter(p => !p.until || daysTo(p.until) >= 0).map(p => ({code:p.code, pct:p.pct, until:p.until}))};
+  try{ const r = await fcRpc(fc, 'fc_catalog_set', {p_key:fc.reg, p_data:data, p_note:note || ''}); try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'price_catalog', value:Object.assign({version:r.version}, data), updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Fleet Cloud updated; phones without the cloud will see it after you sign in to the HQ database and publish again.', true); }
+    hqCatSave(Object.assign(c, {published:r.version, publishedAt:nowIso()})); toast('Published — version ' + r.version + '. Customers see it at once; prices apply to new subscriptions and renewals.'); renderView(curTab); }
+  catch(e){ toast('Not published: ' + e.message, true); }
+}
+async function hqSigningKey(){ const j = lsGet(PRIV_KEY, null); if(!j) return null; return crypto.subtle.importKey('jwk', j, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']); }
+async function hqMakeKeys(){
+  if(lsGet(PRIV_KEY, null) && !(await askConfirm('A signing key already exists. Making a new one makes every offline licence code issued so far stop working. Continue?'))) return;
+  const kp = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign', 'verify']);
+  const priv = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  lsSet(PRIV_KEY, priv);
+  try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'licence_pub', value:{kty:pub.kty, crv:pub.crv, x:pub.x, y:pub.y}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); toast('Signing key made and the public part published. Export a backup now.'); }
+  catch(e){ toast('Key made, but the public part could not be published (' + e.message + '). Sign in to the HQ database and press again.', true); }
+  renderView(curTab);
+}
+async function hqIssueCode(){
+  const key = await hqSigningKey(); if(!key) return toast('Make the signing key first.', true);
+  formModal('Offline licence code', [{k:'code', label:'Customer\'s fleet / installation code', req:true, ph:'RF-…'}, {k:'org', label:'Organisation name', req:true},
+    {k:'fx', label:'Licences', type:'html', html:`<div class="field"><label>Licences</label><div id="hqLcF">${Object.entries(LIC_FEATURES).map(([f, n]) => `<label class="chk" style="display:inline-flex;gap:6px;margin:0 10px 6px 0"><input type="checkbox" value="${f}"> ${esc(n)}</label>`).join('')}</div></div>`},
+    {k:'plan', label:'Plan', half:true}, {k:'until', label:'Valid until', type:'date', req:true, half:true}], {until:addDays(today(), 31)},
+    async v => { const fx = [...document.querySelectorAll('#hqLcF input:checked')].map(x => x.value); if(!fx.length) throw new Error('Tick at least one licence.');
+      const payload = {v:1, code:String(v.code).toUpperCase().trim(), org:v.org, iat:nowIso(), features:Object.fromEntries(fx.map(f => [f, {plan:v.plan || '', until:v.until}]))};
+      const body = b64u(new TextEncoder().encode(JSON.stringify(payload))), sig = await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, key, new TextEncoder().encode(body));
+      const code = 'RLC1.' + body + '.' + b64u(sig); const log = (Store.setting().hqLicLog || []).concat([{at:nowIso(), code:payload.code, org:v.org, features:fx, until:v.until}]).slice(-500);
+      Store.saveSetting({hqLicLog:log});
+      setTimeout(() => { const box = modal(`<h2 style="margin-top:0">Licence code for ${esc(v.org)}</h2><p class="rf-note">Send this to the customer (WhatsApp or email). It works only on installation ${esc(payload.code)}, until ${esc(fmtDate(v.until))}.</p><textarea id="lcOut" rows="5" readonly style="width:100%">${esc(code)}</textarea><div class="rf-tools"><button class="rf-btn green" id="lcCopy">Copy</button><button class="rf-btn grey" id="lcX">Close</button></div>`);
+        $('lcCopy').onclick = async () => { try{ await navigator.clipboard.writeText(code); toast('Copied.'); }catch(e){ $('lcOut').select(); } }; $('lcX').onclick = closeModal; return box; }, 60); });
+}
+let hqSeg = 'catalog';
+async function renderPlansHq(){
+  const v = $('view-plans'); if(!v) return; if(!can('admin')){ v.innerHTML = '<div class="card"><p>Admins only.</p></div>'; return; }
+  const c = hqCat(), fc = fcHqCfg('fleet'), cloud = !!(fc.url && fc.reg), sg = segState.plans || 'catalog';
+  const bar = seg('plans', [['catalog', 'Prices & plans'], ['licences', 'Licences'], ['requests', 'Requests'], ['offline', 'Offline codes']], sg);
+  let h = '';
+  if(sg === 'catalog'){
+    const cur0 = c.currencies[0];
+    h = `<p class="rf-note">Edit freely, then <b>Publish</b>. Customers see published prices at once; new prices apply to new subscriptions and renewals, never in the middle of a paid period. ${c.published ? 'Last published: version ' + nf(c.published) + ' · ' + esc(fmtDate(String(c.publishedAt).slice(0, 10))) : 'Not published yet.'}</p>
+      <div class="rf-tools"><button class="rf-btn green big" id="hqPub">Publish prices</button><button class="rf-btn grey" id="hqSet">Currencies, trial &amp; grace</button></div>
+      <h3 class="fl-h3">Plans</h3>${c.plans.map((p, i) => `<div class="rf-row" data-hqpl="${i}" style="cursor:pointer"><div class="t"><span><b>${esc(p.name)}</b>${p.hidden ? ' <span class="rf-note">(hidden)</span>' : ''}</span><span>${esc(priceText(p, cur0, 'monthly'))}</span></div><div class="m">${esc((p.features || []).map(f => LIC_FEATURES[f] || f).join(', ') || 'no licences')}${Object.keys(p.limits || {}).length ? ' · ' + esc(Object.entries(p.limits).map(([k, x]) => k + ' ' + x).join(', ')) : ''}</div></div>`).join('') || '<p class="rf-note">No plans yet.</p>'}
+      <div class="rf-tools"><button class="rf-btn" id="hqPlNew">＋ Plan</button></div>
+      <h3 class="fl-h3">Products &amp; add-ons</h3>${c.products.map((p, i) => `<div class="rf-row" data-hqpr="${i}" style="cursor:pointer"><div class="t"><span>${esc(p.name)}${p.hidden ? ' <span class="rf-note">(hidden)</span>' : ''}</span><span>${esc(priceText(p, cur0, 'monthly'))}</span></div><div class="m">${esc(PATTERNS[p.pattern] || p.pattern)}${p.feature ? ' · licence: ' + esc(LIC_FEATURES[p.feature] || p.feature) : ''}${(p.tiers || []).length ? ' · ' + p.tiers.length + ' tiers' : ''}</div></div>`).join('') || '<p class="rf-note">No products yet.</p>'}
+      <div class="rf-tools"><button class="rf-btn" id="hqPrNew">＋ Product / add-on</button></div>
+      <h3 class="fl-h3">Promo codes</h3>${c.promos.map((p, i) => `<div class="rf-row" data-hqpm="${i}" style="cursor:pointer"><div class="t"><span>${esc(p.code)}</span><span>${nf(p.pct)}% off</span></div><div class="m">${p.until ? 'until ' + esc(fmtDate(p.until)) : 'no end date'}${p.note ? ' · ' + esc(p.note) : ''}</div></div>`).join('') || '<p class="rf-note">None.</p>'}
+      <div class="rf-tools"><button class="rf-btn" id="hqPmNew">＋ Promo code</button></div>`;
+  } else if(sg === 'licences'){
+    let L = [], err = ''; if(cloud){ try{ L = await fcRpc(fc, 'fc_entitlements_all', {p_key:fc.reg}) || []; }catch(e){ err = e.message; } }
+    h = !cloud ? '<p class="rf-note">Open the Fleet Cloud first (Fleet → Fleet clients) with its registration key.</p>' : `${err ? '<p style="color:#b91c1c">' + esc(err) + '</p>' : ''}<div class="rf-tools"><button class="rf-btn green" id="hqGrant">＋ Grant or extend a licence</button></div>
+      ${L.map(x => `<div class="rf-row"><div class="t"><span>${esc(x.name || x.code)} · ${esc(LIC_FEATURES[x.feature] || x.feature)}</span><span class="rf-badge ${x.active ? 'green' : ''}">${x.active ? 'active' : 'ended'}</span></div><div class="m">${esc(x.code)} · ${esc(x.plan || '—')} · until ${esc(fmtDate(x.until))}${x.limits && Object.keys(x.limits).length ? ' · ' + esc(Object.entries(x.limits).map(([k, y]) => k + ' ' + y).join(', ')) : ''}</div></div>`).join('') || '<p class="rf-note">No licences granted yet.</p>'}`;
+  } else if(sg === 'requests'){
+    let R = [], err = ''; if(cloud){ try{ R = await fcRpc(fc, 'fc_sub_requests_list', {p_key:fc.reg}) || []; }catch(e){ err = e.message; } }
+    h = !cloud ? '<p class="rf-note">Open the Fleet Cloud first.</p>' : `${err ? '<p style="color:#b91c1c">' + esc(err) + '</p>' : ''}${R.map(r => `<div class="rf-row"><div class="t"><span>${esc(r.name)} · ${esc(r.plan)} (${esc(r.period)})</span><span class="rf-badge ${r.status === 'new' ? 'amber' : r.status === 'done' ? 'green' : ''}">${esc(r.status)}</span></div>
+      <div class="m">${esc(fmtDate(String(r.at).slice(0, 10)))} · ${esc(r.code)} · ${esc(r.by || '')}${r.note ? ' · “' + esc(r.note) + '”' : ''}</div>
+      <div class="rf-tools"><button class="rf-btn grey sm" data-rq="${r.id}" data-st="invoiced">Payment link sent</button><button class="rf-btn green sm" data-rq="${r.id}" data-st="done" data-code="${esc(r.code)}">Paid → grant</button><button class="rf-btn grey sm" data-rq="${r.id}" data-st="declined">Decline</button></div></div>`).join('') || '<p class="rf-note">No requests.</p>'}
+      <p class="rf-note">Send the Paystack link from Money → Online payments (an invoice for the plan), then press “Paid → grant”.</p>`;
+  } else {
+    const have = !!lsGet(PRIV_KEY, null), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
+    h = `<p class="rf-note">For customers who use Fleet Manager on one phone without the Fleet Cloud. The signing key stays on this device — export a backup and keep it safe (anyone with it can make licence codes).</p>
+      <div class="rf-tools">${have ? '<button class="rf-btn green" id="hqIssue">Make a licence code</button><button class="rf-btn grey" id="hqExp">Export signing key (backup)</button>' : ''}<button class="rf-btn grey" id="hqKeys">${have ? 'Replace signing key' : 'Make signing key'}</button><button class="rf-btn grey" id="hqImp">Import signing key</button></div>
+      <h3 class="fl-h3">Codes issued here</h3>${log.map(x => `<div class="m">${esc(fmtDate(String(x.at).slice(0, 10)))} · ${esc(x.org)} (${esc(x.code)}) · ${esc(x.features.map(f => LIC_FEATURES[f] || f).join(', '))} · until ${esc(fmtDate(x.until))}</div>`).join('') || '<p class="rf-note">None yet.</p>'}`;
+  }
+  v.innerHTML = `<div class="card"><h2 class="red">💳 PRICING, PLANS &amp; LICENCES</h2>${bar}${h}</div>`;
+  const on = (id, fn) => { if($(id)) $(id).onclick = fn; };
+  on('hqPub', hqPublish); on('hqPlNew', () => hqEditPlan()); on('hqPrNew', () => hqEditProduct()); on('hqPmNew', () => hqEditPromo());
+  on('hqSet', () => formModal('Currencies, trial & grace', [{k:'cur', label:'Currencies (comma list, first = main)', req:true}, {k:'trialDays', label:'Trial days for new add-ons', type:'number', half:true}, {k:'graceDays', label:'Grace days after a licence ends', type:'number', half:true}],
+    {cur:c.currencies.join(', '), trialDays:c.trialDays, graceDays:c.graceDays}, x => { const cs = [...new Set(String(x.cur).toUpperCase().split(/[\s,]+/).filter(s => /^[A-Z]{3}$/.test(s)))]; if(!cs.length) throw new Error('Give at least one 3-letter currency code.');
+      hqCatSave(Object.assign(c, {currencies:cs, trialDays:Math.max(0, N(x.trialDays)), graceDays:Math.min(60, Math.max(0, N(x.graceDays)))})); renderView(curTab); }));
+  bind(v, '[data-hqpl]', 'click', el => hqEditPlan(N(el.dataset.hqpl))); bind(v, '[data-hqpr]', 'click', el => hqEditProduct(N(el.dataset.hqpr))); bind(v, '[data-hqpm]', 'click', el => hqEditPromo(N(el.dataset.hqpm)));
+  const grant = (code) => formModal('Grant or extend a licence', [{k:'code', label:'Fleet code', req:true, def:code || ''}, {k:'feature', label:'Licence', type:'select', opts:Object.entries(LIC_FEATURES)},
+    {k:'plan', label:'Plan', type:'select', opts:[['', '—']].concat(c.plans.map(p => [p.name, p.name]))}, {k:'until', label:'Until', type:'date', req:true, def:addDays(today(), 31)},
+    {k:'vehicles', label:'Vehicle limit (optional)', type:'number', half:true}, {k:'note', label:'Note (e.g. Paystack reference)', half:true}], {},
+    async x => { const limits = N(x.vehicles) ? {vehicles:N(x.vehicles)} : {}; const p = c.plans.find(pl => pl.name === x.plan); if(p) Object.assign(limits, p.limits || {});
+      await fcRpc(fc, 'fc_entitle', {p_key:fc.reg, p_code:x.code, p_feature:x.feature, p_plan:x.plan || '', p_until:x.until, p_limits:limits, p_note:x.note || ''}); toast('Licence saved.'); renderView(curTab); });
+  on('hqGrant', () => grant());
+  bind(v, '[data-rq]', 'click', async el => { const st = el.dataset.st, note = st === 'declined' ? await promptText('Reason (the customer sees it)', '') : '';
+    try{ await fcRpc(fc, 'fc_sub_request_status', {p_key:fc.reg, p_id:N(el.dataset.rq), p_status:st, p_note:note || ''}); }catch(e){ return toast(e.message, true); }
+    if(st === 'done') grant(el.dataset.code); else renderView(curTab); });
+  on('hqKeys', hqMakeKeys); on('hqIssue', hqIssueCode);
+  on('hqExp', () => { const j = lsGet(PRIV_KEY, null); if(!j) return; const blob = new Blob([JSON.stringify({robotikLicenceKey:j})], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-KEEP-SECRET.json'; a.click(); });
+  on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const j = JSON.parse(await f.files[0].text()).robotikLicenceKey; if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); lsSet(PRIV_KEY, j); toast('Signing key imported.'); renderView(curTab); }catch(e){ toast(e.message, true); } }; f.click(); });
+}
+
+if(EDITION === 'robotik'){
+  TABS.push(['plans', '💳 Plans']); NEW_VIEWS.push('plans'); segState.plans = 'catalog';
+  renderView = (orig => function(v){ if(v === 'plans'){ ensureLists(); return renderPlansHq(); } return orig.apply(this, arguments); })(renderView);
+  tabAllowed = (orig => function(k){ if(k === 'plans' && !can('admin')) return false; return orig.apply(this, arguments); })(tabAllowed);
+}
+if(FLEET){
+  renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ subsCardMount(); }catch(e){ console.error(e); } return r; })(renderSetup);
+  licInit().then(() => { try{ applyProfileUI(); }catch(e){} });
+  if(typeof startCloud === 'function') startCloud = (orig => async function(){ const r = await orig.apply(this, arguments); await entRefresh(); try{ applyProfileUI(); }catch(e){} return r; })(startCloud);
+  setInterval(() => { if(fcOn() && mode === 'cloud') entRefresh().then(() => { try{ applyProfileUI(); }catch(e){} }); }, 6 * 3600e3);
+}
+Object.assign(window.RF = window.RF || {}, {rfHas, licVerify, licInit, licSummary, entRefresh, catLoad, priceText, hqCat, hqPublish, renderPlansHq, LIC_FEATURES,
+  _licSet:async (code, pub) => { lsSet(LIC_KEY, code); if(pub) lsSet(PUB_KEY, pub); await licInit(); try{ applyProfileUI(); }catch(e){} }});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== FLEET MANAGER v10.2: LOGISTICS (licensed add-on) =====================
+   Shown only when the organisation holds a Logistics licence (rfHas('logistics')) — granted by Robotik HQ on the cloud,
+   or a signed licence code on a phone without the cloud. The database also refuses logistics records without a licence.
+   Records:  lcust customers (shippers/consignees, payment terms) · lrate rate cards (per trip, km, tonne or drop)
+             lship shipments: customer, stops [{type pickup|drop, place, contact, phone, plannedAt, done}], cargo, weight,
+                   vehicle, driver, trailer or hired truck, status booked → assigned → loading → transit → delivered → invoiced,
+                   revenue, costs, proof of delivery (receiver, time, photo, note), events, tracking token, invoice no.
+   Dispatch checks before a truck leaves: vehicle status, unfixed defects, expired papers, open downtime, overdue service,
+   driver licence, and double-booking. Safety problems block dispatch unless an admin overrides with a reason (logged).
+   Drivers see only their own shipments and record progress and proof of delivery; nothing else on the shipment.
+   Profit per shipment = revenue − (fuel for that vehicle during the trip + tolls/levies + allowance + loading + other + hired truck). */
+const LS_STATUS = {booked:['Booked', ''], assigned:['Assigned', 'blue'], loading:['Loading', 'amber'], transit:['In transit', 'blue'], delivered:['Delivered', 'green'], invoiced:['Invoiced', 'green'], cancelled:['Cancelled', '']};
+const LS_FLOW = ['booked', 'assigned', 'loading', 'transit', 'delivered', 'invoiced'];
+const RATE_BASIS = {trip:'per trip', km:'per km', tonne:'per tonne', drop:'per drop'};
+function lsOn(){ return FLEET && typeof rfHas === 'function' && rfHas('logistics'); }
+function lsMgr(){ return can('admin') || can('cashier'); }
+function lships(){ return Store.list('lship').sort((a, b) => String(b.plannedDate || b.createdAt || '').localeCompare(String(a.plannedDate || a.createdAt || ''))); }
+function lcust(id){ return Store.get('lcust', id); }
+function lsNo(){ return 'WB-' + today().slice(2, 4) + today().slice(5, 7) + String(Store.list('lship').filter(s => String(s.no || '').startsWith('WB-' + today().slice(2, 4) + today().slice(5, 7))).length + 1).padStart(3, '0'); }
+function lsToken(){ const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join(''); }
+function lsActive(s){ return ['assigned', 'loading', 'transit'].includes(s.status); }
+function lsMyDriverId(){ const d = typeof meDriver === 'function' ? meDriver() : null; return d && d.id; }
+// fuel bought for the vehicle between loading and delivery counts as the shipment's fuel
+function lsAt(s, st){ const e = (s.events || []).find(x => x.status === st); return e ? e.at : ''; }   // drivers may change only status, proof, events and stops, so times come from events
+function lsFuel(s){ if(!s.vehicleId) return 0; const a = String(lsAt(s, 'loading') || s.plannedDate || '').slice(0, 10), b = String((s.pod && s.pod.at) || lsAt(s, 'delivered') || today()).slice(0, 10); if(!a) return 0;
+  return Store.list('ffuel').filter(f => f.vehicleId === s.vehicleId && f.date >= a && f.date <= b).reduce((t, f) => t + N(f.amount || f.cost), 0); }
+function lsCosts(s){ const c = s.costs || {}, fuel = c.fuelOverride !== undefined && c.fuelOverride !== '' ? N(c.fuelOverride) : lsFuel(s);
+  const parts = {fuel, tolls:N(c.tolls), allowance:N(c.allowance), loading:N(c.loading), other:N(c.other), hired:N(s.hired && s.hired.cost)};
+  return Object.assign(parts, {total:Object.values(parts).reduce((a, b) => a + b, 0)}); }
+function lsProfit(s){ const c = lsCosts(s); return {revenue:N(s.revenue), cost:c.total, profit:N(s.revenue) - c.total, margin:N(s.revenue) ? (N(s.revenue) - c.total) / N(s.revenue) * 100 : 0}; }
+function lsRateCalc(rate, s){ if(!rate) return 0; const n = rate.basis === 'km' ? N(s.distanceKm) : rate.basis === 'tonne' ? N(s.weightKg) / 1000 : rate.basis === 'drop' ? (s.stops || []).filter(x => x.type === 'drop').length : 1; return Math.round(N(rate.amount) * n * 100) / 100; }
+// safety and availability checks before dispatch: [level, text]  (level 2 blocks unless an admin overrides)
+function lsChecks(s){
+  const out = [], t = s.vehicleId && fv(s.vehicleId), d = s.driverId && fd(s.driverId);
+  if(t){ if(t.status && t.status !== 'active') out.push([2, fvShort(t) + ' is ' + t.status]);
+    if(openDefects(t.id).length) out.push([2, fvShort(t) + ' has unfixed defects: ' + openDefects(t.id).map(c => c.defects).join('; ')]);
+    paperAlerts(t).filter(p => p.left < 0).forEach(p => out.push([2, fvShort(t) + ': ' + p.l + ' expired ' + fmtDate(p.d)]));
+    if(typeof openDowns === 'function' && openDowns(t.id).length) out.push([2, fvShort(t) + ' is marked off the road']);
+    const sd = serviceDue(t); if(sd && sd.state === 'overdue') out.push([1, fvShort(t) + ': service overdue']);
+    const clash = Store.list('lship').filter(x => x.id !== s.id && x.vehicleId === t.id && lsActive(x) && (!s.plannedDate || !x.plannedDate || x.plannedDate === s.plannedDate)); if(clash.length) out.push([1, fvShort(t) + ' is also on ' + clash.map(x => x.no).join(', ')]); }
+  if(d){ if(d.licExp && daysTo(d.licExp) < 0) out.push([2, 'Driver ' + d.name + ': licence expired ' + fmtDate(d.licExp)]);
+    const clash = Store.list('lship').filter(x => x.id !== s.id && x.driverId === d.id && lsActive(x) && (!s.plannedDate || !x.plannedDate || x.plannedDate === s.plannedDate)); if(clash.length) out.push([1, 'Driver ' + d.name + ' is also on ' + clash.map(x => x.no).join(', ')]); }
+  return out;
+}
+function lsLog(s, status, note){ return (s.events || []).concat([{at:nowIso(), status, by:myName() || '', note:note || ''}]); }
+
+/* ---------- customers and rate cards ---------- */
+function editLCust(id){ const c = id ? lcust(id) : {terms:30};
+  formModal(id ? c.name : 'New customer', [{k:'name', label:'Company / customer', req:true}, {k:'contact', label:'Contact person', half:true}, {k:'phone', label:'Phone', type:'tel', half:true}, {k:'email', label:'Email', type:'email', half:true},
+    {k:'terms', label:'Pays within (days)', type:'number', half:true}, {k:'address', label:'Address', type:'textarea', rows:2}, {k:'tin', label:'TIN / tax number', half:true}], c,
+    v => { Store.put('lcust', Object.assign({}, c, v)); toast(v.name + ' saved.'); renderView(curTab); }); }
+function editLRate(id){ const r = id ? Store.get('lrate', id) : {basis:'trip'};
+  formModal(id ? r.name : 'New rate card', [{k:'name', label:'Name', req:true, ph:'Lagos → Ibadan, 20 ft'}, {k:'custId', label:'Customer (blank = everyone)', type:'select', opts:[['', '— everyone —']].concat(Store.list('lcust').map(c => [c.id, c.name]))},
+    {k:'basis', label:'Charged', type:'select', opts:Object.entries(RATE_BASIS), half:true}, {k:'amount', label:'Amount (' + curSym() + ')', type:'number', req:true, half:true}, {k:'from', label:'From', half:true}, {k:'to', label:'To', half:true}], r,
+    v => { if(!(N(v.amount) > 0)) throw new Error('Enter the amount.'); Store.put('lrate', Object.assign({}, r, v, {amount:N(v.amount)})); toast('Rate saved.'); renderView(curTab); }); }
+
+/* ---------- shipments ---------- */
+function stopsHtml(stops){ return `<div id="lsStops">${(stops.length ? stops : [{type:'pickup'}, {type:'drop'}]).map((x, i) => `<div class="grid2" data-stop="${i}" style="border:1px solid #e3e7ef;border-radius:8px;padding:6px;margin:0 0 6px">
+  <div class="field"><label>${i === 0 ? 'Stop 1' : 'Stop ' + (i + 1)}</label><select data-k="type"><option value="pickup"${x.type === 'pickup' ? ' selected' : ''}>Pickup</option><option value="drop"${x.type !== 'pickup' ? ' selected' : ''}>Drop-off</option></select></div>
+  <div class="field"><label>Place / address</label><input data-k="place" value="${esc(x.place || '')}"></div><div class="field"><label>Contact</label><input data-k="contact" value="${esc(x.contact || '')}"></div>
+  <div class="field"><label>Phone</label><input data-k="phone" type="tel" value="${esc(x.phone || '')}"></div></div>`).join('')}</div><button type="button" class="rf-btn grey sm" id="lsAddStop">＋ Add stop</button>`; }
+function readStops(old){ return [...document.querySelectorAll('#lsStops [data-stop]')].map((row, i) => { const g = k => row.querySelector('[data-k="' + k + '"]').value.trim();
+  return Object.assign({}, (old || [])[i] || {}, {type:g('type'), place:g('place'), contact:g('contact'), phone:g('phone')}); }).filter(x => x.place); }
+function editShipment(id){
+  if(!lsMgr()) return; const s = id ? Store.get('lship', id) : {status:'booked', plannedDate:today(), stops:[]};
+  const C = Store.list('lcust'), R = Store.list('lrate');
+  const box = formModal(id ? s.no + ' — edit' : 'New shipment', [{k:'custId', label:'Customer', type:'select', opts:[['', '— choose —']].concat(C.map(c => [c.id, c.name])), req:true},
+    {k:'plannedDate', label:'Planned date', type:'date', half:true}, {k:'eta', label:'Expected delivery', type:'date', half:true},
+    {k:'cargo', label:'Cargo', req:true, ph:'e.g. 600 bags of cement'}, {k:'weightKg', label:'Weight (kg)', type:'number', half:true}, {k:'qty', label:'Pieces / pallets', type:'number', half:true},
+    {k:'value', label:'Declared value (' + curSym() + ')', type:'number', half:true}, {k:'distanceKm', label:'Distance (km)', type:'number', half:true},
+    {k:'stopsX', label:'Stops', type:'html', html:`<div class="field"><label>Stops (pickups and drop-offs, in order)</label>${stopsHtml(s.stops || [])}</div>`},
+    {k:'rateId', label:'Rate card', type:'select', opts:[['', '— none / agreed price —']].concat(R.map(r => [r.id, r.name + ' · ' + money(r.amount) + ' ' + RATE_BASIS[r.basis]]))},
+    {k:'revenue', label:'Freight charge (' + curSym() + ')', type:'number', half:true}, {k:'ref', label:'Customer reference / PO', half:true}, {k:'notes', label:'Instructions', type:'textarea', rows:2}], s,
+    v => { const stops = readStops(s.stops); if(!stops.some(x => x.type === 'pickup') || !stops.some(x => x.type === 'drop')) throw new Error('Add at least one pickup and one drop-off.');
+      const o = Object.assign({}, s, v, {stops, weightKg:N(v.weightKg), qty:N(v.qty), value:N(v.value), distanceKm:N(v.distanceKm), revenue:N(v.revenue)});
+      if(!N(o.revenue) && o.rateId) o.revenue = lsRateCalc(Store.get('lrate', o.rateId), o);
+      if(!id){ o.no = lsNo(); o.createdAt = nowIso(); o.events = lsLog(o, 'booked'); }
+      const saved = Store.put('lship', o); toast(saved.no + ' saved' + (N(saved.revenue) ? ' — charge ' + money(saved.revenue) : '') + '.'); renderView(curTab); });
+  const add = box.querySelector('#lsAddStop'); if(add) add.onclick = () => { const wrap = box.querySelector('#lsStops'), cur = readStops(s.stops).concat([{type:'drop'}]); const tmp = document.createElement('div'); tmp.innerHTML = stopsHtml(cur); wrap.replaceWith(tmp.firstElementChild); };
+  const rs = box.querySelector('#rfF_9'), rv = box.querySelector('#rfF_10');
+  if(rs && rv) rs.addEventListener('change', () => { const r = Store.get('lrate', rs.value); if(r && !N(rv.value)) rv.value = lsRateCalc(r, {distanceKm:N(box.querySelector('#rfF_7').value), weightKg:N(box.querySelector('#rfF_4').value), stops:readStops([])}); });
+  return box;
+}
+function dispatchShipment(id){
+  const s = Store.get('lship', id); if(!s || !lsMgr()) return;
+  const box = formModal('Dispatch ' + s.no, [{k:'mode', label:'Truck', type:'select', opts:[['own', 'Our vehicle'], ['hired', 'Hired truck (sub-contracted)']]},
+    {k:'vehicleId', label:'Vehicle', type:'select', opts:[['', '—']].concat(vehOpts())}, {k:'driverId', label:'Driver', type:'select', opts:[['', '—']].concat(fdList().map(d => [d.id, d.name]))}, {k:'trailer', label:'Trailer / container no.', half:true},
+    {k:'haulier', label:'Hired: haulier', half:true}, {k:'hplate', label:'Hired: plate', half:true}, {k:'hcost', label:'Hired: agreed cost (' + curSym() + ')', type:'number', half:true},
+    {k:'chk', label:'Checks', type:'html', html:'<div id="lsChk" class="m"></div>'}, {k:'override', label:'Admin override reason (only if a safety check fails)', ph:'why it is safe to go'}],
+    {mode:s.hired ? 'hired' : 'own', vehicleId:s.vehicleId || '', driverId:s.driverId || '', trailer:s.trailer || '', haulier:(s.hired || {}).haulier || '', hplate:(s.hired || {}).plate || '', hcost:(s.hired || {}).cost || ''},
+    v => { const o = Object.assign({}, s, {trailer:v.trailer});
+      if(v.mode === 'hired'){ if(!v.haulier) throw new Error('Name the haulier.'); Object.assign(o, {hired:{haulier:v.haulier, plate:v.hplate, cost:N(v.hcost)}, vehicleId:'', driverId:''}); }
+      else { if(!v.vehicleId) throw new Error('Choose the vehicle.'); Object.assign(o, {hired:null, vehicleId:v.vehicleId, driverId:v.driverId}); }
+      const ch = o.hired ? [] : lsChecks(o), block = ch.filter(c => c[0] === 2);
+      if(block.length){ if(!can('admin')) throw new Error('Cannot dispatch: ' + block.map(c => c[1]).join('; ') + '. An admin can override with a reason.');
+        if(!String(v.override || '').trim()) throw new Error('Safety check failed: ' + block.map(c => c[1]).join('; ') + '. Give an override reason to dispatch anyway.');
+        o.override = {by:myName() || '', at:nowIso(), reason:v.override, checks:block.map(c => c[1])}; }
+      o.status = s.status === 'booked' ? 'assigned' : s.status; o.events = lsLog(s, 'assigned', o.hired ? 'Hired: ' + o.hired.haulier : fvShort(fv(o.vehicleId)) + (o.driverId ? ' · ' + (fd(o.driverId) || {}).name : '') + (o.override ? ' · OVERRIDE: ' + o.override.reason : ''));
+      Store.put('lship', o); toast(s.no + ' dispatched.'); renderView(curTab); });
+  const show = () => { const vs = box.querySelector('#rfF_1').value, ds = box.querySelector('#rfF_2').value, hired = box.querySelector('#rfF_0').value === 'hired';
+    const ch = hired ? [] : lsChecks(Object.assign({}, s, {vehicleId:vs, driverId:ds})); box.querySelector('#lsChk').innerHTML = hired ? 'Hired truck — the haulier is responsible for the vehicle.' : ch.length ? ch.map(c => `<div style="color:${c[0] === 2 ? '#b91c1c' : '#b45309'}">${c[0] === 2 ? '⛔' : '⚠'} ${esc(c[1])}</div>`).join('') : (vs ? '✓ All checks passed.' : ''); };
+  ['#rfF_0', '#rfF_1', '#rfF_2'].forEach(q => { const el = box.querySelector(q); if(el) el.addEventListener('change', show); }); show();
+  return box;
+}
+function lsAdvance(id, to){
+  const s = Store.get('lship', id); if(!s) return; const mine = s.driverId && s.driverId === lsMyDriverId();
+  if(!lsMgr() && !mine) return toast('Only the assigned driver or a manager can update this shipment.', true);
+  if(to === 'delivered') return podModal(id);
+  const patch = {status:to, events:lsLog(s, to)};
+  Store.put('lship', Object.assign({}, s, patch)); toast(s.no + ': ' + LS_STATUS[to][0] + '.'); renderView(curTab);
+}
+function podModal(id){
+  const s = Store.get('lship', id); let photo = '';
+  const box = formModal('Proof of delivery — ' + s.no, [{k:'receiver', label:'Received by (name)', req:true}, {k:'note', label:'Condition / remarks', type:'textarea', rows:2},
+    {k:'ph', label:'Photo', type:'html', html:'<div class="field"><label>Photo of signed waybill or goods</label><input type="file" id="lsPodPh" accept="image/*" capture="environment"><div id="lsPodPv" class="m"></div></div>'}], {},
+    v => { const o = Object.assign({}, s, {status:'delivered', pod:{at:nowIso(), receiver:v.receiver, note:v.note || '', photo, by:myName() || ''},
+        stops:(s.stops || []).map(x => x.done ? x : Object.assign({}, x, {done:nowIso()})), events:lsLog(s, 'delivered', 'Received by ' + v.receiver)});
+      Store.put('lship', o); toast(s.no + ' delivered — received by ' + v.receiver + '.'); renderView(curTab); });
+  const inp = box.querySelector('#lsPodPh'); if(inp) inp.onchange = () => { const f = inp.files[0]; if(!f) return; const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => { const sc = Math.min(1, 900 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); let q = 0.7; photo = cv.toDataURL('image/jpeg', q); while(photo.length > 160000 && q > 0.3){ q -= 0.1; photo = cv.toDataURL('image/jpeg', q); }
+      box.querySelector('#lsPodPv').innerHTML = `<img src="${photo}" style="max-width:120px;border-radius:6px;margin-top:6px">`; URL.revokeObjectURL(url); }; img.src = url; };
+  return box;
+}
+function waybillHtml(s){
+  const c = lcust(s.custId) || {}, t = s.vehicleId && fv(s.vehicleId), d = s.driverId && fd(s.driverId), b = (Store.setting().brand || {}), co = (b.companies || [])[0] || {};
+  return `<div style="font-family:Arial,sans-serif;font-size:12px"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0">${esc(co.name || b.short || 'Fleet')}</h2><div>${esc(co.address || '')}</div></div>
+    <div style="text-align:right"><h2 style="margin:0">WAYBILL</h2><div><b>${esc(s.no)}</b></div><div>${esc(fmtDate(s.plannedDate || today()))}</div></div></div><hr>
+    <table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><td><b>Customer</b><br>${esc(c.name || '')}<br>${esc(c.phone || '')}</td><td><b>Reference</b><br>${esc(s.ref || '—')}</td><td><b>Expected delivery</b><br>${esc(s.eta ? fmtDate(s.eta) : '—')}</td></tr>
+    <tr><td colspan="3"><b>Cargo:</b> ${esc(s.cargo || '')}${N(s.qty) ? ' · ' + nf(s.qty) + ' pcs' : ''}${N(s.weightKg) ? ' · ' + nf(s.weightKg) + ' kg' : ''}${N(s.value) ? ' · declared value ' + money(s.value) : ''}</td></tr>
+    ${(s.stops || []).map((x, i) => `<tr><td>${i + 1}. ${x.type === 'pickup' ? 'Pickup' : 'Drop-off'}</td><td colspan="2">${esc(x.place)}${x.contact ? ' · ' + esc(x.contact) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}</td></tr>`).join('')}
+    <tr><td><b>Vehicle</b><br>${s.hired ? esc(s.hired.haulier + ' ' + (s.hired.plate || '')) : esc(t ? fvShort(t) : '—')}${s.trailer ? '<br>Trailer ' + esc(s.trailer) : ''}</td><td><b>Driver</b><br>${esc(d ? d.name : '—')}${d && d.phone ? '<br>' + esc(d.phone) : ''}</td><td><b>Instructions</b><br>${esc(s.notes || '—')}</td></tr></table>
+    <table style="width:100%;margin-top:28px"><tr><td style="width:33%">______________________<br>Loaded by / date</td><td style="width:33%">______________________<br>Driver</td><td>______________________<br>Received in good condition by / date</td></tr></table>
+    ${s.pod ? `<p><b>Delivered</b> ${esc(new Date(s.pod.at).toLocaleString('en-GB'))} — received by ${esc(s.pod.receiver)}${s.pod.note ? ' — ' + esc(s.pod.note) : ''}</p>` : ''}</div>`;
+}
+function shipmentModal(id){
+  const s = Store.get('lship', id); if(!s) return; const mgr = lsMgr(), mine = s.driverId && s.driverId === lsMyDriverId(), p = lsProfit(s), c = lsCosts(s), cu = lcust(s.custId) || {};
+  const nextS = {assigned:'loading', loading:'transit', transit:'delivered'}[s.status];
+  const box = modal(`<h2 style="margin-top:0">🚚 ${esc(s.no)} · ${esc(cu.name || '')}</h2>
+    <p><span class="rf-badge ${(LS_STATUS[s.status] || [])[1] || ''}">${esc((LS_STATUS[s.status] || [s.status])[0])}</span> · ${esc(s.cargo || '')}${s.plannedDate ? ' · ' + esc(fmtDate(s.plannedDate)) : ''}${s.eta ? ' · due ' + esc(fmtDate(s.eta)) : ''}</p>
+    ${(s.stops || []).map((x, i) => `<div class="m">${x.done ? '✓' : '○'} ${i + 1}. ${x.type === 'pickup' ? 'Pickup' : 'Drop'}: ${esc(x.place)}${x.contact ? ' · ' + esc(x.contact) : ''}${x.phone ? ' · <a href="tel:' + esc(x.phone) + '">' + esc(x.phone) + '</a>' : ''}</div>`).join('')}
+    <div class="m">${s.hired ? 'Hired: ' + esc(s.hired.haulier + ' ' + (s.hired.plate || '')) : s.vehicleId ? esc(fvShort(fv(s.vehicleId))) + (s.driverId ? ' · ' + esc((fd(s.driverId) || {}).name || '') : '') : 'Not dispatched'}${s.override ? ' · <b style="color:#b91c1c">dispatched with override</b>' : ''}</div>
+    ${mgr ? `<div class="fl-rem">Charge ${money(p.revenue)} · Costs ${money(p.cost)} (fuel ${money(c.fuel)}${c.tolls ? ', tolls ' + money(c.tolls) : ''}${c.allowance ? ', allowance ' + money(c.allowance) : ''}${c.hired ? ', hired ' + money(c.hired) : ''}) · <b>${p.profit >= 0 ? 'Profit' : 'Loss'} ${money(Math.abs(p.profit))}${p.revenue ? ' (' + nf(p.margin, 0) + '%)' : ''}</b></div>` : ''}
+    ${s.pod ? `<div class="m"><b>Delivered</b> ${esc(new Date(s.pod.at).toLocaleString('en-GB'))} · received by ${esc(s.pod.receiver)}${s.pod.note ? ' · ' + esc(s.pod.note) : ''}</div>${s.pod.photo ? `<img src="${s.pod.photo}" style="max-width:160px;border-radius:6px">` : ''}` : ''}
+    <div class="rf-tools">${nextS && (mgr || mine) ? `<button class="rf-btn green" id="lsNext">${nextS === 'delivered' ? '✓ Delivered (proof)' : '→ ' + LS_STATUS[nextS][0]}</button>` : ''}
+      ${mgr && ['booked', 'assigned'].includes(s.status) ? '<button class="rf-btn" id="lsDisp">Dispatch</button>' : ''}${mgr ? '<button class="rf-btn grey" id="lsWb">Waybill</button><button class="rf-btn grey" id="lsTrk">' + (fcOn() && mode === 'cloud' ? 'Customer link' : 'Send status') + '</button>' : ''}
+      ${mgr && s.status === 'delivered' ? '<button class="rf-btn green" id="lsInv">Mark invoiced</button>' : ''}${mgr && !['delivered', 'invoiced', 'cancelled'].includes(s.status) ? '<button class="rf-btn grey" id="lsEdit">Edit</button>' : ''}
+      ${mgr ? '<button class="rf-btn grey" id="lsCost">Costs</button>' : ''}${mgr && !['invoiced', 'cancelled', 'delivered'].includes(s.status) ? '<button class="rf-btn grey" id="lsCan">Cancel</button>' : ''}<button class="rf-btn grey" id="lsX">Close</button></div>
+    <details><summary class="m">History</summary>${(s.events || []).map(e => `<div class="m">${esc(new Date(e.at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))} · ${esc((LS_STATUS[e.status] || [e.status])[0])} · ${esc(e.by || '')}${e.note ? ' — ' + esc(e.note) : ''}</div>`).join('')}</details>`);
+  const q = x => box.querySelector(x), on = (x, f) => { if(q(x)) q(x).onclick = f; };
+  on('#lsX', closeModal); on('#lsNext', () => { closeModal(); lsAdvance(id, nextS); }); on('#lsDisp', () => { closeModal(); dispatchShipment(id); }); on('#lsEdit', () => { closeModal(); editShipment(id); });
+  on('#lsWb', () => printHtmlDoc(waybillHtml(Store.get('lship', id)), 'Waybill ' + s.no));
+  on('#lsTrk', async () => { let x = Store.get('lship', id);
+    if(!(fcOn() && mode === 'cloud' && Cloud.cfg && Cloud.cfg.url)){ // no server to answer a link: send the status by WhatsApp instead
+      const st = (LS_STATUS[x.status] || [x.status])[0], last = (x.stops || []).at(-1) || {};
+      const msg = `Shipment ${x.no} (${x.cargo || ''}) to ${last.place || ''}: ${st}${x.eta && !x.pod ? ', expected ' + fmtDate(x.eta) : ''}${x.pod ? ', received by ' + x.pod.receiver : ''}.`;
+      if(cu.phone) openWhatsApp(cu.phone, msg); else { try{ await navigator.clipboard.writeText(msg); toast('Status copied — paste it to the customer.'); }catch(e){ toast(msg); } } return; }
+    if(!x.trackToken){ x = Store.put('lship', Object.assign({}, x, {trackToken:lsToken()})); }
+    const url = new URL('../shipment.html', location.href); url.searchParams.set('t', x.trackToken); url.searchParams.set('u', Cloud.cfg.url); url.searchParams.set('k', Cloud.cfg.key);
+    const link = url.href; try{ await navigator.clipboard.writeText(link); toast('Tracking link copied — send it to the customer.'); }catch(e){ toast(link); }
+    if(cu.phone) openWhatsApp(cu.phone, `Your shipment ${x.no} (${x.cargo || ''}): follow it here ${link}`); });
+  on('#lsInv', async () => { const no = await promptText('Invoice number', ''); if(!no) return; const x = Store.get('lship', id); Store.put('lship', Object.assign({}, x, {status:'invoiced', invoiceNo:no, invoicedAt:nowIso(), events:lsLog(x, 'invoiced', 'Invoice ' + no)})); closeModal(); renderView(curTab); });
+  on('#lsCan', async () => { const why = await promptText('Why is it cancelled?', ''); if(!why) return; const x = Store.get('lship', id); Store.put('lship', Object.assign({}, x, {status:'cancelled', events:lsLog(x, 'cancelled', why)})); closeModal(); renderView(curTab); });
+  on('#lsCost', () => { const x = Store.get('lship', id), k = x.costs || {}; closeModal();
+    formModal('Costs — ' + x.no, [{k:'fuelOverride', label:'Fuel (' + curSym() + ') — blank = fuel records for this vehicle during the trip (' + money(lsFuel(x)) + ')', type:'number'}, {k:'tolls', label:'Tolls & levies', type:'number', half:true}, {k:'allowance', label:'Driver allowance', type:'number', half:true},
+      {k:'loading', label:'Loading / offloading', type:'number', half:true}, {k:'other', label:'Other', type:'number', half:true}], k, v => { Store.put('lship', Object.assign({}, Store.get('lship', id), {costs:v})); toast('Costs saved.'); setTimeout(() => shipmentModal(id), 60); }); });
+  return box;
+}
+
+/* ---------- reports ---------- */
+function lsReport(days){
+  const from = addDays(today(), -(days || 30)), S = Store.list('lship').filter(s => s.status !== 'cancelled' && String(s.plannedDate || s.createdAt || '').slice(0, 10) >= from);
+  const done = S.filter(s => ['delivered', 'invoiced'].includes(s.status)), onTime = done.filter(s => !s.eta || String((s.pod || {}).at || '').slice(0, 10) <= s.eta).length;
+  const tot = done.reduce((a, s) => { const p = lsProfit(s); a.rev += p.revenue; a.cost += p.cost; return a; }, {rev:0, cost:0});
+  const by = (keyFn, nameFn) => { const m = new Map(); done.forEach(s => { const k = keyFn(s); if(!k) return; const p = lsProfit(s), x = m.get(k) || {name:nameFn(s), n:0, rev:0, cost:0}; x.n++; x.rev += p.revenue; x.cost += p.cost; m.set(k, x); }); return [...m.values()].sort((a, b) => b.rev - a.rev); };
+  return {count:S.length, delivered:done.length, onTimePct:done.length ? onTime / done.length * 100 : 0, rev:tot.rev, cost:tot.cost, profit:tot.rev - tot.cost,
+    byCustomer:by(s => s.custId, s => (lcust(s.custId) || {}).name || '—'), byRoute:by(s => { const a = (s.stops || [])[0], b = (s.stops || []).at(-1); return a && b ? a.place + ' → ' + b.place : ''; }, s => (s.stops || [])[0].place + ' → ' + (s.stops || []).at(-1).place),
+    byVehicle:by(s => s.vehicleId || (s.hired ? 'hired:' + s.hired.haulier : ''), s => s.vehicleId ? fvShort(fv(s.vehicleId)) : 'Hired: ' + s.hired.haulier),
+    unpaid:Store.list('lship').filter(s => s.status === 'delivered').length};
+}
+
+/* ---------- the Logistics tab ---------- */
+let lsFilter = 'active';
+function renderLogistics(){
+  const v = $('view-flogistics'); if(!v) return;
+  if(!lsOn()){ v.innerHTML = '<div class="card"><h2 class="red">🚚 LOGISTICS</h2><p>Logistics is a paid add-on: orders, dispatch with safety checks, waybills, proof of delivery and profit per trip.</p><p class="rf-note">See Setup → Subscriptions &amp; licences, or contact Robotik Fix · WhatsApp 0803 251 6258.</p></div>'; return; }
+  const mgr = lsMgr(), myId = lsMyDriverId(), sg = mgr ? (segState.flogistics || 'board') : 'mine';
+  const bar = mgr ? seg('flogistics', [['board', '🚚 Shipments'], ['customers', 'Customers'], ['rates', 'Rates'], ['report', '📊 Report']], sg) : '';
+  const row = s => { const cu = lcust(s.custId) || {}, a = (s.stops || [])[0] || {}, b = (s.stops || []).at(-1) || {}, p = lsProfit(s), late = s.eta && lsActive(s) && daysTo(s.eta) < 0;
+    return `<div class="rf-row" data-ls="${esc(s.id)}" style="cursor:pointer"><div class="t"><span>${esc(s.no)} · ${esc(cu.name || '')}</span><span class="rf-badge ${(LS_STATUS[s.status] || [])[1] || ''}">${esc((LS_STATUS[s.status] || [s.status])[0])}</span></div>
+      <div class="m">${esc(a.place || '')} → ${esc(b.place || '')}${(s.stops || []).length > 2 ? ' (' + (s.stops.length) + ' stops)' : ''} · ${esc(s.cargo || '')}${s.vehicleId ? ' · ' + esc(fvShort(fv(s.vehicleId))) : s.hired ? ' · hired' : ''}${mgr && N(s.revenue) ? ' · ' + money(s.revenue) + (['delivered', 'invoiced'].includes(s.status) ? ' (' + (p.profit >= 0 ? '+' : '−') + money(Math.abs(p.profit)) + ')' : '') : ''}${late ? ' · <b style="color:#b91c1c">late</b>' : ''}</div></div>`; };
+  let h = '';
+  if(sg === 'mine'){
+    const M = lships().filter(s => s.driverId && s.driverId === myId && !['invoiced', 'cancelled'].includes(s.status));
+    h = `<p class="rf-note">Your deliveries. Tap one to record loading, departure and delivery with proof.</p>${M.map(row).join('') || '<p class="rf-note">No deliveries assigned to you.</p>'}`;
+  } else if(sg === 'board'){
+    const S = lships(), f = segState.flsFilter || 'active', list = S.filter(s => f === 'active' ? !['invoiced', 'cancelled'].includes(s.status) && s.status !== 'delivered' : f === 'delivered' ? s.status === 'delivered' : true).slice(0, 80);
+    const late = S.filter(s => lsActive(s) && s.eta && daysTo(s.eta) < 0).length;
+    h = `${fleetKpis([['Booked', S.filter(s => s.status === 'booked').length], ['On the road', S.filter(s => ['loading', 'transit'].includes(s.status)).length], ['Late', late, late ? 'neg' : ''], ['To invoice', S.filter(s => s.status === 'delivered').length]])}
+      <div class="rf-tools"><button class="rf-btn green big" id="lsNew">＋ New shipment</button></div>
+      <div class="rf-seg">${[['active', 'Open'], ['delivered', 'To invoice'], ['all', 'All']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-lsf="${k}">${l}</button>`).join('')}</div>
+      ${list.map(row).join('') || '<p class="rf-note">No shipments here.</p>'}`;
+  } else if(sg === 'customers'){
+    h = `<div class="rf-tools"><button class="rf-btn green" id="lsCNew">＋ Customer</button></div>${Store.list('lcust').sort((a, b) => String(a.name).localeCompare(String(b.name))).map(c => { const n = Store.list('lship').filter(s => s.custId === c.id).length;
+      return `<div class="rf-row" data-lc="${esc(c.id)}" style="cursor:pointer"><div class="t"><span>${esc(c.name)}</span><span class="rf-note">${n} shipment(s)</span></div><div class="m">${esc([c.contact, c.phone, c.terms ? 'pays in ' + c.terms + ' days' : ''].filter(Boolean).join(' · '))}</div></div>`; }).join('') || '<p class="rf-note">No customers yet.</p>'}`;
+  } else if(sg === 'rates'){
+    h = `<div class="rf-tools"><button class="rf-btn green" id="lsRNew">＋ Rate card</button></div>${Store.list('lrate').map(r => `<div class="rf-row" data-lr="${esc(r.id)}" style="cursor:pointer"><div class="t"><span>${esc(r.name)}</span><span>${money(r.amount)} ${esc(RATE_BASIS[r.basis] || '')}</span></div><div class="m">${esc(r.custId ? (lcust(r.custId) || {}).name || '' : 'All customers')}${r.from ? ' · ' + esc(r.from) + ' → ' + esc(r.to || '') : ''}</div></div>`).join('') || '<p class="rf-note">No rate cards yet.</p>'}`;
+  } else {
+    const R = lsReport(30), tbl = (title, L) => L.length ? `<h3 class="fl-h3">${title}</h3><table class="rf-table"><tr><th></th><th>Trips</th><th>Charges</th><th>Profit</th></tr>${L.slice(0, 10).map(x => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td>${money(x.rev)}</td><td style="color:${x.rev - x.cost >= 0 ? '#047857' : '#b91c1c'}">${money(x.rev - x.cost)}</td></tr>`).join('')}</table>` : '';
+    h = `<p class="rf-note">Last 30 days · delivered and invoiced shipments.</p>${fleetKpis([['Shipments', R.count], ['Delivered', R.delivered], ['On time', nf(R.onTimePct, 0) + '%', R.onTimePct < 85 && R.delivered ? 'neg' : ''], ['Charges', money(R.rev)], ['Profit', money(R.profit), R.profit < 0 ? 'neg' : '']])}
+      ${tbl('By customer', R.byCustomer)}${tbl('By route', R.byRoute)}${tbl('By truck', R.byVehicle)}${R.unpaid ? `<p><b>${R.unpaid}</b> delivered shipment(s) not invoiced yet.</p>` : ''}`;
+  }
+  v.innerHTML = `<div class="card"><h2 class="red">🚚 LOGISTICS</h2>${bar}${h}</div>`;
+  if($('lsNew')) $('lsNew').onclick = () => editShipment(); if($('lsCNew')) $('lsCNew').onclick = () => editLCust(); if($('lsRNew')) $('lsRNew').onclick = () => editLRate();
+  bind(v, '[data-ls]', 'click', el => shipmentModal(el.dataset.ls)); bind(v, '[data-lc]', 'click', el => editLCust(el.dataset.lc)); bind(v, '[data-lr]', 'click', el => editLRate(el.dataset.lr));
+  bind(v, '[data-lsf]', 'click', el => { segState.flsFilter = el.dataset.lsf; renderLogistics(); });
+}
+
+if(FLEET){
+  TABS.splice(TABS.findIndex(t => t[0] === 'fvehicles'), 0, ['flogistics', '🚚 Logistics']); NEW_VIEWS.push('flogistics'); segState.flogistics = 'board';
+  ROLE_SAMPLES.push({name:'Dispatcher', base:'cashier', tabs:['flogistics', 'fvehicles', 'fdrivers', 'ftracking', 'ffuel']});
+  renderView = (orig => function(v){ if(v === 'flogistics'){ ensureLists(); try{ return renderLogistics(); }catch(e){ console.error(e); } } return orig.apply(this, arguments); })(renderView);
+  // the tab shows only with a licence; drivers see it only when they have deliveries
+  tabAllowed = (orig => function(k){ if(k === 'flogistics'){ if(!lsOn()) return false; if(!lsMgr()){ const id = lsMyDriverId(); if(!id || !Store.list('lship').some(s => s.driverId === id && !['invoiced', 'cancelled'].includes(s.status))) return false; } } return orig.apply(this, arguments); })(tabAllowed);
+  listeners.push(kinds => { if(kinds.includes('*') || kinds.includes('lship')){ try{ applyProfileUI(); }catch(e){} } if(curTab === 'flogistics' && (kinds.includes('*') || kinds.some(k => ['lship', 'lcust', 'lrate', 'truck', 'fdriver', 'ffuel'].includes(k)))) renderLogistics(); });
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); if(!lsOn() || !lsMgr()) return out; try{
+      const late = Store.list('lship').filter(s => lsActive(s) && s.eta && daysTo(s.eta) < 0); if(late.length) out.push({sev:2, icon:'🚚', text:`${late.length} shipment(s) late: ${late.slice(0, 3).map(s => s.no).join(', ')}`, act:['lsb', '']});
+      const inv = Store.list('lship').filter(s => s.status === 'delivered' && daysTo(String((s.pod || {}).at || '').slice(0, 10)) < -3); if(inv.length) out.push({sev:1, icon:'🧾', text:`${inv.length} delivered shipment(s) not invoiced after 3 days`, act:['lsb', '']});
+    }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+  bindAlertActs = (orig => function(v){ orig.apply(this, arguments); bind(v, '[data-fact="lsb"]', 'click', () => showTab('flogistics')); })(bindAlertActs);
+  ACT_BTN.lsb = 'Logistics';
+}
+Object.assign(window.RF = window.RF || {}, {lsOn, lsChecks, lsProfit, lsCosts, lsReport, lsRateCalc, editShipment, dispatchShipment, shipmentModal, lsAdvance, podModal, waybillHtml, renderLogistics});
 
 })();
 </script>

@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 10.2 — Pricing &amp; Plans, Licences and Logistics</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Release 10.2 — Pricing &amp; Plans, Licences and Logistics</h1><p class="v">Workshop (HQ) and both Fleet Manager apps · December 2026 · for Robotik Fix HQ and company admins</p>
+<h2>1. Robotik HQ sets every price</h2>
+<p>The Workshop app has a new <b>💳 Plans</b> tab for admins. No price is fixed inside any app: HQ keeps one price list and publishes it.</p>
+<table><tr><th>Part</th><th>What HQ sets</th></tr>
+<tr><td>Plans</td><td>Name, included licences (Logistics, AI Fleet Agent, GPS map, In-house workshop, Enterprise), limits (vehicles, users, AI proposals, shipments a month), monthly and yearly price in each currency.</td></tr>
+<tr><td>Products &amp; add-ons</td><td>Pricing pattern: flat, per vehicle, per user, per use, or tiered by vehicles; one-off setup fee; free or hidden.</td></tr>
+<tr><td>Currencies, trial, grace</td><td>Currency list (first is the main one), trial days for new add-ons, grace days after a licence ends (default 7).</td></tr>
+<tr><td>Promo codes</td><td>Percentage off, with an end date.</td></tr></table>
+<p><b>Publish prices</b> writes the list to the Fleet Cloud (with a price history and a note) and to the public HQ settings for phones without the cloud. New prices apply to new subscriptions and renewals, never in the middle of a paid period.</p>
+<h2>2. Licences</h2>
+<p><b>Fleet Cloud and enterprise servers:</b> HQ grants or extends a licence per organisation (Plans → Licences). The database enforces it: without a Logistics licence, no one — not even the organisation's admin — can save logistics records.</p>
+<p><b>Phones without the cloud:</b> HQ makes a <b>licence code</b> (Plans → Offline codes). The code is signed with Robotik's private key, works only for that installation's fleet code and cannot be edited. The signing key never leaves the HQ admin's device: export a backup and keep it safe.</p>
+<p>When a licence ends, the feature keeps working through the grace period (marked “renew now”), then switches off. Records are never deleted.</p>
+<h2>3. Subscriptions screen for organisations</h2>
+<p>Fleet Manager → Setup → <b>💳 Subscriptions &amp; licences</b> shows current licences, HQ's plans and add-ons in the organisation's currency, and lets the admin request a plan (sent to HQ's Requests list on the cloud, or by WhatsApp to 0803 251 6258 offline) and paste a licence code. HQ marks requests “payment link sent”, then “Paid → grant”. AI Fleet Agent monthly charges are paid to Robotik through this route.</p>
+<h2>4. Logistics (licensed add-on) — Fleet Manager Nigeria and Global</h2>
+<table><tr><th>Area</th><th>What it does</th></tr>
+<tr><td>Shipments</td><td>Customer, cargo, weight, value, several pickups and drop-offs in order, expected delivery, freight charge from a rate card (per trip, km, tonne or drop) or agreed price. Waybill numbers WB-YYMM001.</td></tr>
+<tr><td>Dispatch checks</td><td>Before a truck leaves: vehicle status, unfixed defects, expired papers, off-the-road records, driver licence (all block), overdue service and double-booking (warn). Only an admin can override a block, with a reason that stays in the history.</td></tr>
+<tr><td>Hired trucks</td><td>Sub-contracted haulier, plate and agreed cost.</td></tr>
+<tr><td>Drivers</td><td>See only their own deliveries; record loading, departure and delivery with the receiver's name, remarks and a photo of the signed waybill.</td></tr>
+<tr><td>Money</td><td>Profit per shipment: charge minus fuel bought for that truck during the trip (or a typed figure), tolls, allowance, loading, other and hired-truck cost. Mark invoiced with the invoice number.</td></tr>
+<tr><td>Customers</td><td>Printed waybill with signature lines. On the Fleet Cloud, a private tracking link (shipment.html) shows status, stops, expected delivery and, with Full tracking, the last position. Offline, “Send status” sends a WhatsApp update.</td></tr>
+<tr><td>Report</td><td>30 days: shipments, delivered, on-time %, charges, profit by customer, route and truck; deliveries not yet invoiced. Alerts for late shipments and deliveries not invoiced after 3 days.</td></tr></table>
+<p>New sample role: <b>Dispatcher</b> (Logistics, Vehicles, Drivers, Tracking, Fuel).</p>
+<h2>5. Fix</h2>
+<p>Global Fleet Manager: Home could freeze when a fleet code had been saved on the phone. Fixed.</p>
+<h2>6. Database update</h2>
+<p>Run <code>fleet-cloud-10.2.sql</code> on the Robotik Fleet Cloud after the 10.1 scripts. It adds the price catalogue, licences, subscription requests, the logistics write and read rules and the public shipment link. The AI agent script now also checks for an AI Fleet Agent licence.</p>
+</body></html>
