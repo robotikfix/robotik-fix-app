@@ -1,5 +1,5 @@
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
-const CACHE_NAME = 'robotik-garage-v10-2';
+const CACHE_NAME = 'robotik-garage-v10-2-1';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');

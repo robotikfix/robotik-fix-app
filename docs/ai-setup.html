@@ -8,7 +8,10 @@
 <li>Open a terminal (Command Prompt on Windows) and run <code>ollama pull phi4-mini</code> (about 2.5 GB, once).</li></ol>
 <h2>2. Allow the Robotik app to talk to it</h2>
 <p>Set the environment variable <code>OLLAMA_ORIGINS</code> to <code>https://robotikfix.github.io</code> exactly (not *), then restart Ollama. Keep Ollama on this computer only — never open its port to the internet.</p>
-<h2>3. Use it</h2>
+<h2>3. Server address (optional)</h2>
+<p>The assistant uses <code>http://localhost:11434</code> unless you change it. If Ollama runs on another port on this computer (for example <code>OLLAMA_HOST=127.0.0.1:11500</code>), open the assistant → <b>Local AI on this computer</b> → <b>Local AI server address</b>, type <code>http://localhost:11500</code> and press <b>Check connection</b>. The address is saved on this device only.</p>
+<p>Only addresses on this computer (<code>localhost</code> or <code>127.0.0.1</code>) are accepted: the app's security policy allows nothing else, and browsers block plain-http calls to other machines from the https app. To use Ollama on another office machine, forward it to this computer (for example <code>ssh -L 11434:localhost:11434 user@ai-pc</code>), or run the self-hosted kit and add that server to its security policy. Never expose Ollama to the internet; it has no password.</p>
+<h2>4. Use it</h2>
 <ol><li>Open the Robotik app in Chrome or Edge on that computer and sign in as a manager or admin.</li>
 <li>Home → <b>✦ AI assistant</b> → How to answer: <b>Local AI on this computer</b>.</li>
 <li>Tick the box to let it read your records for this session, then ask. If the browser asks to allow access to local devices, allow it.</li></ol>

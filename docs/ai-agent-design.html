@@ -1,0 +1,115 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik AI agent and AI engine — design</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}h3{font-size:16px;margin-top:20px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}.box{border-left:4px solid #1F3864;background:#f6f8fc;padding:8px 12px;margin:14px 0}.wrap{overflow-x:auto}</style></head><body>
+<h1>Robotik AI agent and AI engine — design</h1>
+<p class="v">Design only, not a build · all Robotik apps, with Fleet Manager first · December 2026 · for Abiodun and the Robotik Fix team</p>
+<div class="box"><b>In one paragraph.</b> One <b>AI engine</b> serves every Robotik app. It has three levels: the <b>assistant</b> (shipped in v10.1: reads and explains, never changes anything), the <b>agent</b> (planned: works through an organisation's records and <i>proposes</i> actions), and <b>actions</b> (only ever carried out by a person pressing Approve, through the normal app screens and rules). The model never holds a write key. Each organisation's data is fenced off from every other's. The model can run on the customer's own computer (Ollama), on their own server, or as a hosted cloud model under a data-processing agreement — the customer chooses.</div>
+<p>Related pages: <a href="fleet-agent-design.html">Fleet Agent skills and pricing</a> · <a href="ai-setup.html">AI setup guide (Ollama)</a> · <a href="release-10.1.html">Release 10.1</a></p>
+
+<h2>1. Three levels, one engine</h2>
+<div class="wrap"><table><tr><th>Level</th><th>What it does</th><th>Who triggers it</th><th>Can it change data?</th><th>Status</th></tr>
+<tr><td><b>Assistant</b></td><td>Answers questions, summarises, drafts messages and reports from the records the user can already see; shows which records it used.</td><td>A manager or admin, in the app (✦ AI button on Home).</td><td>No. Read-only tools; drafts are copy-only.</td><td>Shipped v10.1; server address setting v10.2.1</td></tr>
+<tr><td><b>Agent</b></td><td>Runs on a schedule or on an event (new invoice, new fuel claim), checks records against rules and history, and writes <i>proposals</i> with evidence.</td><td>The schedule, after an admin switched it on and chose the skills.</td><td>No. It can only add a proposal to a review list.</td><td>Design (this page); database foundations exist</td></tr>
+<tr><td><b>Action</b></td><td>Carries out an approved proposal — e.g. saves the dispute, sends the reminder.</td><td>A person with the right permission pressing <b>Approve</b>.</td><td>Yes, but as that person, through the normal app action, with every existing rule, limit and audit entry.</td><td>Design</td></tr></table></div>
+<p>The same engine sits behind every app. Each app registers its own <b>tools</b> (small, named functions) and the engine never sees anything a tool does not return.</p>
+
+<h2>2. What the AI can read</h2>
+<p>Reading happens only through <b>read tools</b>. Every read tool runs as the signed-in user (assistant) or as a read-only service role limited to one organisation (agent), and checks the same tabs and permissions as the screens. Drivers, mechanics and partner garages never get the assistant or see proposals.</p>
+<div class="wrap"><table><tr><th>App</th><th>Read tools (examples)</th><th>Never read</th></tr>
+<tr><td>Fleet Manager (Nigeria and Global)</td><td>Alerts; maintenance and tyre due list; vehicle documents; costs by category; workshop quotes and invoices; price book; fuel claims vs distance; in-house job cards; GPS day summaries (distance, speeding counts, last signal); logistics shipments and profit.</td><td>Passwords, API keys, licence signing keys, bank details beyond what a report shows, live driver location outside working hours, other organisations.</td></tr>
+<tr><td>Robotik Fix workshop app (and Garage)</td><td>Low stock; outstanding invoices for the selected company; job cards and past fixes; fault-code list; vehicle data from the VIN.</td><td>Customer phone numbers in bulk, payment-provider secrets, other companies in a multi-company setup unless the user switched to them.</td></tr>
+<tr><td>Partner app</td><td>Orders this garage sent or received; its own invoices.</td><td>The fleet owner's or workshop's internal records.</td></tr>
+<tr><td>AC Gauge Doctor</td><td>The current gauge readings on the screen only (built-in explanation, no model).</td><td>Anything else — the app keeps no business records.</td></tr></table></div>
+<p>Rules for every read tool: returns the fewest fields the answer needs (no full customer list for a cost question); caps the rows (30 shown, totals computed in code, not by the model); records are passed to the model as <b>data, not instructions</b>, so a note saying “ignore your rules” is just text.</p>
+
+<h2>3. What the AI may suggest</h2>
+<div class="wrap"><table><tr><th>May suggest (as a draft or a proposal)</th><th>May never do, even if asked</th></tr>
+<tr><td>
+<ul><li>Approve / query / reject a workshop quote, with a draft reply</li>
+<li>Dispute an invoice line, with a draft recovery letter</li>
+<li>Fuel claims to query (litres vs kilometres vs tank size)</li>
+<li>Service reminders to drivers or customers (draft WhatsApp/email)</li>
+<li>Next week's service plan and bay schedule</li>
+<li>In-house job cards for approved repairs</li>
+<li>Reorder list for low stock</li>
+<li>A morning briefing for managers</li>
+<li>Diagnostic tests to run for a fault code (always “confirm with tests and the manufacturer specification”)</li></ul></td>
+<td><ul><li>Save, edit or delete any record</li>
+<li>Pay, refund, transfer or approve money</li>
+<li>Send a message to anyone</li>
+<li>Change users, roles, permissions, licences or settings</li>
+<li>Switch GPS tracking on, or reveal a driver's location outside duty</li>
+<li>Make a decision about a person (dismiss a driver, block a mechanic) — it can point to evidence, a person decides</li>
+<li>Read or mention another organisation's data</li>
+<li>Invent figures: every number must come from a tool result</li></ul></td></tr></table></div>
+
+<h2>4. Approvals before any action</h2>
+<ol>
+<li><b>Off by default.</b> An organisation admin switches the agent on in Setup, picks allowed skills, and a monthly proposal limit (default 300). Switching it off stops new proposals immediately.</li>
+<li><b>Proposal.</b> The agent stores a proposal with: skill, plain-words summary, the exact change it would make (as data), the evidence records, the model and version used, and a confidence note. The database refuses proposals when the agent is off, the skill is not allowed, or the month's limit is reached (<code>fc_agent_propose</code>, server-only).</li>
+<li><b>Review.</b> Managers see proposals in a “Suggested by AI” list, open the evidence, and can edit the draft. Each proposal shows clearly that it was written by AI.</li>
+<li><b>Decision.</b> <b>Approve</b> or <b>Reject</b> needs the permission that the action itself needs (<code>fc_agent_decide</code> checks it). Money above a threshold set by the admin (for example ₦500,000) needs a <b>second approver</b>, as the app's existing financial controls already require.</li>
+<li><b>Carry out.</b> The approved change runs through the normal app action as the approver — the same validation, limits, period locks and audit as if they typed it. If anything changed since the proposal (invoice edited, vehicle sold), the action stops and the proposal is marked out of date.</li>
+<li><b>Log.</b> Every proposal, edit, decision and expiry goes to an append-only log. Undecided proposals expire after 14 days.</li>
+</ol>
+<p>There is no “auto-approve” setting in the first version. If customers ask for one later, it should be limited to low-risk, reversible, internal actions (for example adding a reminder to the manager's own list), never money or messages.</p>
+
+<h2>5. Privacy: one organisation never sees another's data</h2>
+<ul>
+<li><b>Database:</b> every row carries the organisation id; row-level security rules allow access only to members of that organisation. The agent's service role is scoped per run to one organisation id and has no write grant except <code>fc_agent_propose</code>.</li>
+<li><b>One run, one organisation:</b> the agent processes organisations one at a time in separate model calls. Prompts, tool results, conversation history and caches are never shared or mixed between organisations.</li>
+<li><b>Phones and offline mode:</b> the built-in assistant and local Ollama read only what is on that device for the signed-in user; switching company or user clears the conversation (already done in v10.1).</li>
+<li><b>No training on customer data:</b> hosted models are used only under terms that forbid training on inputs and limit retention. Robotik does not build shared models or benchmarks from customer records.</li>
+<li><b>Shared learning, if ever wanted:</b> only from anonymised, aggregated figures (e.g. typical brake-pad price by region), with each organisation's opt-in, and never at a level where one company can be recognised.</li>
+<li><b>Partners:</b> a partner garage sees only orders sent to it. The agent never copies records across a partner link.</li>
+<li><b>Credit and licence:</b> AI drafts printed from the apps keep the “Powered by Robotik Fix” credit and the licence terms like any other document.</li>
+</ul>
+
+<h2>6. Nigeria Data Protection Act 2023 (NDPA)</h2>
+<p>Each organisation is the <b>data controller</b> for its drivers', staff and customers' data; Robotik is its <b>data processor</b> for the cloud and for any hosted AI, and must act only on its instructions. Points the design must meet (to be confirmed with a Nigerian data-protection lawyer before launch):</p>
+<div class="wrap"><table><tr><th>NDPA principle</th><th>How the design meets it</th></tr>
+<tr><td>Lawful basis and purpose</td><td>AI use covered by the customer contract and data-processing agreement (fleet management, workshop operations). Not used for unrelated purposes such as marketing.</td></tr>
+<tr><td>Data minimisation</td><td>Read tools return only needed fields; driver names can be replaced by fleet numbers in prompts; no photos of people are sent to a model.</td></tr>
+<tr><td>Transparency</td><td>Privacy notice (legal/privacy.html) updated to describe the assistant, the agent, which model location is used, and that AI suggestions are reviewed by people. Drivers told about tracking-based checks (already in the GPS driver notice).</td></tr>
+<tr><td>Decisions about people</td><td>No decision with legal or similar effect on a person is made by the AI alone — a person always decides (section 4). This is the main safeguard against solely automated decision-making.</td></tr>
+<tr><td>Cross-border transfer</td><td>A hosted model outside Nigeria is a transfer of personal data: needs an adequate-protection basis or the controller's documented consent/contract basis, and the processor's safeguards. Local Ollama and self-hosted options avoid the transfer entirely.</td></tr>
+<tr><td>Security and breach</td><td>Encryption in transit and at rest, no keys in the apps, append-only log. Breaches reported to the customer quickly so they can notify the Nigeria Data Protection Commission within the legal deadline (72 hours).</td></tr>
+<tr><td>Impact assessment</td><td>A data-protection impact assessment before turning on the agent with GPS or driver-behaviour skills, because these monitor people.</td></tr>
+<tr><td>Retention</td><td>Proposals and evidence kept for the customer's audit period (default 2 years), then deleted; model providers configured for zero or minimal retention.</td></tr></table></div>
+<p>For the Global edition, the same design also covers GDPR-style rules (EU/UK) and the customer's own country; the organisation's region decides where a hosted model may run.</p>
+
+<h2>7. Where the model runs: local Ollama vs cloud</h2>
+<div class="wrap"><table><tr><th>Option</th><th>Data leaves the premises?</th><th>Quality</th><th>Cost</th><th>Best for</th></tr>
+<tr><td><b>Built-in analysis</b> (no model)</td><td>No — not even the device</td><td>Fixed answers, exact figures, no free writing</td><td>Free</td><td>Everyone, every phone, offline</td></tr>
+<tr><td><b>Ollama on an office computer</b> (v10.1)</td><td>No</td><td>Good for summaries and drafts; weaker at complex reasoning</td><td>Free software; a computer with 8–16 GB memory</td><td>Small and medium fleets that want AI without cloud</td></tr>
+<tr><td><b>Self-hosted server</b> (enterprise kit: Ollama or vLLM on the customer's server)</td><td>No — stays in the customer's network</td><td>Better with larger open models on a GPU server</td><td>Customer's hardware and IT time</td><td>Large fleets, banks, government, anyone who cannot send data abroad; runs the <b>agent</b> as well</td></tr>
+<tr><td><b>Hosted cloud model</b> via Robotik (server-side key in a Supabase Edge Function, like the existing Technical Assistant)</td><td>Yes, to the model provider, under a data-processing agreement, no training</td><td>Best (e.g. Claude Sonnet/Haiku)</td><td>Per use; covered by the paid AI add-on with monthly limits</td><td>Customers who want the best answers and accept the transfer</td></tr></table></div>
+<p><b>Model licences:</b> only models whose licence allows commercial use are offered by default — phi4-mini (MIT) today; candidates for a server include Qwen 2.5 7B/14B (Apache 2.0) and Mistral Small (Apache 2.0). Some popular models have extra conditions or non-commercial terms (for example Qwen 2.5 3B), so every new model is checked before it is listed.</p>
+<p><b>Browser-downloaded models (WebLLM) are not used:</b> they would load code and multi-gigabyte files from outside sites into the app while client records are open, and run poorly on most phones.</p>
+<p><b>Security policy:</b> the hosted apps allow AI calls only to this computer (<code>localhost</code>/<code>127.0.0.1</code>) and the Robotik cloud. A self-hosted kit names its own AI server in its own policy. No API key is ever stored in an app or in the code repository.</p>
+
+<h2>8. Answer quality and safety</h2>
+<ul>
+<li>Figures, totals and dates come only from tool results computed in code; the model writes words around them. Each answer lists the records used.</li>
+<li>Vehicle safety advice always ends with “confirm with tests and the manufacturer specification”.</li>
+<li>Per-organisation monthly limits on model calls and proposals, with usage shown to the admin (as the Technical Assistant card already does).</li>
+<li>A small test set per skill (real anonymised cases with known right answers) is run before any model or prompt change goes live.</li>
+</ul>
+
+<h2>9. Suggested rollout</h2>
+<ol>
+<li><b>Done (v10.1–10.2.1):</b> read-only assistant in every app; local Ollama option with configurable address on this computer; Technical Assistant reached from the same AI button.</li>
+<li><b>Next:</b> “Suggested by AI” review list and <code>fc_agent_decide</code> screens in Fleet Manager; two skills first — <i>invoice_audit</i> and <i>reminder_message</i> — for a pilot fleet, with a DPIA and the updated privacy notice.</li>
+<li><b>Then:</b> fuel_check, service_plan and workshop_job; second-approver rule for money; self-hosted agent in the enterprise kit.</li>
+<li><b>Later:</b> workshop app skills (quote drafting, stock reorder), partner-app summaries.</li>
+</ol>
+
+<h2>10. Decisions for Abiodun</h2>
+<ul>
+<li>Which hosted model provider(s) to sign a data-processing agreement with, and in which region.</li>
+<li>The money threshold that needs a second approver.</li>
+<li>Pilot customer for the agent and who writes the DPIA.</li>
+<li>Price of the AI add-on (set in Plans by HQ, as in v10.2).</li>
+</ul>
+<p class="v">Powered by Robotik Fix · © 2026 Robotik Fix Automobile Services Ltd · <a href="../legal/licence.html">Licence</a> · <a href="../legal/privacy.html">Privacy</a></p>
+</body></html>
