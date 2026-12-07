@@ -7,6 +7,8 @@ const fs = require('fs');
   const errors = [];
   const step = async (name, fn) => { try{ await fn(); console.log('✓', name); }catch(e){ console.log('✗', name, e.message.split('\n')[0]); errors.push(name + ': ' + e.message.split('\n')[0]); } };
   for(const [ed, base] of [['main', 'http://localhost:8080/'], ['partner', 'http://localhost:8080/partner/'], ['fleet-global', 'http://localhost:8080/fleet-global/']]){
+    // v10.1 In-house Workshop update: the Fleet Manager caches moved to v10-2-1-1 (app version unchanged)
+    const cv = ed === 'fleet-global' ? 'v10-2-1-1' : 'v10-2-1', cre = new RegExp(cv + '$');
     const ctx = await browser.newContext(); const p = await ctx.newPage();
     await step(ed + ': manifest valid and every icon loads', async () => {
       await p.goto(base + 'index.html'); await p.waitForTimeout(800);
@@ -18,8 +20,8 @@ const fs = require('fs');
     await step(ed + ': service worker installs and controls the page', async () => {
       await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(1000);
       const ok = await p.evaluate(() => !!navigator.serviceWorker.controller); if(!ok) throw new Error('not controlled');
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-2-1$/.test(k))) throw new Error(keys.join());
-      const cached = await p.evaluate(async () => { const c = await caches.open((await caches.keys()).find(k => /v10-2-1$/.test(k))); return (await c.keys()).map(r => new URL(r.url).pathname); });
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => cre.test(k))) throw new Error(keys.join());
+      const cached = await p.evaluate(async cv => { const c = await caches.open((await caches.keys()).find(k => k.endsWith(cv))); return (await c.keys()).map(r => new URL(r.url).pathname); }, cv);
       for(const f of ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png']) if(!cached.some(u => u.endsWith(f))) throw new Error('not cached: ' + f);
     });
     await step(ed + ': opens with no internet', async () => {
@@ -29,10 +31,10 @@ const fs = require('fs');
     });
     await step(ed + ': a new release replaces the old cache', async () => {
       const file = require('path').resolve(__dirname, '..') + '/' + (ed === 'main' ? '' : ed + '/') + 'sw.js', orig = fs.readFileSync(file, 'utf8');
-      fs.writeFileSync(file, orig.replace(/v10-2-1'/, "v10-3'"));
+      fs.writeFileSync(file, orig.replace(cv + "'", "v10-3'"));
       try{ await p.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); }); await p.waitForTimeout(2500); }
       finally{ fs.writeFileSync(file, orig); }
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-3$/.test(k)) || keys.some(k => /v10-2-1$/.test(k))) throw new Error(keys.join());
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-3$/.test(k)) || keys.some(k => cre.test(k))) throw new Error(keys.join());
     });
     await ctx.close();
   }

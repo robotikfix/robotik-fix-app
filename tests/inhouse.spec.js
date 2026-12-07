@@ -52,6 +52,9 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   await step('work done, then a fleet manager closes it: one service record with the full in-house cost', async () => {
     await F.evaluate(id => RF.ijobModal(id), jid); await F.waitForTimeout(200); await F.click('#ijDone'); await F.waitForTimeout(200); await F.fill('#rfF_0', 'Replaced front pads'); await F.click('#rfMs'); await F.waitForTimeout(300);
     await F.evaluate(id => RF.ijobModal(id), jid); await F.waitForTimeout(200); await F.click('#ijClose'); await F.waitForTimeout(300);
+    // v10.1: no approval on the job yet → the approval policy asks for an approving officer, then the sign-off form
+    await F.fill('#apN', 'Fleet Manager'); await F.check('#apOk'); await F.click('#apGo'); await F.waitForTimeout(300);
+    await F.fill('#rfF_0', 'Fleet Manager'); await F.click('#rfMs'); await F.waitForTimeout(300);
     const r = await F.evaluate(id => { const j = RF.Store.get('fijob', id), s = RF.Store.get('fservice', j.serviceId); return [j.status, s && s.vendor, s && s.cost, s && s.labourHours, s && s.type, s && (s.lines || []).length, RF.Store.list('fservice').length]; }, jid);
     if(r[0] !== 'closed' || r[1] !== 'In-house' || r[2] !== 18800 || r[3] !== 3 || r[4] !== 'Brakes' || r[5] !== 2 || r[6] !== 1) throw new Error(JSON.stringify(r)); await closeM();
   });

@@ -16143,7 +16143,15 @@ Object.assign(window.RF = window.RF || {}, {RF_COPY, rfCredit, printHtmlDoc, foo
    repeat repairs within 30 days, parts without labour, jobs open too long. The report compares in-house cost with
    outside workshops for the same kind of job. Mechanics (access level Driver on the server) clock time and mark work done;
    only a fleet manager issues parts and closes a job. */
-const IH_STATUS = {open:['Waiting', 'amber'], progress:['In progress', 'blue'], done:['Work done — to close', 'green'], closed:['Closed', ''], cancelled:['Cancelled', '']};
+/* v10.1 additions (work orders): a job can be opened from a failed daily check, a maintenance reminder, an incident /
+   accident or by hand; it carries a diagnosis and a task list; status open → waiting parts → in progress → done → signed off;
+   the vehicle's downtime starts when the job opens (if it is off the road) and ends at sign-off. Outside work (another
+   garage, or Robotik Fix in the Nigeria edition) is added to the job's cost. Sign-off needs approval under the existing
+   approval policy when the cost is not already covered, and — for a job opened from a defect — a passed re-inspection by
+   an authorised person, exactly as Checks → Clear defect: that clears the grounding. */
+const IH_STATUS = {open:['Open', 'amber'], parts:['Waiting parts', 'amber'], progress:['In progress', 'blue'], done:['Work done — to sign off', 'green'], closed:['Signed off', 'green'], cancelled:['Cancelled', '']};
+const IH_LIVE = ['open', 'parts', 'progress'];
+const ihLive = j => IH_LIVE.includes(j.status);
 const IH_STD_DEF = {'Routine service':2, 'Repair':4, 'Tyres':1, 'Brakes':2, 'Battery':0.5, 'AC':2, 'Electrical':2, 'Body / paint':6, 'Inspection':1, 'Other':2};
 let ihOpen = null, ihWasOn = null;
 function ihCfg(){ const s = (typeof Store !== 'undefined' && Store.setting && Store.setting()) || {}; return Object.assign({on:false, rate:0, overhead:0, bays:[], std:{}}, s.inhouse || {}); }
@@ -16162,9 +16170,17 @@ function openClock(jobId, mechId){ return labOf(jobId).find(l => l.mechId === me
 function ihCost(j){
   const parts = (j.parts || []).reduce((a, p) => a + N(p.qty) * N(p.unitCost), 0);
   let hours = 0, labour = 0; labOf(j.id).forEach(l => { const h = labHours(l); hours += h; labour += h * mechRate(mech(l.mechId)); });
-  const overhead = labour * N(ihCfg().overhead) / 100;
-  return {parts, hours, labour, overhead, total:Math.round((parts + labour + overhead) * 100) / 100};
+  const overhead = labour * N(ihCfg().overhead) / 100, outside = (j.outside || []).reduce((a, o) => a + N(o.cost), 0);
+  return {parts, hours, labour, overhead, outside, total:Math.round((parts + labour + overhead + outside) * 100) / 100};
 }
+// downtime of a job: from when the vehicle went off the road for it to sign-off (or now)
+function ihDownHours(j){ if(!j.downFrom) return 0; const e = j.downTo ? new Date(j.downTo).getTime() : (ihLive(j) || j.status === 'done' ? Date.now() : new Date(j.closedAt || Date.now()).getTime()); return Math.max(0, (e - new Date(j.downFrom).getTime()) / 36e5); }
+// the approval already covering a job: its own approved estimate, or the approved repair request it carries out
+function ihApproved(j){ if(j.approval && N(j.approval.amount)) return N(j.approval.amount); const r = j.reqId && Store.get('freq', j.reqId); return r && N(r.approved) ? N(r.approved) : 0; }
+// same rule as outside invoices: no approval yet, or the cost is above the approved amount by more than the tolerance
+function ihNeedsApproval(j, total){ if(!(N(total) > 0)) return false; const a = ihApproved(j); if(!a) return true; const tol = fsetting('fleetInvTol') == null ? 5 : N(fsetting('fleetInvTol')); return N(total) - a > a * tol / 100 + 0.5; }
+function ihDefect(j){ const c = j.defectId && Store.get('fcheck', j.defectId); return c && c.defects && !c.fixed ? c : null; }
+function ihJobFor(kind, id){ return Store.list('fijob').find(j => j.source && j.source.kind === kind && j.source.id === id && j.status !== 'cancelled'); }
 // checks on in-house work (severity 1 = look at it, 2 = act on it)
 function ihFlags(j){
   const out = [], c = ihCost(j), std = ihStd(j.type), fin = ['done', 'closed'].includes(j.status);
@@ -16172,28 +16188,35 @@ function ihFlags(j){
   if(fin && (j.parts || []).length && c.hours < 0.05) out.push([2, 'Parts issued but no labour recorded']);
   if(fin && !(j.parts || []).length && c.hours < 0.05) out.push([1, 'No parts and no labour recorded']);
   const opened = String(j.opened || '').slice(0, 10);
-  if(['open', 'progress'].includes(j.status) && opened && daysTo(opened) < -7) out.push([1, 'Open for ' + (-daysTo(opened)) + ' days']);
+  if(IH_LIVE.includes(j.status) && opened && daysTo(opened) < -7) out.push([1, 'Open for ' + (-daysTo(opened)) + ' days']);
   const prev = Store.list('fijob').filter(x => x.id !== j.id && x.vehicleId === j.vehicleId && x.type === j.type && x.status === 'closed' && x.closedAt && opened && String(x.closedAt).slice(0, 10) <= opened && daysTo(String(x.closedAt).slice(0, 10)) - daysTo(opened) >= -30);
   if(prev.length && j.type !== 'Routine service' && j.type !== 'Inspection') out.push([2, 'Repeat repair — same kind of job closed ' + prev.map(x => x.no).join(', ') + ' within 30 days']);
   return out;
 }
-function bayClash(j){ if(!j.bay || !j.plannedDate) return []; return Store.list('fijob').filter(x => x.id !== j.id && x.bay === j.bay && x.plannedDate === j.plannedDate && ['open', 'progress'].includes(x.status)); }
+function bayClash(j){ if(!j.bay || !j.plannedDate) return []; return Store.list('fijob').filter(x => x.id !== j.id && x.bay === j.bay && x.plannedDate === j.plannedDate && IH_LIVE.includes(x.status)); }
 function openReqsFor(vid){ return Store.list('freq').filter(r => r.vehicleId === vid && r.workshop === 'In-house' && !['released', 'rejected', 'qc', 'repaired'].includes(r.stage) && !Store.list('fijob').some(j => j.reqId === r.id && j.status !== 'cancelled')); }
 
 /* ---------- job cards ---------- */
 function editIJob(id, preset){
   const j = id ? Store.get('fijob', id) : Object.assign({type:'Repair', plannedDate:today(), mechIds:[]}, preset || {});
   if(id && !can('cashier')) return ijobModal(id);
-  const B = ihBays(), M = mechs();
-  const box = formModal(id ? j.no + ' — edit' : 'New in-house job card', [{k:'vehicleId', label:'Vehicle', type:'select', opts:vehOpts(), req:true}, {k:'type', label:'Kind of job', type:'select', opts:FS_TYPES, half:true},
+  const B = ihBays(), M = mechs(), src = j.source && j.source.label ? `<div class="banner" style="margin-bottom:8px">Opened from ${esc(j.source.label)}</div>` : '';
+  const fields = [{k:'vehicleId', label:'Vehicle', type:'select', opts:vehOpts(), req:true}, {k:'type', label:'Kind of job', type:'select', opts:FS_TYPES, half:true},
     {k:'plannedDate', label:'Planned date', type:'date', half:true}, {k:'bay', label:'Bay', type:B.length ? 'select' : 'text', opts:[['', '— no bay —']].concat(B.map(b => [b, b])), half:true, ph:'e.g. Bay 1'},
     {k:'km', label:'Odometer (km)', type:'number', half:true}, {k:'complaint', label:'Complaint / work to do', type:'textarea', rows:3, req:true},
-    {k:'reqId', label:'Carries out repair request', type:'select', opts:[['', '— none —']]}, {k:'mechs', label:'Mechanics', type:'html', html:`<div class="field"><label>Mechanics</label><div id="ijMx">${M.map(m => `<label class="chk" style="display:inline-flex;gap:6px;margin:0 10px 6px 0"><input type="checkbox" value="${esc(m.id)}"${(j.mechIds || []).includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') || '<span class="rf-note">Add mechanics first (Workshop → Mechanics).</span>'}</div></div>`}],
-    Object.assign({km:j.vehicleId ? curKm(j.vehicleId) || '' : ''}, j), v => {
+    {k:'reqId', label:'Carries out repair request', type:'select', opts:[['', '— none —']]}, {k:'mechs', label:'Mechanics', type:'html', html:`${src}<div class="field"><label>Mechanics</label><div id="ijMx">${M.map(m => `<label class="chk" style="display:inline-flex;gap:6px;margin:0 10px 6px 0"><input type="checkbox" value="${esc(m.id)}"${(j.mechIds || []).includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') || '<span class="rf-note">Add mechanics first (Workshop → Mechanics).</span>'}</div></div>`},
+    {k:'diagnosis', label:'Diagnosis — the cause (can be added later)', type:'textarea', rows:2}, {k:'tasksTxt', label:'Tasks (one per line)', type:'textarea', rows:3, ph:'e.g. Replace front pads\nSkim discs\nRoad test'}];
+  if(!id) fields.push({k:'off', label:'The vehicle is off the road for this job (downtime starts)', type:'check'}, {k:'downFrom', label:'Off the road from', type:'datetime-local', half:true});
+  const box = formModal(id ? j.no + ' — edit' : 'New in-house job card', fields,
+    Object.assign({km:j.vehicleId ? curKm(j.vehicleId) || '' : '', off:true, downFrom:dtLocal(), tasksTxt:(j.tasks || []).map(t => t.t).join('\n')}, j), v => {
       const mids = [...document.querySelectorAll('#ijMx input:checked')].map(i => i.value), o = Object.assign({}, j, v, {mechIds:mids});
+      const old = j.tasks || []; o.tasks = String(v.tasksTxt || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40).map(t => ({t, done:!!(old.find(x => x.t === t) || {}).done})); delete o.tasksTxt; delete o.off; delete o.downFrom;
       const cl = bayClash(o); if(cl.length) throw new Error(o.bay + ' is already booked on ' + fmtDate(o.plannedDate) + ' for ' + cl.map(x => x.no).join(', ') + '. Choose another bay or date.');
       if(N(o.km) && o.vehicleId && typeof checkOdo === 'function' && checkOdo(o.vehicleId, N(o.km), o.plannedDate || today()) === false) return false;
-      if(!id){ o.no = ihNo(); o.status = 'open'; o.opened = nowIso(); o.openedBy = myName() || ''; o.parts = []; }
+      if(!id){ o.no = ihNo(); o.status = 'open'; o.opened = nowIso(); o.openedBy = myName() || ''; o.parts = []; o.outside = [];
+        if(v.off){ const from = v.downFrom ? new Date(v.downFrom) : new Date(); if(isNaN(from.getTime()) || from.getTime() > Date.now() + 6e4) throw new Error('The off-the-road time cannot be in the future.');
+          takeOffRoad(o.vehicleId, {cat:'Repair', reason:o.no + ': ' + o.complaint, from:from.toISOString()}); const D = openDowns(o.vehicleId);
+          o.downIds = D.map(d => d.id); o.downFrom = D.map(d => d.from).sort()[0] || from.toISOString(); } }
       const s = Store.put('fijob', o); ihOpen = s.id; toast(s.no + ' saved.'); renderView(curTab); });
   const vSel = box.querySelector('#rfF_0'), rSel = box.querySelector('#rfF_6');
   const fillReq = () => { const L = vSel.value ? openReqsFor(vSel.value).concat(j.reqId && Store.get('freq', j.reqId) ? [Store.get('freq', j.reqId)] : []) : [];
@@ -16201,13 +16224,30 @@ function editIJob(id, preset){
   if(vSel && rSel){ vSel.addEventListener('change', () => { fillReq(); const k = box.querySelector('#rfF_4'); if(k && !k.value) k.value = curKm(vSel.value) || ''; }); fillReq(); }
   return box;
 }
+// open a job card from another record: a failed daily check, a maintenance reminder or an incident / accident
+function ihJobFrom(kind, id, extra){
+  if(!ihOn() || !can('cashier')) return;
+  const ex = ihJobFor(kind, id); if(ex){ toast('Already on job card ' + ex.no + '.'); ihOpen = ex.id; showTab('fworkshop'); return; }
+  let p = null;
+  if(kind === 'check'){ const c = Store.get('fcheck', id); if(!c) return; const w = typeof safetyWords === 'function' ? safetyWords(c) : '';
+    p = {vehicleId:c.vehicleId, type:FS_TYPES.includes(w) ? w : 'Repair', complaint:'Daily check ' + fmtDate(c.date) + ': ' + c.defects, defectId:c.id, source:{kind, id, label:'daily check ' + fmtDate(c.date) + (c.safety ? ' (safety defect — vehicle grounded)' : '')}}; }
+  else if(kind === 'reminder'){ const e = extra || {}; p = {vehicleId:id, type:'Routine service', complaint:'Maintenance due: ' + (e.labels || ''), items:(e.keys || '').split(',').filter(Boolean), source:{kind, id:id + ':' + (e.keys || ''), label:'maintenance reminder'}}; }
+  else if(kind === 'incident'){ const x = Store.get('fincident', id); if(!x) return; p = {vehicleId:x.vehicleId, type:/Accident|Vandal|Fire|Flood/.test(x.type || '') ? 'Body / paint' : 'Repair', complaint:'Incident ' + x.no + ' (' + x.type + '): ' + (x.desc || ''), incidentId:x.id, source:{kind, id, label:'incident ' + x.no}}; }
+  if(!p) return; showTab('fworkshop'); setTimeout(() => editIJob(null, p), 60);
+}
 function ijobModal(id){
-  const j = Store.get('fijob', id); if(!j) return; const t = fv(j.vehicleId), c = ihCost(j), mgr = can('cashier'), live = ['open', 'progress'].includes(j.status), fl = ihFlags(j);
+  const j = Store.get('fijob', id); if(!j) return; const t = fv(j.vehicleId), c = ihCost(j), mgr = can('cashier'), live = IH_LIVE.includes(j.status), fl = ihFlags(j), dfc = ihDefect(j);
   const M = (j.mechIds || []).map(mech).filter(Boolean).concat(mechs().filter(m => !(j.mechIds || []).includes(m.id)));
+  const ap = ihApproved(j), dh = ihDownHours(j);
   const box = modal(`<h2 style="margin-top:0">🛠 ${esc(j.no)} · ${esc(fvShort(t))}</h2>
     <div class="m">${esc(j.type)} · ${esc(j.complaint || '')}</div>
-    <p><span class="rf-badge ${(IH_STATUS[j.status] || [])[1] || ''}">${esc((IH_STATUS[j.status] || [j.status])[0])}</span>${j.bay ? ' · ' + esc(j.bay) : ''}${j.plannedDate ? ' · ' + esc(fmtDate(j.plannedDate)) : ''}${j.reqId && Store.get('freq', j.reqId) ? ' · for ' + esc(Store.get('freq', j.reqId).no) : ''}</p>
+    <p><span class="rf-badge ${(IH_STATUS[j.status] || [])[1] || ''}">${esc((IH_STATUS[j.status] || [j.status])[0])}</span>${j.bay ? ' · ' + esc(j.bay) : ''}${j.plannedDate ? ' · ' + esc(fmtDate(j.plannedDate)) : ''}${j.reqId && Store.get('freq', j.reqId) ? ' · for ' + esc(Store.get('freq', j.reqId).no) : ''}${j.source && j.source.label ? ' · from ' + esc(j.source.label) : ''}</p>
+    ${dfc ? `<div class="warn">${dfc.safety ? '⛔ Safety defect — the vehicle stays grounded until this job is signed off with a passed re-inspection.' : '⚠ Defect from the daily check — cleared when this job is signed off with a passed re-inspection.'}</div>` : ''}
+    ${j.downFrom ? `<div class="m">⏱ Off the road since ${esc(new Date(j.downFrom).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}${j.downTo ? ' → back ' + esc(new Date(j.downTo).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) : ''} · <b>${nf(dh, 1)} h</b> downtime</div>` : ''}
+    ${j.waitNote && j.status === 'parts' ? `<div class="m">📦 Waiting for: ${esc(j.waitNote)}</div>` : ''}
     ${fl.map(f => `<div class="warn">⚠ ${esc(f[1])}</div>`).join('')}
+    ${j.diagnosis ? `<div class="m"><b>Diagnosis:</b> ${esc(j.diagnosis)}</div>` : ''}
+    ${(j.tasks || []).length ? `<h3 class="fl-h3">Tasks (${(j.tasks || []).filter(x => x.done).length}/${j.tasks.length})</h3>${j.tasks.map((x, i) => `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:3px 0"><input type="checkbox" data-ijtask="${i}"${x.done ? ' checked' : ''}${live ? '' : ' disabled'} style="width:18px;height:18px"> ${esc(x.t)}</label>`).join('')}` : ''}
     <h3 class="fl-h3">Labour</h3>
     ${live ? `<div id="ijClocks">${M.map(m => { const oc = openClock(j.id, m.id); return `<div class="rf-row"><div class="t"><span>${esc(m.name)}${(j.mechIds || []).includes(m.id) ? '' : ' <span class="rf-note">(not assigned)</span>'}</span>${oc ? `<button class="rf-btn red sm" data-ijoff="${esc(m.id)}">■ Stop (${nf(labHours(oc), 2)} h)</button>` : `<button class="rf-btn green sm" data-ijon="${esc(m.id)}">▶ Start</button>`}</div></div>`; }).join('') || '<p class="rf-note">No mechanics yet.</p>'}</div>` : ''}
     ${labOf(j.id).map(l => `<div class="m">${esc((mech(l.mechId) || {}).name || l.mechName || '')} · ${l.start ? esc(new Date(l.start).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) + (l.end ? ' → ' + esc(new Date(l.end).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})) : ' → running') : 'typed'} · <b>${nf(labHours(l), 2)} h</b>${l.note ? ' — ' + esc(l.note) : ''}</div>`).join('') || '<p class="rf-note">No time recorded yet.</p>'}
@@ -16215,41 +16255,90 @@ function ijobModal(id){
     <h3 class="fl-h3">Parts from the store</h3>
     ${(j.parts || []).map(p => `<div class="m">${esc(p.name)} × ${nf(p.qty)} @ ${money(p.unitCost)} = <b>${money(N(p.qty) * N(p.unitCost))}</b></div>`).join('') || '<p class="rf-note">None issued.</p>'}
     ${live && mgr ? '<div class="rf-tools"><button class="rf-btn grey sm" id="ijPart">📦 Issue a part</button></div>' : ''}
-    <div class="fl-rem">Parts ${money(c.parts)} · Labour ${nf(c.hours, 2)} h = ${money(c.labour)}${c.overhead ? ' · Overhead ' + money(c.overhead) : ''} · <b>Total ${money(c.total)}</b></div>
+    <h3 class="fl-h3">Outside work</h3>
+    ${(j.outside || []).map(o => `<div class="m">${esc(o.vendor || '')} · ${esc(o.desc || '')}${o.ref ? ' (' + esc(o.ref) + ')' : ''} = <b>${money(o.cost)}</b></div>`).join('') || '<p class="rf-note">None.</p>'}${j.robSentAt ? `<div class="m">📤 Sent to Robotik Fix ${esc(fmtDate(String(j.robSentAt).slice(0, 10)))}</div>` : ''}
+    ${(live || j.status === 'done') && mgr ? `<div class="rf-tools"><button class="rf-btn grey sm" id="ijOut">＋ Outside work cost</button>${HQ_JOBS && live ? '<button class="rf-btn red sm" id="ijRob">📤 Send to Robotik Fix</button>' : ''}</div>` : ''}
+    <div class="fl-rem">Parts ${money(c.parts)} · Labour ${nf(c.hours, 2)} h = ${money(c.labour)}${c.overhead ? ' · Overhead ' + money(c.overhead) : ''}${c.outside ? ' · Outside ' + money(c.outside) : ''} · <b>Total ${money(c.total)}</b></div>
+    <div class="m">${ap ? 'Approved up to ' + money(ap) + (j.approval ? ' by ' + esc(j.approval.name) + ' (' + esc(j.approval.level) + ')' : ' (repair request)') : 'No approval yet — needed at sign-off under the approval policy.'}</div>
     ${j.workDone ? `<div class="m"><b>Work done:</b> ${esc(j.workDone)}</div>` : ''}
-    <div class="rf-tools">${live ? '<button class="rf-btn green" id="ijDone">✓ Work done</button>' : ''}${j.status === 'done' && mgr ? '<button class="rf-btn green" id="ijClose">Close job &amp; post cost</button><button class="rf-btn grey" id="ijBack">Send back</button>' : ''}
-      ${live && mgr ? '<button class="rf-btn grey" id="ijEdit">Edit</button><button class="rf-btn grey" id="ijCan">Cancel job</button>' : ''}<button class="rf-btn grey" id="ijX">Close</button></div>`);
+    ${j.status === 'closed' && j.signedOffBy ? `<div class="m">✓ Signed off by <b>${esc(j.signedOffBy)}</b>${j.signedOffRole ? ' (' + esc(j.signedOffRole) + ')' : ''}${j.approvalUsed ? ' · approved by ' + esc(j.approvalUsed.name) + ' (' + esc(j.approvalUsed.level) + ')' : ''}</div>` : ''}
+    <div class="rf-tools">${live ? '<button class="rf-btn green" id="ijDone">✓ Work done</button>' : ''}${['open', 'progress'].includes(j.status) ? '<button class="rf-btn grey" id="ijWait">⏸ Waiting parts</button>' : ''}${j.status === 'parts' ? '<button class="rf-btn grey" id="ijGo">▶ Parts here — resume</button>' : ''}
+      ${j.status === 'done' && mgr ? '<button class="rf-btn green" id="ijClose">✓ Sign off &amp; post cost</button><button class="rf-btn grey" id="ijBack">Send back</button>' : ''}
+      ${live && mgr ? `<button class="rf-btn grey" id="ijEst">⚖ ${ap ? 'Re-approve' : 'Approve'} estimate</button><button class="rf-btn grey" id="ijEdit">Edit</button><button class="rf-btn grey" id="ijCan">Cancel job</button>` : ''}<button class="rf-btn grey" id="ijX">Close</button></div>`);
   const q = s => box.querySelector(s), again = () => { closeModal(); ijobModal(id); renderView(curTab); }, put = patch => Store.put('fijob', Object.assign({}, Store.get('fijob', id), patch));
+  const startWork = () => { if(['open', 'parts'].includes(Store.get('fijob', id).status)) put({status:'progress', startedAt:Store.get('fijob', id).startedAt || nowIso()}); };
   q('#ijX').onclick = closeModal;
-  bind(box, '[data-ijon]', 'click', el => { const m = mech(el.dataset.ijon); Store.put('flabour', {jobId:id, mechId:m.id, mechName:m.name, start:nowIso(), by:myName() || ''}); if(Store.get('fijob', id).status === 'open') put({status:'progress', startedAt:nowIso()}); again(); });
+  bind(box, '[data-ijtask]', 'change', el => { const T = (Store.get('fijob', id).tasks || []).map(x => Object.assign({}, x)); if(T[N(el.dataset.ijtask)]) T[N(el.dataset.ijtask)].done = el.checked; put({tasks:T}); });
+  bind(box, '[data-ijon]', 'click', el => { const m = mech(el.dataset.ijon); Store.put('flabour', {jobId:id, mechId:m.id, mechName:m.name, start:nowIso(), by:myName() || ''}); startWork(); again(); });
   bind(box, '[data-ijoff]', 'click', el => { const oc = openClock(id, el.dataset.ijoff); if(oc) Store.put('flabour', Object.assign({}, oc, {end:nowIso()})); again(); });
   if(q('#ijHrs')) q('#ijHrs').onclick = () => formModal('Type labour hours — ' + j.no, [{k:'mechId', label:'Mechanic', type:'select', opts:M.map(m => [m.id, m.name]), req:true}, {k:'hours', label:'Hours', type:'number', req:true, half:true}, {k:'date', label:'Date', type:'date', half:true, def:today()}, {k:'note', label:'Work / reason', req:true}], {},
-    v => { if(!(N(v.hours) > 0 && N(v.hours) <= 24)) throw new Error('Enter between 0 and 24 hours.'); Store.put('flabour', {jobId:id, mechId:v.mechId, mechName:(mech(v.mechId) || {}).name || '', hours:N(v.hours), date:v.date, note:v.note, typed:true, by:myName() || ''}); if(Store.get('fijob', id).status === 'open') put({status:'progress', startedAt:nowIso()}); setTimeout(() => ijobModal(id), 50); });
+    v => { if(!(N(v.hours) > 0 && N(v.hours) <= 24)) throw new Error('Enter between 0 and 24 hours.'); Store.put('flabour', {jobId:id, mechId:v.mechId, mechName:(mech(v.mechId) || {}).name || '', hours:N(v.hours), date:v.date, note:v.note, typed:true, by:myName() || ''}); startWork(); setTimeout(() => ijobModal(id), 50); });
   if(q('#ijPart')) q('#ijPart').onclick = () => { const P = Store.list('fpart').filter(p => N(p.qty) > 0).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    if(!P.length){ toast('No parts in stock — add them under Service → Parts.', true); return; }
+    if(!P.length){ toast('No parts in stock — add them under Workshop → Parts.', true); return; }
     formModal('Issue a part to ' + j.no, [{k:'partId', label:'Part', type:'select', opts:P.map(p => [p.id, p.name + ' (' + nf(p.qty) + ' in stock)']), req:true}, {k:'qty', label:'Quantity', type:'number', req:true, def:1}], {},
       v => { const p = Store.get('fpart', v.partId), qn = N(v.qty); if(!(qn > 0)) throw new Error('Enter the quantity.'); if(qn > N(p.qty)) throw new Error('Only ' + nf(p.qty) + ' in stock.');
         const use = Store.put('fpartuse', {partId:p.id, name:p.name, vehicleId:j.vehicleId, qty:qn, unitCost:N(p.unitCost), date:today(), note:j.no, jobId:id, by:myName() || ''});
         Store.put('fpart', Object.assign({}, p, {qty:N(p.qty) - qn}));
         const cur = Store.get('fijob', id); put({parts:(cur.parts || []).concat([{partId:p.id, name:p.name, qty:qn, unitCost:N(p.unitCost), useId:use.id}])}); setTimeout(() => ijobModal(id), 50); }); };
+  if(q('#ijOut')) q('#ijOut').onclick = () => formModal('Outside work — ' + j.no, [{k:'vendor', label:'Done by', type:'select', opts:FS_VENDORS.filter(x => x !== 'In-house'), half:true}, {k:'ref', label:'Invoice / job no.', half:true}, {k:'desc', label:'Work done outside', req:true}, {k:'cost', label:'Cost (' + curSym() + ')', type:'number', req:true}], {},
+    v => { if(!(N(v.cost) > 0)) throw new Error('Enter the cost.'); const cur = Store.get('fijob', id); put({outside:(cur.outside || []).concat([{vendor:v.vendor, ref:v.ref, desc:v.desc, cost:N(v.cost), at:nowIso(), by:myName() || ''}])}); setTimeout(() => ijobModal(id), 50); });
+  if(q('#ijRob')) q('#ijRob').onclick = () => { put({robSentAt:nowIso()}); closeModal(); robSeg = 'send'; window.__robVeh = j.vehicleId; window.__robSvc = 'repair'; window.__robNote = j.no + ' (in-house job sent as outside work): ' + (j.complaint || '') + (j.diagnosis ? ' — diagnosis: ' + j.diagnosis : ''); showTab('frobotik'); };
+  if(q('#ijWait')) q('#ijWait').onclick = async () => { const w = await promptText('Waiting for which part(s)?', ''); if(w === null) return; labOf(id).filter(l => l.start && !l.end && !N(l.hours)).forEach(l => Store.put('flabour', Object.assign({}, l, {end:nowIso()}))); put({status:'parts', waitNote:w || '', waitFrom:nowIso()}); again(); };
+  if(q('#ijGo')) q('#ijGo').onclick = () => { put({status:'progress', waitNote:'', startedAt:j.startedAt || nowIso()}); again(); };
+  if(q('#ijEst')) q('#ijEst').onclick = () => formModal('Estimate for ' + j.no, [{k:'amount', label:'Estimated total cost (' + curSym() + ')', type:'number', req:true}], {amount:Math.ceil(c.total) || ''},
+    v => { if(!(N(v.amount) > 0)) throw new Error('Enter the estimate.'); setTimeout(() => pickApprover(N(v.amount), j.no + ' · ' + fvShort(t) + ' — ' + (j.diagnosis || j.complaint)).then(a => { if(!a) return; put({approval:Object.assign({}, a, {amount:N(v.amount)})}); toast('Approved ' + money(v.amount) + ' by ' + a.name + '.'); setTimeout(() => ijobModal(id), 50); }), 50); });
   if(q('#ijDone')) q('#ijDone').onclick = () => formModal(j.no + ' — work done', [{k:'workDone', label:'Work done', type:'textarea', rows:3, req:true}, {k:'km', label:'Odometer at finish (km)', type:'number', def:j.km || ''}], {},
     v => { labOf(id).filter(l => l.start && !l.end && !N(l.hours)).forEach(l => Store.put('flabour', Object.assign({}, l, {end:nowIso()})));
-      put({status:'done', workDone:v.workDone, km:N(v.km) || j.km || '', doneAt:nowIso(), doneBy:myName() || ''}); toast(j.no + ' — work done. A fleet manager closes it.'); renderView(curTab); });
+      put({status:'done', workDone:v.workDone, km:N(v.km) || j.km || '', doneAt:nowIso(), doneBy:myName() || ''}); toast(j.no + ' — work done. A fleet manager signs it off.'); renderView(curTab); });
   if(q('#ijBack')) q('#ijBack').onclick = async () => { const why = await promptText('Why is it going back?', ''); if(!why) return; put({status:'progress', backNote:why}); again(); };
-  if(q('#ijCan')) q('#ijCan').onclick = async () => { if((j.parts || []).length){ toast('Parts were issued to this job — close it instead so their cost is kept.', true); return; } if(!(await askConfirm('Cancel ' + j.no + '?'))) return; labOf(id).filter(l => !l.end && !N(l.hours)).forEach(l => Store.put('flabour', Object.assign({}, l, {end:nowIso()}))); put({status:'cancelled', closedAt:nowIso()}); closeModal(); renderView(curTab); };
+  if(q('#ijCan')) q('#ijCan').onclick = async () => { if((j.parts || []).length || (j.outside || []).length){ toast('Costs were recorded on this job — sign it off instead so they are kept.', true); return; } if(!(await askConfirm('Cancel ' + j.no + '?'))) return; labOf(id).filter(l => !l.end && !N(l.hours)).forEach(l => Store.put('flabour', Object.assign({}, l, {end:nowIso()}))); put({status:'cancelled', closedAt:nowIso()}); closeModal(); renderView(curTab); };
   if(q('#ijEdit')) q('#ijEdit').onclick = () => { closeModal(); editIJob(id); };
-  if(q('#ijClose')) q('#ijClose').onclick = () => { try{ closeIJob(id); closeModal(); renderView(curTab); }catch(e){ toast(e.message, true); } };
+  if(q('#ijClose')) q('#ijClose').onclick = () => signOffIJob(id);
   return box;
 }
-function closeIJob(id){
-  const j = Store.get('fijob', id); if(!j) throw new Error('No such job.'); if(j.status !== 'done') throw new Error('Mark the work done first.'); if(!can('cashier')) throw new Error('Only a fleet manager closes a job.');
-  const c = ihCost(j), fl = ihFlags(Object.assign({}, j, {status:'closed'})), lab = Math.round((c.labour + c.overhead) * 100) / 100, hrs = Math.round(c.hours * 100) / 100;
+// sign-off: approval (when the cost is not covered), then who signs off, the back-in-service time and — for a defect — the re-inspection
+function signOffIJob(id){
+  const j = Store.get('fijob', id); if(!j) return; const c = ihCost(j), dfc = ihDefect(j), t = fv(j.vehicleId);
+  if(dfc && dfc.safety && mode === 'cloud' && !can('admin')){ toast('Only an authorised person (admin) can clear a safety-critical defect — ask an admin to sign this job off.', true); return; }
+  const form = approvalUsed => {
+    const F = [{k:'by', label:dfc && dfc.safety ? 'Signed off by (authorised person)' : 'Signed off by', req:true, half:true}, {k:'role', label:'Position', half:true, ph:'e.g. Workshop supervisor'}];
+    if(j.downFrom || openDowns(j.vehicleId).length) F.push({k:'back', label:'Back in service (date & time)', type:'datetime-local'});
+    if(dfc) F.push({k:'result', label:'Re-inspection after repair', type:'select', opts:[['', '— choose —'], ['pass', '✓ Passed — fault no longer present'], ['fail', '✗ Failed — still faulty']], req:true}, {k:'notes', label:'Inspection notes', ph:'e.g. Road test OK'});
+    if(dfc && dfc.safety) F.push({k:'ok', label:'I am authorised to release vehicles and I confirm this vehicle was repaired, re-inspected and is safe to drive.', type:'check'});
+    formModal('Sign off ' + j.no + ' — ' + money(c.total), F, {by:myName() || '', back:dtLocal()}, v => {
+      if(String(v.by).trim().length < 2) throw new Error('Enter who signs it off.');
+      if(dfc && v.result === 'fail'){ Store.put('fcheck', Object.assign({}, dfc, {inspections:(dfc.inspections || []).concat([{result:'fail', notes:v.notes || '', by:v.by, role:v.role || '', at:nowIso(), jobId:j.id}])}));
+        Store.put('fijob', Object.assign({}, Store.get('fijob', id), {status:'progress', backNote:'Re-inspection failed: ' + (v.notes || '')})); toast('Re-inspection failed — ' + j.no + ' goes back to the workshop' + (dfc.safety ? ' and the vehicle stays grounded.' : '.'), true); renderView(curTab); return; }
+      if(dfc && dfc.safety && !v.ok) throw new Error('Tick the confirmation to release the vehicle.');
+      closeIJob(id, {approval:approvalUsed, signedBy:String(v.by).trim(), role:v.role || '', back:v.back || '', inspection:dfc ? {result:v.result, notes:v.notes || '', by:String(v.by).trim(), role:v.role || '', at:nowIso()} : null}); renderView(curTab); });
+  };
+  if(ihNeedsApproval(j, c.total)) pickApprover(c.total, j.no + ' · ' + fvShort(t) + ' — in-house job' + (ihApproved(j) ? ' (approved ' + money(ihApproved(j)) + ')' : '')).then(a => { if(a) setTimeout(() => form(a), 50); });
+  else form(null);
+}
+function closeIJob(id, o){
+  o = o || {};
+  const j = Store.get('fijob', id); if(!j) throw new Error('No such job.'); if(j.status !== 'done') throw new Error('Mark the work done first.'); if(!can('cashier')) throw new Error('Only a fleet manager signs off a job.');
+  const c = ihCost(j), dfc = ihDefect(j);
+  if(ihNeedsApproval(j, c.total) && !o.approval) throw new Error('This job needs approval under the approval policy before it is signed off.');
+  if(dfc){ if(!o.inspection || o.inspection.result !== 'pass') throw new Error('Record a passed re-inspection to sign off a job for a defect.');
+    if(dfc.safety && mode === 'cloud' && !can('admin')) throw new Error('Only an authorised person (admin) can clear a safety-critical defect.'); }
+  const back = o.back ? new Date(o.back) : new Date(); if(isNaN(back.getTime())) throw new Error('Enter a valid back-in-service time.');
+  // the form's time is to the minute: a sign-off in the same minute as the job opened is not "before"
+  if(j.downFrom && back.getTime() < new Date(j.downFrom).getTime() - 6e4) throw new Error('Back-in-service time is before the vehicle went off the road.');
+  if(j.downFrom && back < new Date(j.downFrom)) back.setTime(new Date(j.downFrom).getTime());
+  const fl = ihFlags(Object.assign({}, j, {status:'closed'})), lab = Math.round((c.labour + c.overhead) * 100) / 100, hrs = Math.round(c.hours * 100) / 100;
   const s = Store.put('fservice', {vehicleId:j.vehicleId, date:String(j.doneAt || nowIso()).slice(0, 10), km:N(j.km) || curKm(j.vehicleId) || '', type:j.type, vendor:'In-house', desc:j.no + ': ' + (j.workDone || j.complaint),
-    cost:c.total, partsCost:c.parts, labourCost:lab, labourHours:hrs, ref:j.no, ijobId:j.id, reqId:j.reqId || '', by:(j.mechIds || []).map(m => (mech(m) || {}).name).filter(Boolean).join(', '),
-    items:[], lines:(j.parts || []).map(p => ({desc:p.name, qty:N(p.qty), unit:N(p.unitCost), kind:'part'})).concat(hrs ? [{desc:'Labour (in-house)', qty:hrs, unit:Math.round(lab / hrs * 100) / 100, kind:'labour'}] : [])});
-  Store.put('fijob', Object.assign({}, j, {status:'closed', closedAt:nowIso(), closedBy:myName() || '', cost:c, serviceId:s.id, flags:fl.map(f => f[1])}));
+    cost:c.total, partsCost:c.parts, labourCost:lab, labourHours:hrs, outsideCost:c.outside, ref:j.no, ijobId:j.id, reqId:j.reqId || '', defectId:j.defectId || '', incidentId:j.incidentId || '', by:(j.mechIds || []).map(m => (mech(m) || {}).name).filter(Boolean).join(', '),
+    items:(j.items || []).slice(), lines:(j.parts || []).map(p => ({desc:p.name, qty:N(p.qty), unit:N(p.unitCost), kind:'part'})).concat(hrs ? [{desc:'Labour (in-house)', qty:hrs, unit:Math.round(lab / hrs * 100) / 100, kind:'labour'}] : []).concat((j.outside || []).map(x => ({desc:'Outside: ' + (x.vendor || '') + ' — ' + (x.desc || ''), qty:1, unit:N(x.cost), kind:'outside'})))});
+  // defect clearance — the same rule as Checks → Clear defect
+  if(dfc){ const ins = Object.assign({jobId:j.id}, o.inspection); Store.put('fcheck', Object.assign({}, dfc, {fixed:true, fixedAt:nowIso(), fixedBy:ins.by, clearedBy:ins.by, clearedRole:ins.role, repairId:s.id, repairIds:(dfc.repairIds || []).concat([s.id]), inspections:(dfc.inspections || []).concat([ins])})); }
+  // downtime ends: the job's own off-road periods, and the grounding of its defect once no safety defect is left open
+  const to = back.toISOString(), noSafety = !openSafetyDefects(j.vehicleId).length;
+  openDowns(j.vehicleId).filter(d => (j.downIds || []).includes(d.id) || (dfc && d.defectId === dfc.id) || (d.grounded && noSafety && dfc)).filter(d => !d.grounded || noSafety).forEach(d => Store.put('fdown', Object.assign({}, d, {to:new Date(Math.max(new Date(d.from).getTime(), back.getTime())).toISOString(), closedBy:o.signedBy || myName() || ''})));
+  const tv = fv(j.vehicleId); if(tv && !openDowns(j.vehicleId).length && noSafety && ['workshop', 'offroad'].includes(tv.status)) Store.put('truck', Object.assign({}, tv, {status:'active'}));
+  Store.put('fijob', Object.assign({}, j, {status:'closed', closedAt:nowIso(), closedBy:myName() || '', signedOffBy:o.signedBy || myName() || '', signedOffRole:o.role || '', approvalUsed:o.approval || null, downTo:j.downFrom ? to : '', cost:c, serviceId:s.id, flags:fl.map(f => f[1])}));
   if(j.reqId){ const r = Store.get('freq', j.reqId); if(r && r.stage === 'approved') Store.put('freq', Object.assign({}, r, {repairDone:j.workDone || '', repairBy:s.by || 'In-house', repairDate:s.date, ijobId:j.id, ijobCost:c.total, stage:'repaired', history:(r.history || []).concat([{stage:'repaired', at:nowIso(), by:s.by || '', note:j.no + ': ' + (j.workDone || '')}])})); }
-  toast(j.no + ' closed — ' + money(c.total) + ' posted to ' + fvShort(fv(j.vehicleId)) + '.'); return s;
+  toast(j.no + ' signed off — ' + money(c.total) + ' posted to ' + fvShort(fv(j.vehicleId)) + (fv(j.vehicleId) && !isGrounded(j.vehicleId) && fv(j.vehicleId).status === 'active' ? ' · back in service.' : '.')); return s;
 }
 
 /* ---------- mechanics and tools ---------- */
@@ -16274,29 +16363,44 @@ function ihReport(days){
   const cmp = FS_TYPES.map(type => { const inh = S.filter(s => s.type === type && s.vendor === 'In-house' && s.ijobId), out = S.filter(s => s.type === type && s.vendor && s.vendor !== 'In-house');
     return {type, inN:inh.length, inAvg:avg(inh), outN:out.length, outAvg:avg(out)}; }).filter(x => x.inN && x.outN);
   const saving = cmp.reduce((a, x) => a + (x.outAvg - x.inAvg) * x.inN, 0);
-  return {jobs:J.length, tot, avgTurn, byMech, cmp, saving, flagged:J.filter(j => (j.flags || []).length).length};
+  // v10.1: per vehicle, downtime, parts used, in-house vs outside money
+  const byVeh = {}; J.forEach(j => { const c = j.cost || ihCost(j), r = byVeh[j.vehicleId] = byVeh[j.vehicleId] || {vehicleId:j.vehicleId, jobs:0, downH:0, parts:0, labour:0, outside:0, total:0};
+    r.jobs++; r.downH += ihDownHours(j); r.parts += N(c.parts); r.labour += N(c.labour) + N(c.overhead); r.outside += N(c.outside); r.total += N(c.total); });
+  const pu = {}; J.forEach(j => (j.parts || []).forEach(p => { const k = p.partId || p.name, r = pu[k] = pu[k] || {name:p.name, qty:0, cost:0}; r.qty += N(p.qty); r.cost += N(p.qty) * N(p.unitCost); }));
+  tot.outside = J.reduce((a, j) => a + N((j.cost || ihCost(j)).outside), 0); tot.downH = J.reduce((a, j) => a + ihDownHours(j), 0);
+  const garages = S.filter(s => s.vendor && s.vendor !== 'In-house').reduce((a, s) => a + N(s.cost), 0);
+  const split = {inhouse:tot.parts + tot.labour, outsideOnJobs:tot.outside, garages, outside:tot.outside + garages};
+  return {jobs:J.length, tot, avgTurn, byMech, cmp, saving, flagged:J.filter(j => (j.flags || []).length).length, byVeh:Object.values(byVeh).sort((a, b) => b.total - a.total), partsUsed:Object.values(pu).sort((a, b) => b.cost - a.cost), split};
 }
 
+// stock in: quantity received, unit cost (the store keeps a weighted average cost), reference
+function ihStockIn(partId){
+  const p = Store.get('fpart', partId); if(!p) return;
+  formModal('Stock in — ' + p.name, [{k:'qty', label:'Quantity received', type:'number', req:true, half:true}, {k:'unitCost', label:'Unit cost (' + curSym() + ')', type:'number', half:true}, {k:'ref', label:'Supplier / delivery note'}], {unitCost:N(p.unitCost) || ''},
+    v => { if(!can('cashier')) throw new Error('Only a fleet manager can receive stock.'); const qn = N(v.qty); if(!(qn > 0)) throw new Error('Enter the quantity.');
+      const cur = Store.get('fpart', partId), q0 = Math.max(0, N(cur.qty)), uc = v.unitCost === '' ? N(cur.unitCost) : N(v.unitCost), avg = q0 + qn ? Math.round((q0 * N(cur.unitCost) + qn * uc) / (q0 + qn) * 100) / 100 : uc;
+      Store.put('fpart', Object.assign({}, cur, {qty:N(cur.qty) + qn, unitCost:avg, ins:(cur.ins || []).slice(-49).concat([{date:today(), qty:qn, unitCost:uc, ref:v.ref || '', by:myName() || ''}])})); toast(nf(qn) + ' × ' + cur.name + ' received.'); renderView(curTab); });
+}
 /* ---------- the Workshop tab ---------- */
 function renderInhouse(){
   const v = $('view-fworkshop'); if(!v) return;
   if(!ihOn()){ v.innerHTML = '<div class="card"><h2 class="red">🛠 IN-HOUSE WORKSHOP</h2><p class="rf-note">This module is switched off. A fleet admin can switch it on in Setup → In-house workshop.</p></div>'; return; }
-  const mgr = can('cashier'), sg = segState.fworkshop || 'jobs', bar = seg('fworkshop', [['jobs', '🛠 Jobs'], ['bays', 'Bays'], ['mechs', '👷 Mechanics'], ['tools', '🧰 Tools'], ['report', '📊 Report']], sg);
+  const mgr = can('cashier'), sg = segState.fworkshop || 'jobs', bar = seg('fworkshop', [['jobs', '🛠 Jobs'], ['bays', 'Bays'], ['mechs', '👷 Mechanics'], ['parts', '📦 Parts'], ['tools', '🧰 Tools'], ['report', '📊 Report']], sg);
   const row = j => { const t = fv(j.vehicleId), fl = ihFlags(j), c = j.cost || ihCost(j);
     return `<div class="rf-row" data-ij="${esc(j.id)}" style="cursor:pointer"><div class="t"><span>${esc(j.no)} · ${esc(fvShort(t))} · ${esc(j.type)}</span><span class="rf-badge ${(IH_STATUS[j.status] || [])[1] || ''}">${esc((IH_STATUS[j.status] || [j.status])[0])}</span></div>
       <div class="m">${esc(j.complaint || '')}${j.bay ? ' · ' + esc(j.bay) : ''}${(j.mechIds || []).length ? ' · ' + esc((j.mechIds || []).map(m => (mech(m) || {}).name).filter(Boolean).join(', ')) : ''} · ${nf(c.hours, 1)} h · ${money(c.total)}</div>
       ${fl.length ? `<div class="m" style="color:#b45309">⚠ ${esc(fl.map(f => f[1]).join(' · '))}</div>` : ''}</div>`; };
   let h = '';
   if(sg === 'jobs'){
-    const J = ihJobs(), live = J.filter(j => ['open', 'progress'].includes(j.status)), done = J.filter(j => j.status === 'done'), closed = J.filter(j => ['closed', 'cancelled'].includes(j.status)).slice(0, 25), reqs = Store.list('freq').filter(r => r.workshop === 'In-house' && r.stage === 'approved' && !J.some(j => j.reqId === r.id && j.status !== 'cancelled'));
-    h = `${fleetKpis([['Open jobs', live.length], ['To close', done.length, done.length ? 'neg' : ''], ['Mechanics', mechs().length], ['Clocked in now', Store.list('flabour').filter(l => l.start && !l.end && !N(l.hours)).length]])}
+    const J = ihJobs(), live = J.filter(j => IH_LIVE.includes(j.status)), done = J.filter(j => j.status === 'done'), closed = J.filter(j => ['closed', 'cancelled'].includes(j.status)).slice(0, 25), reqs = Store.list('freq').filter(r => r.workshop === 'In-house' && r.stage === 'approved' && !J.some(j => j.reqId === r.id && j.status !== 'cancelled'));
+    h = `${fleetKpis([['Open jobs', live.length], ['Waiting parts', live.filter(j => j.status === 'parts').length], ['To sign off', done.length, done.length ? 'neg' : ''], ['Mechanics', mechs().length], ['Clocked in now', Store.list('flabour').filter(l => l.start && !l.end && !N(l.hours)).length]])}
       <div class="rf-tools">${mgr ? '<button class="rf-btn green big" id="ijNew">＋ New job card</button>' : ''}</div>
       ${reqs.length && mgr ? `<h3 class="fl-h3">Approved repairs waiting for a job card</h3>${reqs.map(r => `<div class="rf-row"><div class="t"><span>${esc(r.no)} · ${esc(fvShort(fv(r.vehicleId)))}</span><button class="rf-btn sm" data-ijreq="${esc(r.id)}">Open job card</button></div><div class="m">${esc(r.diagnosis || r.fault)}</div></div>`).join('')}` : ''}
       <h3 class="fl-h3">In the workshop (${live.length})</h3>${live.map(row).join('') || '<p class="rf-note">No open jobs.</p>'}
-      <h3 class="fl-h3">Work done — waiting to be closed (${done.length})</h3>${done.map(row).join('') || '<p class="rf-note">None.</p>'}
-      <h3 class="fl-h3">Closed</h3>${closed.map(row).join('') || '<p class="rf-note">None yet.</p>'}`;
+      <h3 class="fl-h3">Work done — waiting for sign-off (${done.length})</h3>${done.map(row).join('') || '<p class="rf-note">None.</p>'}
+      <h3 class="fl-h3">Signed off</h3>${closed.map(row).join('') || '<p class="rf-note">None yet.</p>'}`;
   } else if(sg === 'bays'){
-    const B = ihBays(), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(today(), i)), J = ihJobs().filter(j => ['open', 'progress'].includes(j.status)), nob = J.filter(j => !j.bay || !B.includes(j.bay));
+    const B = ihBays(), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(today(), i)), J = ihJobs().filter(j => IH_LIVE.includes(j.status)), nob = J.filter(j => !j.bay || !B.includes(j.bay));
     h = B.length ? `<p class="rf-note">Open jobs by bay for the next 7 days. A bay takes one job a day — the app refuses a clash.</p><div style="overflow-x:auto"><table class="rf-table"><tr><th>Bay</th>${days.map(d => `<th>${esc(new Date(d + 'T00:00:00').toLocaleDateString('en-GB', {weekday:'short', day:'numeric'}))}</th>`).join('')}</tr>
       ${B.map(b => `<tr><td><b>${esc(b)}</b></td>${days.map(d => { const x = J.filter(j => j.bay === b && j.plannedDate === d); return `<td>${x.map(j => `<span class="rf-badge ${IH_STATUS[j.status][1]}" data-ij="${esc(j.id)}" style="cursor:pointer">${esc(j.no)}<br>${esc(fvShort(fv(j.vehicleId)))}</span>`).join('') || '<span class="rf-note">free</span>'}</td>`; }).join('')}</tr>`).join('')}</table></div>
       ${nob.length ? `<h3 class="fl-h3">Open jobs without a bay</h3>${nob.map(row).join('')}` : ''}` : '<p class="rf-note">No bays yet. A fleet admin adds them in Setup → In-house workshop.</p>';
@@ -16306,6 +16410,13 @@ function renderInhouse(){
       <p class="rf-note">Mechanics sign in with a user whose role is <b>Mechanic</b> (Team → Users & roles): they see only the Workshop and clock their own time. The hourly rate is the cost to the organisation (pay + benefits), used to cost each job.</p>
       ${M.map(m => { const L = Store.list('flabour').filter(l => l.mechId === m.id && String(l.start || l.date || '').slice(0, 10) >= from), hrs = L.reduce((a, l) => a + labHours(l), 0);
         return `<div class="rf-row"${mgr ? ` data-ijm="${esc(m.id)}" style="cursor:pointer"` : ''}><div class="t"><span>${esc(m.name)}${m.skill ? ' · ' + esc(m.skill) : ''}</span><span class="rf-badge ${m.active === false ? '' : 'green'}">${m.active === false ? 'inactive' : 'active'}</span></div><div class="m">${money(mechRate(m))}/h · ${nf(hrs, 1)} h in the last 30 days on ${new Set(L.map(l => l.jobId)).size} job(s)${Store.list('flabour').some(l => l.mechId === m.id && l.start && !l.end && !N(l.hours)) ? ' · <b>clocked in</b>' : ''}</div></div>`; }).join('') || '<p class="rf-note">No mechanics yet.</p>'}`;
+  } else if(sg === 'parts'){
+    const P = Store.list('fpart').sort((a, b) => String(a.name).localeCompare(String(b.name))), low = P.filter(p => N(p.qty) <= N(p.min)), U = Store.list('fpartuse').filter(u => u.jobId).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15);
+    h = `${fleetKpis([['Parts', P.length], ['At or below re-order level', low.length, low.length ? 'neg' : ''], ['Stock value', money(P.reduce((a, p) => a + N(p.qty) * N(p.unitCost), 0))]])}
+      <div class="rf-tools">${mgr ? '<button class="rf-btn green" id="ijPAdd">＋ Add part</button>' : ''}</div>
+      <p class="rf-note">The same parts store as Service → Parts. Stock in here or by receiving a purchase order; parts go out by issuing them to a job card.</p>
+      ${P.map(p => `<div class="rf-row"><div class="t"><span>${esc(p.name)}${p.partNo ? ' <span class="rf-note">' + esc(p.partNo) + '</span>' : ''}</span><span class="rf-badge ${N(p.qty) <= N(p.min) ? 'red' : 'green'}">${nf(p.qty)} in stock</span></div><div class="m">Re-order at ${nf(p.min)} · ${money(p.unitCost)} each${N(p.qty) <= N(p.min) ? ' · <b style="color:#b91c1c">re-order</b>' : ''}</div>${mgr ? `<div class="acts"><button class="rf-btn sm" data-ijpin="${esc(p.id)}">＋ Stock in</button><button class="rf-btn grey sm" data-ijpe="${esc(p.id)}">Edit</button></div>` : ''}</div>`).join('') || '<p class="rf-note">No parts yet.</p>'}
+      <h3 class="fl-h3">Issued to job cards</h3>${U.map(u => `<div class="m">${esc(fmtDate(u.date))} · ${esc(u.name)} × ${nf(u.qty)} → ${esc(u.note || '')} · ${esc(fvShort(fv(u.vehicleId)))}</div>`).join('') || '<p class="rf-note">None yet.</p>'}`;
   } else if(sg === 'tools'){
     const T = Store.list('ftool').sort((a, b) => String(a.name).localeCompare(String(b.name))), due = toolsDue();
     h = `${fleetKpis([['Tools & equipment', T.length], ['Due in 14 days or overdue', due.length, due.length ? 'neg' : ''], ['Needs repair', T.filter(t => t.status === 'repair').length]])}
@@ -16314,14 +16425,18 @@ function renderInhouse(){
         return `<div class="rf-row"${mgr ? ` data-ijt="${esc(t.id)}" style="cursor:pointer"` : ''}><div class="t"><span>${esc(t.name)}${t.serial ? ' <span class="rf-note">' + esc(t.serial) + '</span>' : ''}</span><span class="rf-badge ${t.status === 'ok' ? 'green' : t.status === 'repair' ? 'amber' : ''}">${t.status === 'ok' ? 'working' : t.status === 'repair' ? 'needs repair' : 'out of use'}</span></div><div class="m">${t.location ? esc(t.location) + ' · ' : ''}${d || 'No dates set'}</div></div>`; }).join('') || '<p class="rf-note">No tools recorded yet.</p>'}`;
   } else {
     const R = ihReport(365);
-    h = `<p class="rf-note">Last 12 months, closed jobs only.</p>${fleetKpis([['Jobs closed', R.jobs], ['In-house cost', money(R.tot.total)], ['Labour hours', nf(R.tot.hours, 1)], ['Average turnaround', nf(R.avgTurn, 1) + ' days'], ['Jobs with findings', R.flagged, R.flagged ? 'neg' : '']])}
-      <div class="m">Parts ${money(R.tot.parts)} · Labour incl. overhead ${money(R.tot.labour)}</div>
+    h = `<p class="rf-note">Last 12 months, signed-off jobs only.</p>${fleetKpis([['Jobs signed off', R.jobs], ['Workshop job cost', money(R.tot.total)], ['Labour hours', nf(R.tot.hours, 1)], ['Downtime', nf(R.tot.downH, 1) + ' h'], ['Average turnaround', nf(R.avgTurn, 1) + ' days'], ['Jobs with findings', R.flagged, R.flagged ? 'neg' : '']])}
+      <div class="m">Parts ${money(R.tot.parts)} · Labour incl. overhead ${money(R.tot.labour)}${R.tot.outside ? ' · Outside work ' + money(R.tot.outside) : ''}</div>
       <h3 class="fl-h3">In-house vs outside workshops (average cost per job)</h3>
       ${R.cmp.length ? `<table class="rf-table"><tr><th>Kind of job</th><th>In-house</th><th>Outside</th><th>Difference</th></tr>${R.cmp.map(x => `<tr><td>${esc(x.type)}</td><td>${money(x.inAvg)} <span class="rf-note">(${x.inN})</span></td><td>${money(x.outAvg)} <span class="rf-note">(${x.outN})</span></td><td style="color:${x.outAvg >= x.inAvg ? '#047857' : '#b91c1c'}"><b>${x.outAvg >= x.inAvg ? 'saves ' : 'costs '}${money(Math.abs(x.outAvg - x.inAvg))}</b></td></tr>`).join('')}</table>
-        <p><b>${R.saving >= 0 ? 'The workshop saved about ' + money(R.saving) : 'The workshop cost about ' + money(-R.saving) + ' more'}</b> than outside prices for the same kinds of job. Compare like with like: outside jobs may include different vehicles or parts.</p>` : '<p class="rf-note">Needs closed in-house jobs and outside services of the same kind to compare.</p>'}
-      <h3 class="fl-h3">Mechanics</h3>${R.byMech.length ? `<table class="rf-table"><tr><th>Mechanic</th><th>Jobs</th><th>Hours</th><th>Repeat repairs</th></tr>${R.byMech.map(m => `<tr><td>${esc(m.name)}</td><td>${m.jobs}</td><td>${nf(m.hours, 1)}</td><td${m.repeats ? ' style="color:#b91c1c"' : ''}>${m.repeats}</td></tr>`).join('')}</table>` : '<p class="rf-note">No closed jobs yet.</p>'}`;
+        <p><b>${R.saving >= 0 ? 'The workshop saved about ' + money(R.saving) : 'The workshop cost about ' + money(-R.saving) + ' more'}</b> than outside prices for the same kinds of job. Compare like with like: outside jobs may include different vehicles or parts.</p>` : '<p class="rf-note">Needs signed-off in-house jobs and outside services of the same kind to compare.</p>'}
+      <h3 class="fl-h3">In-house vs outside (money spent)</h3><table class="rf-table"><tr><th>In-house (parts + labour)</th><th>Outside work on job cards</th><th>Outside garages</th></tr><tr><td>${money(R.split.inhouse)}</td><td>${money(R.split.outsideOnJobs)}</td><td>${money(R.split.garages)}</td></tr></table>
+      <h3 class="fl-h3">Jobs by vehicle</h3>${R.byVeh.length ? `<div style="overflow-x:auto"><table class="rf-table" id="ihByVeh"><tr><th>Vehicle</th><th>Jobs</th><th>Downtime</th><th>Parts</th><th>Labour</th><th>Outside</th><th>Total</th></tr>${R.byVeh.map(x => `<tr><td>${esc(fvShort(fv(x.vehicleId)))}</td><td>${x.jobs}</td><td>${nf(x.downH, 1)} h</td><td>${money(x.parts)}</td><td>${money(x.labour)}</td><td>${money(x.outside)}</td><td><b>${money(x.total)}</b></td></tr>`).join('')}<tr class="tot"><td>Total</td><td>${R.jobs}</td><td>${nf(R.tot.downH, 1)} h</td><td>${money(R.tot.parts)}</td><td>${money(R.tot.labour)}</td><td>${money(R.tot.outside)}</td><td>${money(R.tot.total)}</td></tr></table></div>` : '<p class="rf-note">No signed-off jobs yet.</p>'}
+      <h3 class="fl-h3">Parts used</h3>${R.partsUsed.length ? `<table class="rf-table" id="ihParts"><tr><th>Part</th><th>Qty</th><th>Cost</th></tr>${R.partsUsed.map(x => `<tr><td>${esc(x.name)}</td><td>${nf(x.qty)}</td><td>${money(x.cost)}</td></tr>`).join('')}</table>` : '<p class="rf-note">No parts issued to signed-off jobs.</p>'}
+      <h3 class="fl-h3">Mechanics' hours</h3>${R.byMech.length ? `<table class="rf-table"><tr><th>Mechanic</th><th>Jobs</th><th>Hours</th><th>Repeat repairs</th></tr>${R.byMech.map(m => `<tr><td>${esc(m.name)}</td><td>${m.jobs}</td><td>${nf(m.hours, 1)}</td><td${m.repeats ? ' style="color:#b91c1c"' : ''}>${m.repeats}</td></tr>`).join('')}</table>` : '<p class="rf-note">No signed-off jobs yet.</p>'}`;
   }
   v.innerHTML = `<div class="card"><h2 class="red">🛠 IN-HOUSE WORKSHOP</h2>${bar}${h}</div>`;
+  if($('ijPAdd')) $('ijPAdd').onclick = () => editPart(); bind(v, '[data-ijpe]', 'click', el => editPart(el.dataset.ijpe)); bind(v, '[data-ijpin]', 'click', el => ihStockIn(el.dataset.ijpin));
   if($('ijNew')) $('ijNew').onclick = () => editIJob(); if($('ijMAdd')) $('ijMAdd').onclick = () => editMech(); if($('ijTAdd')) $('ijTAdd').onclick = () => editTool();
   bind(v, '[data-ij]', 'click', el => ijobModal(el.dataset.ij)); bind(v, '[data-ijm]', 'click', el => editMech(el.dataset.ijm)); bind(v, '[data-ijt]', 'click', el => editTool(el.dataset.ijt));
   bind(v, '[data-ijreq]', 'click', el => { const r = Store.get('freq', el.dataset.ijreq); editIJob(null, {vehicleId:r.vehicleId, reqId:r.id, type:'Repair', complaint:r.no + ': ' + (r.diagnosis || r.fault) + (r.work ? ' — ' + r.work : '')}); });
@@ -16341,7 +16456,7 @@ if(FLEET){
     if(ihOn() && curTab === 'fworkshop' && (all || kinds.some(k => ['fijob', 'flabour', 'fmech', 'ftool', 'fpart', 'freq', 'setting'].includes(k)))) renderInhouse(); });
   // in-house jobs are checked here instead of by the outside-invoice audit
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); if(!ihOn()) return out; try{
-      const J = ihJobs(), done = J.filter(j => j.status === 'done'); if(done.length && can('cashier')) out.push({sev:2, icon:'🛠', text:`${done.length} in-house job(s) finished and waiting to be closed`, act:['ihws', '']});
+      const J = ihJobs(), done = J.filter(j => j.status === 'done'); if(done.length && can('cashier')) out.push({sev:2, icon:'🛠', text:`${done.length} in-house job(s) finished and waiting for sign-off`, act:['ihws', '']});
       J.filter(j => j.status !== 'cancelled' && ihFlags(j).some(f => f[0] === 2) && (j.status !== 'closed' || daysTo(String(j.closedAt).slice(0, 10)) >= -14)).slice(0, 5).forEach(j => out.push({sev:2, icon:'🛠', text:`${j.no} (${fvShort(fv(j.vehicleId))}): ${ihFlags(j).filter(f => f[0] === 2).map(f => f[1]).join('; ')}`, act:['ihws', '']}));
       const td = toolsDue(); if(td.length) out.push({sev:1, icon:'🧰', text:`${td.length} workshop tool(s) due for calibration or service: ${td.slice(0, 3).map(t => t.name).join(', ')}`, act:['ihws', '']});
     }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
@@ -16360,6 +16475,20 @@ if(FLEET){
   Store.put = (orig => function(kind, o){ if(kind === 'fservice' && o && o.reqId && !o.ijobId && o.vendor === 'In-house' && !(o.id && Store.get('fservice', o.id))){
       const r = Store.get('freq', o.reqId); if(r && r.ijobId){ const j = Store.get('fijob', r.ijobId), s = j && j.serviceId && Store.get('fservice', j.serviceId); if(s) return s; } }
     return orig.apply(this, arguments); })(Store.put);
+  // v10.1: open a job card from a failed daily check, a maintenance reminder or an incident (only while the module is on)
+  const ihBtn = (attr, id, kind, extra) => { const ex = ihJobFor(kind, id); return ex ? `<button class="rf-btn sm" data-ijopen="${esc(ex.id)}">🛠 ${esc(ex.no)}</button>` : `<button class="rf-btn sm" ${attr}="${esc(id)}"${extra || ''}>🛠 In-house job</button>`; };
+  const ihBindOpen = v => bind(v, '[data-ijopen]', 'click', el => { ihOpen = el.dataset.ijopen; showTab('fworkshop'); });
+  renderFleetChecks = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-fchecks'); if(!v || !ihOn() || !can('cashier')) return r;
+      v.querySelectorAll('[data-fcfix]').forEach(b => { if(b.parentNode.querySelector('[data-fcij],[data-ijopen]')) return; b.insertAdjacentHTML('afterend', ihBtn('data-fcij', b.dataset.fcfix, 'check')); });
+      bind(v, '[data-fcij]', 'click', el => ihJobFrom('check', el.dataset.fcij)); ihBindOpen(v); }catch(e){ console.error(e); } return r; })(renderFleetChecks);
+  renderFleetService = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-fservice'); if(!v || !ihOn() || !can('cashier')) return r;
+      v.querySelectorAll('[data-fsl][data-fsi]').forEach(b => { if(b.parentNode.querySelector('[data-fsij],[data-ijopen]')) return; const rb = b.parentNode.querySelector('[data-fsr]'), keys = b.dataset.fsi, labels = rb ? rb.dataset.fsi : keys;
+        b.insertAdjacentHTML('afterend', ihBtn('data-fsij', b.dataset.fsl, 'reminder', ` data-keys="${esc(keys)}" data-labels="${esc(labels)}"`)); });
+      v.querySelectorAll('[data-fsij]').forEach(b => { const ex = ihJobFor('reminder', b.dataset.fsij + ':' + b.dataset.keys); if(ex){ b.removeAttribute('data-fsij'); b.dataset.ijopen = ex.id; b.textContent = '🛠 ' + ex.no; } });
+      bind(v, '[data-fsij]', 'click', el => ihJobFrom('reminder', el.dataset.fsij, {keys:el.dataset.keys, labels:el.dataset.labels})); ihBindOpen(v); }catch(e){ console.error(e); } return r; })(renderFleetService);
+  renderFleetIncidents = (orig => function(){ const r = orig.apply(this, arguments); try{ const v = $('view-fincidents'), sv = $('inSave'); if(!v || !sv || !ihOn() || !can('cashier') || !iEdit || !iEdit.id || $('inIJ')) return r;
+      const ex = ihJobFor('incident', iEdit.id), id = iEdit.id; sv.insertAdjacentHTML('afterend', `<button class="rf-btn" id="inIJ">🛠 ${ex ? esc(ex.no) : 'In-house job'}</button>`);
+      $('inIJ').onclick = () => { if(ex){ ihOpen = ex.id; iEdit = null; showTab('fworkshop'); return; } iEdit = null; ihJobFrom('incident', id); }; }catch(e){ console.error(e); } return r; })(renderFleetIncidents);
   // Setup: switch the module on, rates, bays, standard times
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ const box = $('rfSetupCards') || $('view-sync'), old = $('rfIhCard'); if(old) old.remove(); if(!box || !can('admin')) return r;
       const c = ihCfg(), d = document.createElement('div');
@@ -16375,7 +16504,7 @@ if(FLEET){
         toast($('ihOn').checked ? 'In-house workshop switched on — see the 🛠 Workshop tab.' : 'Saved — the in-house workshop is off.'); };
     }catch(e){ console.error(e); } return r; })(renderSetup);
 }
-Object.assign(window.RF = window.RF || {}, {ihCfg, ihOn, ihCost, ihFlags, ihReport, bayClash, closeIJob, editIJob, ijobModal, editMech, editTool, toolsDue, renderInhouse, labHours,
+Object.assign(window.RF = window.RF || {}, {ihCfg, ihOn, ihCost, ihFlags, ihReport, bayClash, closeIJob, signOffIJob, ihJobFrom, ihStockIn, ihNeedsApproval, ihDownHours, isGrounded, editIJob, ijobModal, editMech, editTool, toolsDue, renderInhouse, labHours,
   reqAction:r => reqActionModal(r), tabOk:k => tabAllowed(k), setSeg:(k, v) => { segState[k] = v; }});
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== ROBOTIK AI ASSISTANT (v10.1, all editions) =====================

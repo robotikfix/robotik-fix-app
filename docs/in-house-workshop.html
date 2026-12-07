@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>In-house Workshop — guide</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}.note{background:#fff8e1;border:1px solid #ffe08a;border-radius:8px;padding:8px 12px}footer{margin-top:40px;color:#666;font-size:13px}</style></head><body>
+<h1>In-house Workshop — guide</h1><p class="v">Robotik Fleet Manager (Nigeria and Global editions) · release 10.1 · for fleet admins, fleet managers and mechanics</p>
+
+<p>For organisations that repair their own vehicles with their own mechanics. The module is <b>off by default</b>. While it is off, the app looks and behaves exactly as before: no Workshop tab, no extra buttons, no extra alerts.</p>
+
+<h2>1. Switch it on (fleet admin)</h2>
+<ol><li>Open <b>Setup</b> (⚙) → <b>In-house workshop</b>.</li>
+<li>Tick <i>We have our own repair workshop</i>.</li>
+<li>Enter your own figures: the workshop labour cost per hour (used for mechanics who have no rate of their own), the overhead % on labour, your bays (one per line) and the standard hours for each kind of job. Leave anything you do not know blank.</li>
+<li>Save. The <b>🛠 In-house workshop</b> tab appears.</li></ol>
+<p>Each organisation's job cards, mechanics, parts and costs stay inside that organisation, like every other fleet record.</p>
+
+<h2>2. Mechanics (technicians)</h2>
+<p>Add them under Workshop → <b>👷 Mechanics</b> with their hourly cost to the organisation. To let a mechanic sign in, create a user with the <b>Mechanic</b> role (Team → Users &amp; roles): a mechanic sees only the Workshop, clocks time on and off and marks work done. Only a fleet manager issues parts, adds outside work and signs a job off.</p>
+
+<h2>3. Open a job card</h2>
+<table><tr><th>From</th><th>Where</th></tr>
+<tr><td>A failed daily check</td><td>Checks → Open defects → <b>🛠 In-house job</b></td></tr>
+<tr><td>A maintenance reminder</td><td>Service → Due → <b>🛠 In-house job</b> (the due items are marked done when the job is signed off)</td></tr>
+<tr><td>An incident or accident</td><td>Incidents → open the incident → <b>🛠 In-house job</b></td></tr>
+<tr><td>An approved repair request sent to <i>In-house</i></td><td>Workshop → Jobs → <i>Approved repairs waiting for a job card</i></td></tr>
+<tr><td>Anything else</td><td>Workshop → <b>＋ New job card</b></td></tr></table>
+<p>The job card holds the complaint, the diagnosis, a task list, the bay and planned date, and the mechanics. Tick <i>The vehicle is off the road for this job</i> to start the vehicle's downtime from the time you choose. A record that already has a job card shows that job's number instead of a second button.</p>
+
+<h2>4. Doing the work</h2>
+<ul><li><b>Status:</b> Open → Waiting parts → In progress → Work done → Signed off. <i>⏸ Waiting parts</i> stops running clocks and notes what you are waiting for; <i>▶ Parts here — resume</i> puts it back in progress.</li>
+<li><b>Labour:</b> each mechanic presses ▶ Start / ■ Stop, or a manager types hours.</li>
+<li><b>Parts:</b> 📦 <i>Issue a part</i> takes it from the store; stock goes down at once.</li>
+<li><b>Outside work:</b> <i>＋ Outside work cost</i> adds work done by another garage (with its invoice number). In the Nigeria edition, <i>📤 Send to Robotik Fix</i> opens the usual Send-a-job page; add the Robotik Fix invoice as outside work when it arrives.</li>
+<li><b>Work done:</b> the mechanic writes what was done; the job waits for sign-off.</li></ul>
+
+<h2>5. Parts store</h2>
+<p>Workshop → <b>📦 Parts</b> is the same store as Service → Parts. <i>＋ Stock in</i> records a delivery; the unit cost becomes the weighted average of the stock already held and the new delivery. A part at or below its re-order level is marked and appears in the alerts. Purchase orders received under Service → Parts also add stock.</p>
+
+<h2>6. Approval and sign-off</h2>
+<ul><li>Your existing <b>approval policy</b> (Service → Requests → Approval policy) applies to in-house jobs. A manager can use <i>⚖ Approve estimate</i> while the job is open.</li>
+<li>At <b>✓ Sign off &amp; post cost</b>, approval is asked for if the job has no approval yet, or if its cost is above the approved amount by more than the invoice tolerance set in the policy.</li>
+<li>For a job opened from a <b>defect</b>, sign-off needs the re-inspection result. A <b>safety</b> defect also needs an authorised person (an admin, on Fleet Cloud) and the release confirmation — the same rule as Checks → Clear defect.</li>
+<li><b>Passed:</b> the defect is cleared, the grounding and the job's downtime end at the back-in-service time, and the vehicle is back in service. <b>Failed:</b> the job goes back to the workshop and the vehicle stays grounded.</li></ul>
+
+<h2>7. Costs and reports</h2>
+<p>Sign-off posts one service record (vendor <i>In-house</i>) with parts, labour + overhead and outside work. Cost per vehicle, budgets and budget alerts, and every fleet report include it. Workshop → <b>📊 Report</b> shows, for the last 12 months of signed-off jobs: jobs by vehicle with downtime, parts used, mechanics' hours, in-house against outside money, and in-house against outside cost for the same kind of job.</p>
+
+<p class="note"><b>Fleet Cloud:</b> before mechanics use <i>Waiting parts</i> or tick tasks on the cloud, check with Robotik Fix that your Fleet Cloud database rules allow them.</p>
+
+<h2>8. Switching it off</h2>
+<p>Untick the box in Setup. The tab and buttons disappear; job cards and costs already posted are kept.</p>
+<footer>Powered by Robotik Fix · <a href="release-10.1.html">Release 10.1 notes</a></footer>
+</body></html>
