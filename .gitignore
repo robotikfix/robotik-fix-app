@@ -1,0 +1,7 @@
+# enterprise build output
+enterprise/java-api/build/
+enterprise/java-api/lib/*.jar
+enterprise/python-jobs/.pytest_cache/
+enterprise/**/__pycache__/
+enterprise/**/*.pem
+enterprise/**/out/

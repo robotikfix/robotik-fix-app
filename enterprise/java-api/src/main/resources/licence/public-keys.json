@@ -1,0 +1,4 @@
+{
+  "_readme": "Robotik Fix PUBLIC licence keys (Ed25519, base64 of the 32-byte raw key). Add the key printed by `rf-licence keygen` here and rebuild. Never put a private key in this repository. See enterprise/MANUAL.md section 6.",
+  "keys": []
+}
