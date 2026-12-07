@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Agent — design</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Robotik Fleet Agent — design</h1><p class="v">Fleet Manager · planned for v10.2 · foundations in the database from v10.1 · December 2026</p>
+<p>The Fleet Agent works through an organisation's records on a schedule and <b>proposes</b> actions; a fleet manager or admin approves or rejects each one. It never spends money or messages anyone outside the organisation on its own.</p>
+<h2>Skills</h2>
+<table><tr><th>Skill</th><th>What it proposes</th><th>Evidence it attaches</th></tr>
+<tr><td>quote_review</td><td>Approve / query / reject a workshop quote, with a draft reply</td><td>24-month price book, parts compatibility, earlier repairs on the vehicle</td></tr>
+<tr><td>invoice_audit</td><td>Accept or dispute a workshop invoice</td><td>Approved quote vs invoice lines, price book, duplicate checks</td></tr>
+<tr><td>overcharge_claim</td><td>A recovery claim letter to the workshop</td><td>Audit findings and amounts</td></tr>
+<tr><td>reminder_message</td><td>WhatsApp/email reminders for overdue service, expiring papers, open defects</td><td>Due list and document dates</td></tr>
+<tr><td>daily_briefing</td><td>A morning summary for managers</td><td>Alerts, costs, workshop and tracking summaries</td></tr>
+<tr><td>fuel_check</td><td>Fuel claims to query</td><td>Litres vs distance (GPS or odometer), tank size, card data</td></tr>
+<tr><td>service_plan</td><td>Next week's service schedule</td><td>km-based and date-based due items, bay capacity</td></tr>
+<tr><td>workshop_job</td><td>In-house job cards for approved repairs</td><td>Repair requests, mechanic availability</td></tr></table>
+<h2>How it runs</h2>
+<ol><li>Off by default. A fleet admin switches it on in Setup, picks the allowed skills and a monthly limit of proposals (default 300).</li>
+<li>The agent service (run by Robotik, or in the enterprise kit) reads the organisation's records through read-only tools — the same ones the AI assistant uses — and calls a model (server-side key, never in the apps).</li>
+<li>Each proposal is stored with its evidence by <code>fc_agent_propose</code> (server-only, shared secret). The database refuses it if the agent is off, the skill is not allowed or the month's limit is reached.</li>
+<li>Managers see proposals in the app, read the evidence, and tap Approve or Reject (<code>fc_agent_decide</code>, needs the approve permission). Approved drafts are then carried out through the normal app actions, so every existing rule and approval still applies.</li>
+<li>Every proposal, decision and expiry is written to an append-only log that cannot be edited or deleted. Undecided proposals expire after 14 days.</li></ol>
+<h2>Data protection</h2>
+<p>Drivers never see proposals. Evidence holds only what the decision needs. When a hosted model is used, records are sent only for organisations that switched the agent on, under the data-processing terms; enterprise customers can run a local model instead.</p>
+<h2>Pricing</h2><p>Each proposal costs model usage, so the agent is a paid add-on (or part of a Pro plan with Full tracking); the apps stay free.</p>
+</body></html>

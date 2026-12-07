@@ -18,21 +18,21 @@ const fs = require('fs');
     await step(ed + ': service worker installs and controls the page', async () => {
       await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(1000);
       const ok = await p.evaluate(() => !!navigator.serviceWorker.controller); if(!ok) throw new Error('not controlled');
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v9-9-1$/.test(k))) throw new Error(keys.join());
-      const cached = await p.evaluate(async () => { const c = await caches.open((await caches.keys()).find(k => /v9-9-1$/.test(k))); return (await c.keys()).map(r => new URL(r.url).pathname); });
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-1$/.test(k))) throw new Error(keys.join());
+      const cached = await p.evaluate(async () => { const c = await caches.open((await caches.keys()).find(k => /v10-1$/.test(k))); return (await c.keys()).map(r => new URL(r.url).pathname); });
       for(const f of ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png']) if(!cached.some(u => u.endsWith(f))) throw new Error('not cached: ' + f);
     });
     await step(ed + ': opens with no internet', async () => {
       await ctx.setOffline(true); await p.reload(); await p.waitForTimeout(1200);
-      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== '9.9.1') throw new Error(t + ' ' + v);
+      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== '10.1') throw new Error(t + ' ' + v);
       await ctx.setOffline(false);
     });
     await step(ed + ': a new release replaces the old cache', async () => {
       const file = require('path').resolve(__dirname, '..') + '/' + (ed === 'main' ? '' : ed + '/') + 'sw.js', orig = fs.readFileSync(file, 'utf8');
-      fs.writeFileSync(file, orig.replace(/v9-9-1'/, "v9-9-2'"));
+      fs.writeFileSync(file, orig.replace(/v10-1'/, "v10-2'"));
       try{ await p.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); }); await p.waitForTimeout(2500); }
       finally{ fs.writeFileSync(file, orig); }
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v9-9-2$/.test(k)) || keys.some(k => /v9-9-1$/.test(k))) throw new Error(keys.join());
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-2$/.test(k)) || keys.some(k => /v10-1$/.test(k))) throw new Error(keys.join());
     });
     await ctx.close();
   }

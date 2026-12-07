@@ -344,8 +344,9 @@ td.n{color:#d25a00}
       <div class="calc" id="calc"></div>
       <div id="out"></div>
       <div id="also"></div>
-      <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#25d366,#128c7e);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><span class="note" id="cs"></span></div>
+      <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#25d366,#128c7e);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><button type="button" id="aiExplain">✦ Explain for the customer</button><span class="note" id="cs"></span></div>
       <textarea id="ta" hidden readonly></textarea>
+      <div id="aiBox" hidden style="margin:10px 0;padding:12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff"><b>✦ In plain words (for the customer)</b><p id="aiText" style="white-space:pre-wrap;margin:8px 0"></p><button type="button" id="aiCopy">Copy</button> <span class="note">Built-in AI from this diagnosis · check it before sending</span></div>
       <div class="sendbox" id="sendbox"><h3>Send to the workshop app</h3>
         <p class="note">Opens a new document with the complaint, gauge readings, findings and recommended work filled in. The quotation gets the suggested parts and labour.</p>
         <div class="row"><button type="button" class="pri2" data-send="DIAGNOSTIC REPORT">Diagnostic report</button><button type="button" data-send="QUOTATION">Quotation</button><button type="button" data-send="JOB CARD">Job card</button></div>
@@ -877,6 +878,21 @@ addEventListener('appinstalled',()=>{$('inst').hidden=true});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 let saved=null;try{saved=JSON.parse(localStorage.getItem(KP+'acgd2'))}catch(e){}
 if(saved){setAll(saved);Object.assign(MARKS,saved.marks||{});prevU=U()}
+
+/* v10.1 Robotik AI: plain-words explanation of the diagnosis for the customer (built in, offline, nothing leaves the phone) */
+function aiPlain(){const d=last;if(!d||!d.list||!d.list.length)return '';const t=d.list[0],two=d.list[1];
+  const clean=x=>String(x||'').replace(/<[^>]+>/g,'').trim();const first=s=>clean(s).split(/(?<=[.!?])\s/)[0];
+  const L=[];L.push(`${d.veh?d.veh+': ':''}we tested your air conditioning with pressure gauges${d.amb!=null?' at '+d.amb+' °C outside':''}.`);
+  if(t.f.ok){L.push('Result: the refrigerant system is working normally.');if(t.fx&&t.fx[1])L.push('Next: '+first(t.fx[1]));}
+  else{L.push(`Most likely cause: ${clean(nm(t.f,d))} (${(t.lab||'likely').toLowerCase()}).`);
+    if(t.hits&&t.hits.length)L.push('Why we think so: '+t.hits.slice(0,3).join(', ')+'.');
+    if(t.fx&&t.fx.length)L.push('What we recommend first: '+first(t.fx[0]));
+    if(two)L.push(`We will also rule out: ${clean(nm(two.f,d))}.`);
+    L.push('We will confirm with a test before replacing any part, and quote you before any extra work.');}
+  if(d.ctext)L.push(`You told us: “${d.ctext}”.`);
+  return L.join('\n');}
+$('aiExplain').addEventListener('click',()=>{const t=aiPlain();$('aiBox').hidden=false;$('aiText').textContent=t||'Run the diagnosis first: enter the low and high side readings and tap Run diagnosis.';});
+$('aiCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('aiText').textContent);$('aiCopy').textContent='Copied';setTimeout(()=>$('aiCopy').textContent='Copy',1500)}catch(e){}});
 render();
 }
 </script>

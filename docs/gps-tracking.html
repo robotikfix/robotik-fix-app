@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager — GPS tracking setup</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>GPS tracking — setup guide</h1><p class="v">Robotik Fleet Manager · optional module · December 2026</p>
+<p>Tracking is <b>off</b> for every organisation until its fleet admin switches it on. It works with most GPS tracker brands through a <b>Traccar</b> server run by Robotik Fix (or on your own enterprise server).</p>
+<h2>1. Choose the level</h2>
+<table><tr><th>Basic</th><td>Distance per day, odometer (feeds service reminders, km per litre and cost per km), top speed and speeding count, last signal. <b>No positions are kept.</b></td></tr>
+<tr><th>Full</th><td>Basic + the latest position (opens on a map) and each day's trip with its stops, kept for the number of days you set (7–730, default 90).</td></tr></table>
+<h2>2. Fit and register each tracker</h2>
+<ol><li>Fit the tracker to ignition and permanent power (Robotik Fix can do this). Insert a data SIM.</li>
+<li>Set the tracker's server address and port to the ones Robotik Fix gives you (for example Teltonika: port 5027, using the Teltonika Configurator or an SMS command).</li>
+<li>Send Robotik Fix the tracker's IMEI and the vehicle's plate: we add it to the Traccar server.</li></ol>
+<h2>2b. Or use drivers' phones (optional)</h2>
+<p>No tracker? Drivers can use the free <b>Traccar Client</b> app (Android and iPhone). In Setup → GPS tracking tick <i>Also allow drivers' phones</i>. Each driver installs the app, enters the server address from Robotik Fix, and an admin enters the phone's <b>device identifier</b> under 📡 Tracking → Driver phones.</p>
+<ul><li>A phone counts <b>only while that driver is clocked in</b> on the time clock; its positions go to the vehicle of that shift. Nothing is kept while off duty.</li>
+<li>Phones give distance, not an odometer reading, and the driver can switch the app off — fitted trackers remain the reliable option.</li>
+<li>On Android, turn off battery saving for Traccar Client, or the phone stops sending in the background.</li>
+<li>The written driver notice must say that personal phones are tracked only during shifts.</li></ul>
+<h2>3. Switch it on in the app</h2>
+<ol><li>Setup → <b>GPS tracking</b>: tick <i>Switch GPS tracking on</i>, choose Basic or Full, set the speed limit.</li>
+<li>Tick the box confirming you have told your drivers <b>in writing</b> that vehicles are tracked, why, what is kept and who can see it (Nigeria Data Protection Act 2023). Robotik can give you a template notice.</li>
+<li>📡 Tracking → Trackers: tap each vehicle, tick <i>Track this vehicle</i>, enter the IMEI and today's odometer reading (this calibrates the tracker's distance).</li></ol>
+<h2>4. Who sees what</h2>
+<p>Only fleet managers and admins see tracking; drivers never do — the database itself refuses to send tracking records to a driver's phone. Turning tracking off stops new data at once; tick <i>delete the position history too</i> to remove stored positions at the next nightly clean-up.</p>
+<h2>5. For the Robotik Fix administrator (once per database)</h2>
+<ol><li>Run <code>fleet-cloud-tracking-10.1.sql</code> on the Robotik Fleet Cloud.</li>
+<li>In the SQL editor: <code>select public.fc_track_set_secret('&lt;long random secret&gt;');</code> and put the same value in TRACK_SECRET of robotik-api.</li>
+<li>Run Traccar with <code>traccar/traccar.xml</code> from the enterprise kit (position forwarding to robotik-api with TRACCAR_TOKEN).</li></ol>
+</body></html>
