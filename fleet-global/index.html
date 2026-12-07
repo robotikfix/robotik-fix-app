@@ -5,7 +5,9 @@
 <head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved.">
 <script>(function(){var P='fleetg:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem;S.getItem=function(k){return g.call(this,P+k)};S.setItem=function(k,v){return s.call(this,P+k,v)};S.removeItem=function(k){return r.call(this,P+k)};var o=indexedDB.open.bind(indexedDB);indexedDB.open=function(n,v){return v===undefined?o(P+n):o(P+n,v)};})();</script>
 
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
+<!-- v10.3 GPS tracking: an organisation's Traccar server must be listed in connect-src below (its https origin, e.g. https://gps.example.com);
+     the app reads this list (cspAllows) and refuses addresses the browser would block. Leaflet 1.9.4 (jsDelivr, integrity-checked) + OpenStreetMap tiles are allowed for the map. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org; media-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
 <meta name="referrer" content="no-referrer"/>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0" name="viewport"/>
@@ -2721,7 +2723,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '10.2.1';
+const RF_VERSION = '10.3';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'fleet';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -16717,23 +16719,31 @@ async function trkTrail(vid, day){
 function renderTracking(){
   const v = $('view-ftracking'); if(!v) return;
   if(!trkOn()){ v.innerHTML = '<div class="card"><h2 class="red">📡 GPS TRACKING</h2><p class="rf-note">Tracking is switched off. A fleet admin can switch it on in Setup → GPS tracking.</p></div>'; return; }
-  const c = trkCfg(), d = today(), T = fvList(), tracked = trkSeen(d), bar = seg('ftracking', [['today', 'Today'], ['trackers', 'Trackers']].concat(c.phones ? [['phones', 'Driver phones']] : []).concat([['about', 'About']]), trkSeg);
+  const c = trkCfg(), d = today(), T = fvList(), dir = typeof trkDirect === 'function' && trkDirect();
+  if(dir ? ((trkSeg === 'map' && c.level !== 'full') || trkSeg === 'phones') : (trkSeg === 'map' || trkSeg === 'trips')) trkSeg = 'today';
+  const tracked = trkSeen(d), bar = seg('ftracking', [['today', 'Today']].concat(dir ? (c.level === 'full' ? [['map', '🗺 Map']] : []).concat([['trips', 'GPS trips']]) : []).concat([['trackers', 'Trackers']]).concat(c.phones && !dir ? [['phones', 'Driver phones']] : []).concat([['about', 'About']]), trkSeg);
   let h = '';
   if(trkSeg === 'today'){
     const rows = tracked.map(t => ({t, day:trkDay(t.id, d), last:trkLast(t.id)}));
     const silent = rows.filter(r => r.t.tracked && r.t.trackerImei && (!r.last || (Date.now() - new Date(r.last.lastAt).getTime()) > 864e5)).length;
-    h = `${fleetKpis([['Tracked vehicles', tracked.length], ['Distance today', nf(rows.reduce((a, r) => a + N(r.day && r.day.distanceKm), 0)) + ' km'], ['Speeding today', rows.reduce((a, r) => a + N(r.day && r.day.overspeed), 0), rows.some(r => N(r.day && r.day.overspeed)) ? 'neg' : ''], ['No signal 24 h', silent, silent ? 'neg' : '']])}
+    h = `${dir ? trkDirectStatus() : ''}${fleetKpis([['Tracked vehicles', tracked.length], ['Distance today', nf(rows.reduce((a, r) => a + N(r.day && r.day.distanceKm), 0)) + ' km'], ['Speeding today', rows.reduce((a, r) => a + N(r.day && r.day.overspeed), 0), rows.some(r => N(r.day && r.day.overspeed)) ? 'neg' : ''], ['No signal 24 h', silent, silent ? 'neg' : '']])}
       <p class="rf-note">${c.level === 'full' ? 'Full tracking' : 'Basic tracking (no positions kept)'} · speed limit ${nf(c.speedLimit)} km/h</p>
       ${rows.map(({t, day, last}) => `<div class="rf-row"><div class="t"><span>${esc(fvShort(t))}</span><span class="rf-badge ${last && (Date.now() - new Date(last.lastAt).getTime()) < 36e5 ? 'green' : last && (Date.now() - new Date(last.lastAt).getTime()) < 864e5 ? 'amber' : 'red'}">${esc(trkAgo(last && last.lastAt))}</span></div>
         <div class="m">${day && day.source === 'phone' ? '📱 ' + esc((Store.get('fdriver', day.driverId) || {}).name || 'driver phone') + ' · ' : ''}Today ${nf(N(day && day.distanceKm))} km · odometer ${day && N(day.km) ? nf(day.km) + ' km' : '—'} · top speed ${nf(N(day && day.maxSpeed))} km/h${N(day && day.overspeed) ? ' · <b style="color:#b91c1c">' + nf(day.overspeed) + '× over ' + nf(c.speedLimit) + '</b>' : ''}</div>
         ${c.level === 'full' ? `<div class="rf-tools">${last && last.lastLat ? `<a class="rf-btn grey sm" target="_blank" rel="noopener" href="${esc(trkMap(last.lastLat, last.lastLon))}">📍 Last position</a>` : ''}<button class="rf-btn grey sm" data-trail="${esc(t.id)}">Today's trip</button></div>` : ''}</div>`).join('') || '<p class="rf-note">No vehicle is tracked yet — open Trackers.</p>'}`;
+  } else if(trkSeg === 'map' && dir){ h = trkMapHtml();
+  } else if(trkSeg === 'trips' && dir){ h = trkTripsHtml();
   } else if(trkSeg === 'trackers'){
     h = `<p class="rf-note">Tick a vehicle and enter its tracker's IMEI (the device's unique ID in Traccar). ${can('admin') ? '' : 'Only a fleet admin can change this.'}</p>
-      ${T.map(t => `<div class="rf-row"${can('admin') ? ` data-trk="${esc(t.id)}" style="cursor:pointer"` : ''}><div class="t"><span>${esc(fvShort(t))}</span><span class="rf-badge ${t.tracked && t.trackerImei ? 'green' : ''}">${t.tracked && t.trackerImei ? 'tracked' : 'not tracked'}</span></div><div class="m">${t.trackerImei ? 'Tracker ' + esc(t.trackerImei) : 'No tracker'}</div></div>`).join('') || '<p class="rf-note">No vehicles yet.</p>'}`;
+      ${T.map(t => `<div class="rf-row"${can('admin') ? ` data-trk="${esc(t.id)}" style="cursor:pointer"` : ''}><div class="t"><span>${esc(fvShort(t))}</span><span class="rf-badge ${t.tracked && t.trackerImei ? 'green' : ''}">${t.tracked && t.trackerImei ? 'tracked' : 'not tracked'}</span></div><div class="m">${t.trackerImei ? 'Tracker ' + esc(t.trackerImei) : 'No tracker'}${dir && t.trackerImei ? (trkDevOf(t) ? ' · Traccar: ' + esc(trkDevOf(t).name || '') + ' (' + esc(trkDevOf(t).status || 'unknown') + ')' : RF.TRK && RF.TRK.at ? ' · <b style="color:#b91c1c">not found in Traccar</b>' : '') : ''}</div></div>`).join('') || '<p class="rf-note">No vehicles yet.</p>'}${dir ? trkTrackersExtra() : ''}`;
   } else if(trkSeg === 'phones'){
     const D = Store.list('fdriver').filter(x => x.status !== 'left').sort((a, b) => String(a.name).localeCompare(String(b.name)));
     h = `<p class="rf-note">Drivers install the free <b>Traccar Client</b> app, enter the server address from Robotik Fix, and tap Start at the beginning of each shift. A phone counts <b>only while the driver is clocked in</b> (Team → Time clock) and its positions go to the vehicle of that shift — nothing is kept while off duty. Phones give distance, not an odometer reading.</p>
       ${D.map(x => `<div class="rf-row"${can('admin') ? ` data-trkp="${esc(x.id)}" style="cursor:pointer"` : ''}><div class="t"><span>${esc(x.name || '')}</span><span class="rf-badge ${x.phoneTrackerId ? 'green' : ''}">${x.phoneTrackerId ? 'phone set up' : 'no phone'}</span></div><div class="m">${x.phoneTrackerId ? 'Device ' + esc(x.phoneTrackerId) : 'Tap to add the phone\'s device identifier'}</div></div>`).join('') || '<p class="rf-note">No drivers yet.</p>'}`;
+  } else if(dir){
+    h = `<p>This app reads your Traccar server directly (${esc(trkUrl(c.traccarUrl))}). Robotik stores no positions: they stay on your Traccar server and are shown only while this app is open${c.level === 'full' ? '' : ' — at Basic level positions are not shown at all'}. GPS trips are saved under Trips ${c.level === 'full' ? 'with their start and end place' : 'with distance and odometer only'}; the GPS odometer keeps each vehicle's km (and service due by km) up to date.</p>
+      <p>The Traccar sign-in is kept on this device only — never in backups, exports or the cloud. Drivers cannot see tracking. Agreed by ${esc(c.consentBy || '—')} on ${esc(c.consentAt ? fmtDate(String(c.consentAt).slice(0, 10)) : '—')}.</p>
+      <p class="rf-note"><a href="../docs/traccar-tracking.html" target="_blank" rel="noopener">Traccar setup guide</a></p>`;
   } else {
     h = `<p>Positions come from your GPS trackers through a Traccar server (most tracker brands are supported). Robotik keeps ${c.level === 'full' ? 'positions for ' + nf(c.retentionDays) + ' days and a daily summary' : 'only a daily summary — distance, odometer, top speed and speeding count, no positions'}.</p>
       <p>Drivers cannot see tracking data. Only fleet managers and admins can. Agreed by ${esc(c.consentBy || '—')} on ${esc(c.consentAt ? fmtDate(String(c.consentAt).slice(0, 10)) : '—')}.</p>
@@ -16741,6 +16751,11 @@ function renderTracking(){
   }
   v.innerHTML = `<div class="card"><h2 class="red">📡 GPS TRACKING</h2>${bar}${h}</div>`;
   bind(v, '[data-trk]', 'click', el => editTracker(el.dataset.trk)); bind(v, '[data-trkp]', 'click', el => editDriverPhone(el.dataset.trkp)); bind(v, '[data-trail]', 'click', el => trkTrail(el.dataset.trail, d));
+  if(dir){ if($('trkNow')) $('trkNow').onclick = () => trkRefresh({trips:true});
+    if($('trkImp')) $('trkImp').onclick = async () => { const b = $('trkImp'), n0 = Store.list('ftrip').filter(x => x.source === 'gps').length; b.disabled = true; const ok = await trkRefresh({trips:true});
+      toast(ok ? (Store.list('ftrip').filter(x => x.source === 'gps').length - n0) + ' new GPS trip(s) imported.' : 'Could not import trips: ' + RF.TRK.err, !ok); };
+    bind(v, '[data-trklink]', 'click', el => trkLinkDevice(el.dataset.trklink)); bind(v, '[data-trkfocus]', 'click', el => trkDrawMap(el.dataset.trkfocus));
+    if(trkSeg === 'map') trkDrawMap(); if(!RF.TRK.at && !RF.TRK.busy && !RF.TRK.err && trkCredGet()) trkRefresh(); }
 }
 
 if(FLEET){
@@ -16755,33 +16770,339 @@ if(FLEET){
   readings0 = (orig => function(id){ const r = orig.apply(this, arguments); if(trkOn()) Store.list('ftrack').forEach(x => { if(x.vehicleId === id && N(x.km)) r.push([x.date, N(x.km)]); }); return r; })(readings0);
   fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); if(!trkOn() || !(can('admin') || can('cashier'))) return out; try{
       const silent = trkTracked().filter(t => { const l = trkLast(t.id); return !l || (Date.now() - new Date(l.lastAt).getTime()) > 864e5; });
-      if(silent.length) out.push({sev:1, icon:'📡', text:`${silent.length} tracked vehicle(s) with no GPS signal for 24 hours: ${silent.slice(0, 3).map(fvShort).join(', ')}`, act:['trk', '']});
+      if(silent.length && !(typeof trkDirect === 'function' && trkDirect() && !(window.RF && RF.trkFresh && RF.trkFresh()))) out.push({sev:1, icon:'📡', text:`${silent.length} tracked vehicle(s) with no GPS signal for 24 hours: ${silent.slice(0, 3).map(fvShort).join(', ')}`, act:['trk', '']});
       const fast = trkSeen(today()).filter(t => N((trkDay(t.id, today()) || {}).overspeed));
       if(fast.length) out.push({sev:2, icon:'📡', text:`Speeding today (over ${nf(trkCfg().speedLimit)} km/h): ${fast.slice(0, 3).map(t => fvShort(t) + ' ' + nf(trkDay(t.id, today()).overspeed) + '×').join(', ')}`, act:['trk', '']});
     }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
   bindAlertActs = (orig => function(v){ orig.apply(this, arguments); bind(v, '[data-fact="trk"]', 'click', () => showTab('ftracking')); })(bindAlertActs);
   ACT_BTN.trk = 'Tracking';
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments); try{ const box = $('rfSetupCards') || $('view-sync'), old = $('rfTrkCard'); if(old) old.remove(); if(!box || !can('admin')) return r;
-      const c = trkCfg(), d = document.createElement('div');
-      d.innerHTML = `<div class="card" id="rfTrkCard"><h2>📡 GPS TRACKING</h2><p class="rf-note">Optional. Uses your GPS trackers through a Traccar server; needs the Robotik Fleet Cloud or your own enterprise server${fcOn() ? '' : ' — <b>this app is not on the Fleet Cloud yet</b>'}. Off by default.</p>
+      const c = trkCfg(), d = document.createElement('div'), cr = trkCredGet(), dir0 = c.source === 'direct';
+      d.innerHTML = `<div class="card" id="rfTrkCard"><h2>📡 GPS TRACKING</h2><p class="rf-note">Optional. Uses your GPS trackers (most brands) through a Traccar server — connected directly from this app, or through the Robotik Fleet Cloud. Off by default; while it is off nothing changes.</p>
         <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="trkOn"${c.on ? ' checked' : ''} style="width:20px;height:20px"> Switch GPS tracking on for this organisation</label>
-        <div class="grid2"><div class="field"><label for="trkLvl">Level</label><select id="trkLvl"><option value="basic"${c.level !== 'full' ? ' selected' : ''}>Basic — daily distance, odometer, speeding (no positions)</option><option value="full"${c.level === 'full' ? ' selected' : ''}>Full — Basic + positions and trips</option></select></div>
+        <div class="grid2"><div class="field"><label for="trkSrc">Connection</label><select id="trkSrc"><option value="direct"${dir0 ? ' selected' : ''}>Our Traccar server — this app connects directly</option><option value="cloud"${dir0 ? '' : ' selected'}>Robotik Fleet Cloud — Robotik's server forwards positions${fcOn() ? '' : ' (this app is not on the Fleet Cloud yet)'}</option></select></div>
+          <div class="field"><label for="trkLvl">Level</label><select id="trkLvl"><option value="basic"${c.level !== 'full' ? ' selected' : ''}>Basic — daily distance, odometer, speeding (no positions)</option><option value="full"${c.level === 'full' ? ' selected' : ''}>Full — Basic + live map, positions and trips</option></select></div>
           <div class="field"><label for="trkLim">Speed limit (km/h)</label><input id="trkLim" type="number" value="${esc(String(c.speedLimit))}"></div>
           <div class="field"><label for="trkRet">Keep positions for (days, Full only)</label><input id="trkRet" type="number" value="${esc(String(c.retentionDays))}"></div></div>
-        <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="trkOk" style="width:20px;height:20px;margin-top:2px"${c.consentAt ? ' checked' : ''}> <span>We have told our drivers in writing that company vehicles are tracked, why, what is kept and who can see it (Nigeria Data Protection Act 2023).</span></label>
-        <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="trkPh"${c.phones ? ' checked' : ''}> Also allow drivers' phones (Traccar Client app) — counted only while the driver is clocked in</label>
+        <div id="trkDirBox" style="display:${dir0 ? 'block' : 'none'};border:1px solid #d8dde8;border-radius:10px;padding:10px;margin:8px 0">
+          <div class="field"><label for="trkAddr">Traccar server address</label><input id="trkAddr" value="${esc(c.traccarUrl || '')}" placeholder="https://gps.example.com" inputmode="url" autocomplete="off" spellcheck="false" maxlength="200"></div>
+          <div class="grid2"><div class="field"><label for="trkAuth">Sign in with</label><select id="trkAuth"><option value="token"${!cr || cr.kind !== 'basic' ? ' selected' : ''}>Traccar API token (recommended)</option><option value="basic"${cr && cr.kind === 'basic' ? ' selected' : ''}>Traccar email and password</option></select></div>
+            <div class="field" id="trkTokF"><label for="trkTok">API token</label><input id="trkTok" type="password" autocomplete="off" placeholder="${cr && cr.kind !== 'basic' ? 'saved on this device — leave empty to keep it' : 'paste the token from Traccar'}"></div>
+            <div class="field" id="trkEmF"><label for="trkEm">Email</label><input id="trkEm" autocomplete="off" value="${esc(cr && cr.kind === 'basic' ? cr.user || '' : '')}"></div>
+            <div class="field" id="trkPwF"><label for="trkPw">Password</label><input id="trkPw" type="password" autocomplete="new-password" placeholder="${cr && cr.kind === 'basic' ? 'saved on this device — leave empty to keep it' : ''}"></div>
+            <div class="field"><label for="trkAhF">After hours from</label><input id="trkAhF" type="time" value="${esc(c.afterFrom || '20:00')}"></div>
+            <div class="field"><label for="trkAhT">After hours until</label><input id="trkAhT" type="time" value="${esc(c.afterTo || '05:00')}"></div></div>
+          <p class="rf-note">Use a Traccar user that sees <b>only this organisation's</b> vehicles (read-only is enough). The sign-in is kept <b>on this device only</b> — not in settings, backups, exports or the cloud — so each manager's device enters it once. <a href="../docs/traccar-tracking.html" target="_blank" rel="noopener">Traccar setup guide</a></p>
+          <div class="rf-tools"><button class="rf-btn grey" id="trkTest">Test connection</button></div><p class="rf-note" id="trkStat">${cr ? 'Signed in on this device.' : 'Not signed in on this device yet.'}</p></div>
+        <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="trkOk" style="width:20px;height:20px;margin-top:2px"${c.consentAt ? ' checked' : ''}> <span>We have told our drivers in writing that company vehicles are tracked, why, what is kept and who can see it${GLOBAL ? ' (as data protection law requires)' : ' (Nigeria Data Protection Act 2023)'}.</span></label>
+        <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="trkPh"${c.phones ? ' checked' : ''}> Also allow drivers' phones (Traccar Client app) — counted only while the driver is clocked in (Fleet Cloud connection)</label>
         <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="trkPurge"${c.purge ? ' checked' : ''}> When switched off, delete the position history too</label>
         <div class="rf-tools"><button class="rf-btn green" id="trkSave">Save</button></div></div>`;
       box.appendChild(d.firstElementChild);
-      $('trkSave').onclick = () => { const on = $('trkOn').checked;
+      const showDir = () => { const dir = $('trkSrc').value === 'direct', b = $('trkAuth').value === 'basic'; $('trkDirBox').style.display = dir ? 'block' : 'none'; $('trkTokF').style.display = b ? 'none' : ''; $('trkEmF').style.display = $('trkPwF').style.display = b ? '' : 'none'; };
+      $('trkSrc').onchange = showDir; $('trkAuth').onchange = showDir; showDir();
+      // the address and sign-in typed in the form; an empty secret keeps the one saved on this device for the SAME address
+      const formCred = () => { const url = trkUrl($('trkAddr').value); if(!url) throw new Error('Enter the Traccar address, starting with https:// (plain http only for a server on this computer).');
+        if(!cspAllows(url + '/api/')) throw new Error(trkCspMsg(url));
+        const saved = trkLs(TRK_CRED + trkOrgKey()), same = saved && saved.secret && saved.url === url;
+        if($('trkAuth').value === 'basic'){ const em = $('trkEm').value.trim(), pw = $('trkPw').value; if(em && pw) return {url, kind:'basic', secret:trkBasic(em, pw), user:em};
+          if(same && saved.kind === 'basic' && (!em || em === saved.user)) return saved; throw new Error('Enter the Traccar email and password.'); }
+        const tk = $('trkTok').value.trim(); if(tk){ if(!/^[A-Za-z0-9._~+\/=-]{8,4096}$/.test(tk)) throw new Error('That does not look like a Traccar token.'); return {url, kind:'token', secret:tk}; }
+        if(same && saved.kind !== 'basic') return saved; throw new Error('Paste the Traccar API token.'); };
+      $('trkTest').onclick = async () => { const st = $('trkStat'); try{ const c2 = formCred(); st.textContent = 'Connecting…'; const dv = await trkApi('devices', null, c2); let ver = '';
+          try{ const s = await trkApi('server', null, c2); ver = s && s.version ? ' (Traccar ' + s.version + ')' : ''; }catch(e){}
+          st.textContent = '✓ Connected' + ver + ' — ' + (Array.isArray(dv) ? dv.length : 0) + ' device(s) visible to this sign-in. Press Save to keep it.'; }catch(e){ st.textContent = '✗ ' + e.message; } };
+      $('trkSave').onclick = () => { const on = $('trkOn').checked, src = $('trkSrc').value === 'direct' ? 'direct' : 'cloud';
         if(on && !$('trkOk').checked){ toast('Tick the box confirming drivers have been told, before switching tracking on.', true); return; }
-        const lim = N($('trkLim').value), ret = N($('trkRet').value);
+        let cred = null, url = trkUrl($('trkAddr').value);
+        if(on && src === 'direct'){ try{ cred = formCred(); url = cred.url; }catch(e){ toast(e.message, true); return; } }
+        else if(src === 'direct' && $('trkAddr').value.trim() && !url){ toast('Enter the Traccar address, starting with https://.', true); return; }
+        const lim = N($('trkLim').value), ret = N($('trkRet').value), hm = s => /^\d{2}:\d{2}$/.test(String(s || '')) ? s : '';
         Store.saveSetting({tracking:{on, level:$('trkLvl').value === 'full' ? 'full' : 'basic', speedLimit:lim >= 20 && lim <= 200 ? lim : 100, retentionDays:ret >= 7 && ret <= 730 ? ret : 90, tz:'Africa/Lagos',
-          consentBy:on ? (c.consentAt ? c.consentBy : (myName() || 'admin')) : c.consentBy || '', consentAt:on ? (c.consentAt || nowIso()) : c.consentAt || '', purge:$('trkPurge').checked, phones:$('trkPh').checked}});
-        toast(on ? 'GPS tracking switched on — tick vehicles under 📡 Tracking → Trackers.' : 'GPS tracking is off.'); };
+          consentBy:on ? (c.consentAt ? c.consentBy : (myName() || 'admin')) : c.consentBy || '', consentAt:on ? (c.consentAt || nowIso()) : c.consentAt || '', purge:$('trkPurge').checked, phones:$('trkPh').checked,
+          source:src, traccarUrl:src === 'direct' ? url : (c.traccarUrl || ''), afterFrom:hm($('trkAhF').value) || '20:00', afterTo:hm($('trkAhT').value) || '05:00'}});
+        trkForget();
+        if(on && src === 'direct'){ trkCredSet(cred); setTimeout(() => trkRefresh({trips:true}), 200); }
+        else { trkCredSet(null);   // the Traccar sign-in leaves this device when tracking is off or goes through the Fleet Cloud
+          if(!on && $('trkPurge').checked) Store.list('ftrip').filter(x => x.source === 'gps' && (x.from || x.to)).forEach(x => Store.put('ftrip', Object.assign({}, x, {from:'', to:''}))); }
+        toast(on ? (src === 'direct' ? 'GPS tracking switched on — connecting to Traccar. Link vehicles under 📡 Tracking → Trackers.' : 'GPS tracking switched on — tick vehicles under 📡 Tracking → Trackers.') : 'GPS tracking is off.'); };
     }catch(e){ console.error(e); } return r; })(renderSetup);
 }
 Object.assign(window.RF = window.RF || {}, {trkCfg, trkOn, trkFull, trkTracked, trkSeen, editDriverPhone, trkDay, trkLast, editTracker, renderTracking});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== FLEET MANAGER v10.3: DIRECT TRACCAR CONNECTION — live map, GPS trips, alerts =====================
+   A second way to feed GPS tracking (Setup → GPS tracking → Connection). "Robotik Fleet Cloud" is the v10.1 way (Robotik's
+   server forwards positions into the database). "Our Traccar server" (v10.3): this app reads the organisation's own Traccar
+   server — or one Robotik Fix runs for it — through the Traccar REST API. No Fleet Cloud needed.
+   • Address: kept in the organisation's settings (it is not a secret). It must be https (plain http only on this computer)
+     AND allowed by this page's security policy (connect-src). The app reads its own policy and refuses an address the
+     browser would block, saying how to get it allowed — the same rule as the local-AI address (v10.2.1): the hosted app's
+     policy names the Robotik-run Traccar server; the self-hosted kit's policy names the organisation's own server.
+   • Sign-in: a Traccar API token (recommended) or the email + password of a Traccar user that sees ONLY this organisation's
+     devices (that Traccar user is what keeps organisations apart on a shared server). It is kept on THIS device only, under
+     this organisation's own key and tied to that address: never in settings, records, backups, exports or the cloud, and
+     never sent to any other address. Each manager's device enters it once. Switching tracking off removes it.
+   • Vehicles link to Traccar devices by the device's unique ID (the tracker IMEI) — the same Tracker IMEI field as v10.1.
+   • Live data (kept in memory only, refreshed every minute on the Tracking tab, every 5 minutes otherwise): devices, latest
+     positions, today's events, geofences. Full level: live map (Leaflet 1.9.4 from jsDelivr, checked by its integrity hash,
+     OpenStreetMap tiles — loaded only when the map is opened), last position, the day's route. Basic level: no positions
+     are shown or kept — last signal, odometer, distance and speeding only.
+   • GPS trips: Traccar's trip report is imported into Trips (kind ftrip, source 'gps', id gps_<vehicle>_<start>, never
+     twice, a deleted one is not brought back). Basic keeps distance and odometer only, no addresses. The GPS odometer is
+     calibrated against the reading entered when the tracker was linked and moves the vehicle's km forward, so service due
+     by km, km per litre and cost per km follow it.
+   • Alerts in Needs attention: speeding (Traccar overspeed events, or trips faster than the speed limit), use after hours
+     (ignition on / a trip starting inside the after-hours window), geofence entered or left (Full), no signal for 24 hours.
+   Off, or connection = Fleet Cloud: none of this runs — no requests to Traccar, the map library or the map tiles. */
+const TRK_LEAFLET = {js:'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', jsSri:'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH',
+  css:'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css', cssSri:'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H'};
+const TRK_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', TRK_CRED = 'rf3_traccar_cred_', TRK_SYNC = 'rf3_traccar_sync_', TRK_KN = 1.852;   // Traccar speeds are in knots
+const TRK = {org:'', devices:[], pos:{}, events:[], fences:[], at:'', err:'', busy:null, lastTry:0, map:null, layer:null, fitted:false};
+function trkDirect(){ return trkOn() && trkCfg().source === 'direct'; }
+function trkOrgKey(){ return String(mode === 'cloud' && Cloud.fleetId ? 'c_' + Cloud.fleetId : 'p_' + (partnerCode() || 'local')).replace(/[^A-Za-z0-9_-]/g, ''); }
+function trkLs(k, v){ try{ if(v === undefined){ const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); }catch(e){} return null; }
+/* Normalised Traccar base address, or '' when not acceptable (https only; http only for this computer; no user:pass@). */
+function trkUrl(v){
+  let s = String(v == null ? '' : v).trim().replace(/[?#].*$/, '').replace(/\/+(api\/?)?$/i, '').replace(/\/+$/, '');
+  if(!s) return '';
+  if(!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.0\.0\.1)([:/]|$)/i.test(s) ? 'http://' : 'https://') + s;
+  let u; try{ u = new URL(s); }catch(e){ return ''; }
+  if(u.username || u.password || !u.hostname) return '';
+  const local = /^(localhost|127\.0\.0\.1)$/i.test(u.hostname);
+  if(u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return '';
+  return (u.origin + u.pathname).replace(/\/+$/, '');
+}
+/* Would this page's own security policy (connect-src, else default-src) let it call this address? */
+function cspAllows(url){
+  const m = document.querySelector('meta[http-equiv="Content-Security-Policy"]'); if(!m) return true;
+  const dirs = String(m.content || '').split(';').map(s => s.trim()), dir = dirs.find(s => /^connect-src\s/i.test(s)) || dirs.find(s => /^default-src\s/i.test(s));
+  if(!dir) return true;
+  let u; try{ u = new URL(url); }catch(e){ return false; }
+  const uSch = u.protocol.slice(0, -1), uPort = u.port || (uSch === 'https' ? '443' : '80');
+  return dir.split(/\s+/).slice(1).some(src => {
+    if(src === "'self'") return u.origin === location.origin;
+    if(/^[a-z][a-z0-9+.-]*:$/i.test(src)){ const s = src.slice(0, -1).toLowerCase(); return uSch === s || (s === 'http' && uSch === 'https'); }
+    const x = src.match(/^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*|(?:\*\.)?[a-z0-9.-]+)(?::(\*|\d+))?(\/[^\s]*)?$/i); if(!x) return false;
+    const sch = (x[1] || location.protocol.slice(0, -1)).toLowerCase(); if(!(uSch === sch || (sch === 'http' && uSch === 'https'))) return false;
+    const h = x[2].toLowerCase(), uh = u.hostname.toLowerCase();
+    if(h !== '*' && (h.startsWith('*.') ? !uh.endsWith(h.slice(1)) : uh !== h)) return false;
+    if(x[3] !== '*'){ const want = x[3] || (sch === 'https' ? '443' : '80'); if(uPort !== want && !(!x[3] && sch === 'http' && uSch === 'https' && uPort === '443')) return false; }
+    if(x[4] && x[4] !== '/' && !(x[4].endsWith('/') ? u.pathname.startsWith(x[4]) : u.pathname === x[4])) return false;
+    return true;
+  });
+}
+function trkCspMsg(url){ let h = url; try{ h = new URL(url).origin; }catch(e){}
+  return 'This app\'s security policy does not allow ' + h + '. Use the Traccar server Robotik Fix runs for you, a Traccar server on this computer (http://localhost:8082), or the self-hosted kit with your server added to its security policy (see docs/traccar-tracking.html).'; }
+/* sign-in: on this device only, per organisation, tied to the saved address */
+function trkCredGet(){ const c = trkLs(TRK_CRED + trkOrgKey()); return c && c.secret && c.url && c.url === trkUrl(trkCfg().traccarUrl) ? c : null; }
+function trkCredSet(c){ trkLs(TRK_CRED + trkOrgKey(), c && c.secret ? {url:c.url, kind:c.kind === 'basic' ? 'basic' : 'token', secret:c.secret, user:c.user || '', at:nowIso()} : null); }
+function trkBasic(email, pw){ return btoa(unescape(encodeURIComponent(String(email).trim() + ':' + String(pw)))); }
+async function trkApi(path, params, cred){
+  const c = cred || trkCredGet(); if(!c) throw new Error('enter the Traccar sign-in on this device first (Setup → GPS tracking)');
+  if(!cspAllows(c.url + '/api/')) throw new Error(trkCspMsg(c.url));
+  const u = new URL(c.url + '/api/' + path); Object.entries(params || {}).forEach(([k, v]) => [].concat(v).forEach(x => u.searchParams.append(k, x)));
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000); let r;
+  try{ r = await fetch(u.href, {headers:{Accept:'application/json', Authorization:(c.kind === 'basic' ? 'Basic ' : 'Bearer ') + c.secret}, cache:'no-store', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal:ctl.signal}); }
+  catch(e){ throw new Error(e && e.name === 'AbortError' ? 'the Traccar server did not answer within 20 seconds' : 'could not reach the Traccar server — check the address, that it uses https, and its web.origin setting'); }
+  finally{ clearTimeout(tm); }
+  if(r.status === 401 || r.status === 403) throw new Error('Traccar refused the sign-in — check the token, or the email and password');
+  if(!r.ok) throw new Error('the Traccar server answered ' + r.status);
+  try{ return await r.json(); }catch(e){ throw new Error('the answer was not Traccar data — is this the Traccar address?'); }
+}
+const trkLinked = () => fvList().filter(t => t.tracked && t.trackerImei);
+function trkFresh(){ return !!TRK.at && TRK.org === trkOrgKey(); }   // live data belongs to the organisation signed in now
+function trkDevOf(t){ return t && t.trackerImei && TRK.org === trkOrgKey() ? TRK.devices.find(d => String(d.uniqueId) === String(t.trackerImei)) || null : null; }
+function trkPosOf(t){ const d = trkDevOf(t); return d ? TRK.pos[d.id] || null : null; }
+function trkMetric(p){ const a = (p && p.attributes) || {}; return N(a.odometer) > 0 ? N(a.odometer) : N(a.totalDistance) > 0 ? N(a.totalDistance) : null; }
+/* GPS odometer (km) from a Traccar distance in metres, calibrated with the reading entered when the tracker was linked */
+function trkKm(t, metres){ if(metres == null || !N(metres) || t.trkBase == null || !N(t.trkBaseKm)) return 0; const k = Math.round(N(t.trkBaseKm) + (N(metres) - N(t.trkBase)) / 1000); return k > 0 ? k : 0; }
+function trkDayOf(ts){ const d = new Date(ts); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function trkHm(ts){ const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); }
+function trkLL(lat, lon){ return isFinite(lat) && isFinite(lon) && (lat || lon) ? Number(lat).toFixed(5) + ', ' + Number(lon).toFixed(5) : ''; }
+function trkAfter(ts){ const c = trkCfg(), d = new Date(ts); if(isNaN(d)) return false; const hm = s => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})$/); return m ? +m[1] * 60 + +m[2] : null; };
+  const f = hm(c.afterFrom || '20:00'), t = hm(c.afterTo || '05:00'); if(f == null || t == null || f === t) return false; const x = d.getHours() * 60 + d.getMinutes(); return f < t ? x >= f && x < t : x >= f || x < t; }
+/* the day's summary for a vehicle, worked out from the live Traccar data and the imported GPS trips (same shape as v10.1) */
+function trkLiveDay(vid, day){
+  const t = fv(vid); if(!t) return null; const dv = trkDevOf(t), p = day === today() ? trkPosOf(t) : null, lim = N(trkCfg().speedLimit) || 100;
+  const trips = Store.list('ftrip').filter(x => x.source === 'gps' && x.vehicleId === vid && x.date === day);
+  const ev = dv && day === today() ? TRK.events.filter(e => e.type === 'deviceOverspeed' && e.deviceId === dv.id).length : 0;
+  if(!trips.length && !p) return null;
+  const km = (p && trkKm(t, trkMetric(p))) || Math.max(0, ...trips.map(x => N(x.endKm)));
+  return {vehicleId:vid, date:day, source:'traccar', distanceKm:Math.round(trips.reduce((a, x) => a + N(x.gpsKm), 0) * 10) / 10, km, maxSpeed:Math.max(0, ...trips.map(x => N(x.maxSpeed)), p ? Math.round(N(p.speed) * TRK_KN) : 0),
+    overspeed:Math.max(ev, trips.filter(x => N(x.maxSpeed) > lim).length), lastAt:p ? p.fixTime || p.deviceTime || '' : '', lastLat:p ? p.latitude : '', lastLon:p ? p.longitude : ''};
+}
+function trkLiveLast(vid){ const t = fv(vid), dv = trkDevOf(t), p = dv && TRK.pos[dv.id], at = (p && (p.fixTime || p.deviceTime)) || (dv && dv.lastUpdate) || '';
+  return at ? {vehicleId:vid, lastAt:at, lastLat:p ? p.latitude : '', lastLon:p ? p.longitude : ''} : null; }
+
+/* calibrate newly linked trackers, then move each vehicle's km forward to the GPS odometer */
+function trkCalibrate(){
+  trkLinked().forEach(t => { const p = trkPosOf(t), m = trkMetric(p); if(m == null) return;
+    const key = t.trackerImei + '|' + N(t.trackerStartKm);
+    if(t.trkBaseFor !== key){ const base = N(t.trackerStartKm) || curKm(t.id); if(!base) return; Store.put('truck', Object.assign({}, t, {trkBase:m, trkBaseKm:base, trkBaseFor:key, trkBaseAt:nowIso()})); return; }
+    const km = trkKm(t, m); if(km && km >= curKm(t.id) + 1) Store.put('truck', Object.assign({}, t, {km, kmDate:today()}));
+  });
+}
+async function trkImportTrips(days){
+  const full = trkFull(), to = new Date(), from = new Date(Date.now() - days * 864e5); let n = 0;
+  for(const t of trkLinked()){ const d = trkDevOf(t); if(!d) continue;
+    const list = await trkApi('reports/trips', {deviceId:d.id, from:from.toISOString(), to:to.toISOString()}) || [];
+    for(const x of Array.isArray(list) ? list : []){ const st = new Date(x && x.startTime); if(isNaN(st)) continue;
+      const id = 'gps_' + t.id + '_' + st.getTime().toString(36); if(bucket('ftrip').get(id)) continue;   // never twice; a deleted trip stays deleted
+      const dist = Math.round(N(x.distance) / 100) / 10; if(dist < 0.3) continue;
+      const cur = Store.get('truck', t.id) || t, sk = trkKm(cur, x.startOdometer), ek = trkKm(cur, x.endOdometer), okKm = sk && ek >= sk;
+      Store.put('ftrip', {id, vehicleId:t.id, date:trkDayOf(st), from:full ? String(x.startAddress || trkLL(x.startLat, x.startLon)).slice(0, 160) : '', to:full ? String(x.endAddress || trkLL(x.endLat, x.endLon)).slice(0, 160) : '',
+        startKm:okKm ? sk : '', endKm:okKm ? ek : '', purpose:'GPS trip' + (x.driverName ? ' · ' + String(x.driverName).slice(0, 60) : ''), source:'gps', gpsKm:dist, maxSpeed:Math.round(N(x.maxSpeed) * TRK_KN),
+        startTime:st.toISOString(), endTime:x.endTime ? new Date(x.endTime).toISOString() : '', durationMin:Math.round(N(x.duration) / 60000), traccarDeviceId:d.id}); n++;
+    }
+  }
+  trkLs(TRK_SYNC + trkOrgKey(), nowIso()); return n;
+}
+async function trkRefresh(opts){
+  if(!trkDirect() || !(can('admin') || can('cashier')) || !trkCredGet()) return false;
+  if(TRK.busy) return TRK.busy;
+  TRK.lastTry = Date.now();
+  const org = trkOrgKey();
+  TRK.busy = (async () => {
+    try{
+      const [devices, positions] = await Promise.all([trkApi('devices'), trkApi('positions')]);
+      TRK.org = org; TRK.devices = Array.isArray(devices) ? devices : []; TRK.pos = {}; (Array.isArray(positions) ? positions : []).forEach(p => { if(p && p.deviceId != null) TRK.pos[p.deviceId] = p; });
+      TRK.fences = trkFull() ? await trkApi('geofences').catch(() => []) : [];
+      const ids = trkLinked().map(trkDevOf).filter(Boolean).map(d => d.id), from = new Date(); from.setHours(0, 0, 0, 0);
+      TRK.events = ids.length ? (await trkApi('reports/events', {deviceId:ids, type:'allEvents', from:from.toISOString(), to:new Date().toISOString()}) || []) : [];
+      if(!Array.isArray(TRK.events)) TRK.events = [];
+      trkCalibrate();
+      const last = trkLs(TRK_SYNC + trkOrgKey());
+      if((opts && opts.trips) || !last || Date.now() - new Date(last).getTime() > 15 * 60e3) await trkImportTrips(last ? 2 : 7);
+      TRK.at = nowIso(); TRK.err = '';
+    }catch(e){ TRK.err = (e && e.message) || String(e); }
+    finally{ TRK.busy = null; }
+    trkRedraw(); return !TRK.err;
+  })();
+  return TRK.busy;
+}
+function trkForget(){ TRK.devices = []; TRK.pos = {}; TRK.events = []; TRK.fences = []; TRK.at = ''; TRK.err = ''; if(TRK.map){ try{ TRK.map.remove(); }catch(e){} } TRK.map = null; TRK.layer = null; trkLs(TRK_SYNC + trkOrgKey(), null); }
+function trkRedraw(){ try{
+  if(curTab === 'ftracking'){ if(trkSeg === 'map' && TRK.map && $('trkLive')) trkDrawMap(); else renderTracking(); }
+  else if(curTab === 'home') renderHome(); }catch(e){ console.error(e); } }
+
+/* ---------- map (Full level only) ---------- */
+let trkLeafP = null;
+function trkLeaflet(){
+  if(window.L && window.L.map) return Promise.resolve(window.L);
+  if(trkLeafP) return trkLeafP;
+  return trkLeafP = new Promise((res, rej) => {
+    if(!document.querySelector('link[data-trk-leaflet]')){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = TRK_LEAFLET.css; l.integrity = TRK_LEAFLET.cssSri; l.crossOrigin = 'anonymous'; l.dataset.trkLeaflet = '1'; document.head.appendChild(l); }
+    const s = document.createElement('script'); s.src = TRK_LEAFLET.js; s.integrity = TRK_LEAFLET.jsSri; s.crossOrigin = 'anonymous';
+    s.onload = () => window.L && window.L.map ? res(window.L) : rej(new Error('the map library did not start'));
+    s.onerror = () => { trkLeafP = null; s.remove(); rej(new Error('could not load the map (needs internet)')); };
+    document.head.appendChild(s);
+  });
+}
+function trkShape(L, area){ const s = String(area || '').trim(), st = {color:'#1F3864', weight:1, fillOpacity:0.08}; let m;
+  if((m = s.match(/^CIRCLE\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*,\s*([\d.]+)\s*\)$/i))) return L.circle([+m[1], +m[2]], Object.assign({radius:+m[3]}, st));
+  if((m = s.match(/^(POLYGON|LINESTRING)\s*\(+([^()]+)\)+$/i))){ const ll = m[2].split(',').map(p => p.trim().split(/\s+/).map(Number)).filter(p => p.length >= 2 && isFinite(p[0]) && isFinite(p[1])).map(p => [p[0], p[1]]);
+    if(ll.length < 2) return null; return m[1].toUpperCase() === 'POLYGON' ? L.polygon(ll, st) : L.polyline(ll, st); }
+  return null; }
+function trkColour(at){ const a = at ? Date.now() - new Date(at).getTime() : Infinity; return a < 36e5 ? '#15803d' : a < 864e5 ? '#d97706' : '#b91c1c'; }
+async function trkDrawMap(focus){
+  const el = $('trkLive'); if(!el) return; let L;
+  try{ L = await trkLeaflet(); }catch(e){ el.innerHTML = '<p class="rf-note" style="padding:12px">' + esc(e.message) + '</p>'; return; }
+  if(!$('trkLive') || $('trkLive') !== el) return;
+  if(!TRK.map || TRK.map.getContainer() !== el){ if(TRK.map){ try{ TRK.map.remove(); }catch(e){} }
+    TRK.map = L.map(el, {zoomControl:true}).setView(GLOBAL ? [20, 0] : [6.5244, 3.3792], GLOBAL ? 2 : 11);
+    L.tileLayer(TRK_TILES, {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(TRK.map);
+    TRK.layer = L.layerGroup().addTo(TRK.map); TRK.fitted = false; }
+  TRK.layer.clearLayers(); const pts = [];
+  (trkFresh() ? TRK.fences : []).forEach(f => { const s = trkShape(L, f && f.area); if(s){ s.bindTooltip(esc(f.name || 'Geofence')); TRK.layer.addLayer(s); } });
+  trkLinked().forEach(t => { const p = trkPosOf(t); if(!p || !isFinite(p.latitude) || !isFinite(p.longitude) || (!p.latitude && !p.longitude)) return;
+    const a = p.attributes || {}, at = p.fixTime || p.deviceTime;
+    const m = L.circleMarker([p.latitude, p.longitude], {radius:9, color:'#fff', weight:2, fillColor:trkColour(at), fillOpacity:1});
+    m.bindPopup(`<b>${esc(fvShort(t))}</b><br>${nf(N(p.speed) * TRK_KN)} km/h · ${esc(trkAgo(at))}${a.ignition != null ? ' · ignition ' + (a.ignition ? 'on' : 'off') : ''}${trkKm(t, trkMetric(p)) ? '<br>Odometer ' + nf(trkKm(t, trkMetric(p))) + ' km' : ''}${p.address ? '<br>' + esc(p.address) : ''}`);
+    m.bindTooltip(esc(t.plate || fvShort(t)), {permanent:true, direction:'right', offset:[8, 0]});
+    m.trkVid = t.id; TRK.layer.addLayer(m); pts.push([p.latitude, p.longitude]);
+    if(focus && focus === t.id){ TRK.map.setView([p.latitude, p.longitude], 15); m.openPopup(); TRK.fitted = true; } });
+  if(pts.length && !TRK.fitted){ TRK.map.fitBounds(pts, {padding:[30, 30], maxZoom:15}); TRK.fitted = true; }
+  el.dataset.markers = String(pts.length); setTimeout(() => { try{ TRK.map && TRK.map.invalidateSize(); }catch(e){} }, 60);
+}
+/* the day's route from Traccar (replaces the Fleet Cloud trail when connected directly) */
+async function trkRouteDirect(vid, day){
+  if(!trkFull()) return; const t = fv(vid), d = trkDevOf(t); if(!d) return toast('This vehicle\'s tracker was not found in Traccar.', true);
+  const from = new Date(day + 'T00:00:00'), to = new Date(day + 'T23:59:59'); let pts = [];
+  try{ pts = await trkApi('reports/route', {deviceId:d.id, from:from.toISOString(), to:to.toISOString()}) || []; }catch(e){ return toast('Could not load the route: ' + e.message, true); }
+  pts = (Array.isArray(pts) ? pts : []).filter(p => isFinite(p.latitude) && isFinite(p.longitude) && (p.latitude || p.longitude));
+  const stops = []; for(let i = 1; i < pts.length; i++){ const gap = (new Date(pts[i].fixTime) - new Date(pts[i - 1].fixTime)) / 60000; if(gap >= 15) stops.push([pts[i - 1], Math.round(gap)]); }
+  modal(`<h2 style="margin-top:0">📡 ${esc(fvShort(t))} · ${esc(fmtDate(day))}</h2>
+    <p class="rf-note">${pts.length} positions${pts.length ? ' · first ' + esc(trkHm(pts[0].fixTime)) + ' · last ' + esc(trkHm(pts.at(-1).fixTime)) : ''} · top speed ${nf(Math.max(0, ...pts.map(p => N(p.speed) * TRK_KN)))} km/h</p>
+    <div id="trkRouteMap" style="height:300px;border-radius:10px;background:#e5e7eb;margin:8px 0"></div>
+    <h3 class="fl-h3">Stops of 15 minutes or more</h3>${stops.map(([p, m]) => `<div class="m">${esc(trkHm(p.fixTime))} · ${m} min · <a target="_blank" rel="noopener" href="${esc(trkMap(p.latitude, p.longitude))}">map</a></div>`).join('') || '<p class="rf-note">None.</p>'}
+    <div class="rf-tools"><button class="rf-btn grey" id="trkX">Close</button></div>`);
+  $('trkX').onclick = closeModal;
+  if(pts.length) trkLeaflet().then(L => { const el = $('trkRouteMap'); if(!el) return; const mp = L.map(el); L.tileLayer(TRK_TILES, {maxZoom:19, attribution:'© OpenStreetMap contributors'}).addTo(mp);
+    const line = L.polyline(pts.map(p => [p.latitude, p.longitude]), {color:'#1F3864', weight:4}).addTo(mp); mp.fitBounds(line.getBounds(), {padding:[20, 20], maxZoom:16});
+    L.circleMarker([pts[0].latitude, pts[0].longitude], {radius:7, color:'#fff', weight:2, fillColor:'#15803d', fillOpacity:1}).addTo(mp).bindTooltip('Start');
+    L.circleMarker([pts.at(-1).latitude, pts.at(-1).longitude], {radius:7, color:'#fff', weight:2, fillColor:'#b91c1c', fillOpacity:1}).addTo(mp).bindTooltip('End'); }).catch(e => { const el = $('trkRouteMap'); if(el) el.innerHTML = '<p class="rf-note" style="padding:12px">' + esc(e.message) + '</p>'; });
+}
+function trkLinkDevice(devId){
+  const d = TRK.devices.find(x => String(x.id) === String(devId)); if(!d) return; if(!can('admin')) return toast('Only a fleet admin can link trackers.', true);
+  const free = fvList().filter(t => !(t.tracked && t.trackerImei)); if(!free.length) return toast('Every vehicle already has a tracker.', true);
+  formModal('Link Traccar device — ' + (d.name || d.uniqueId), [{k:'vid', label:'Vehicle', type:'select', opts:free.map(t => [t.id, fvShort(t)])}, {k:'km', label:'Vehicle odometer now (km) — calibrates the GPS odometer', type:'number'}], {vid:free[0].id, km:curKm(free[0].id) || ''},
+    v => { const t = fv(v.vid); if(!t) throw new Error('Pick a vehicle.'); if(!/^[A-Za-z0-9_-]{4,40}$/.test(String(d.uniqueId || ''))) throw new Error('This device\'s unique ID cannot be used — rename it in Traccar (letters, digits, - or _).');
+      if(fvList().some(x => x.trackerImei === String(d.uniqueId))) throw new Error('That tracker is already linked.');
+      Store.put('truck', Object.assign({}, t, {tracked:true, trackerImei:String(d.uniqueId), trackerStartKm:N(v.km) || curKm(t.id) || ''})); toast(fvShort(t) + ' is linked to ' + (d.name || d.uniqueId) + '.'); setTimeout(() => trkRefresh(), 300); });
+}
+function trkDirectStatus(){
+  const c = trkCredGet();
+  return `<div class="rf-row"><div class="t"><span>Traccar · ${esc(trkUrl(trkCfg().traccarUrl) || 'no address')}</span><span class="rf-badge ${!c ? 'red' : TRK.err ? 'red' : TRK.at ? 'green' : 'amber'}" id="trkConn">${!c ? 'not signed in on this device' : TRK.err ? 'not connected' : TRK.at ? 'connected' : 'connecting…'}</span></div>
+    <div class="m">${!c ? 'A fleet admin enters the Traccar sign-in in Setup → GPS tracking (kept on this device only).' : TRK.err ? esc(TRK.err) : TRK.at ? 'Updated ' + esc(trkAgo(TRK.at)) + ' · ' + TRK.devices.length + ' device(s) visible' : ''}</div>
+    ${c ? '<div class="rf-tools"><button class="rf-btn grey sm" id="trkNow">↻ Refresh now</button></div>' : ''}</div>`;
+}
+function trkMapHtml(){
+  const T = trkLinked(), on = T.filter(t => { const p = trkPosOf(t); return p && Date.now() - new Date(p.fixTime || p.deviceTime).getTime() < 36e5; }).length;
+  return `${trkDirectStatus()}<div id="trkLive" style="height:440px;border-radius:10px;margin:8px 0;background:#e5e7eb"></div>
+    <p class="rf-note">● <span style="color:#15803d">signal in the last hour</span> · <span style="color:#d97706">today</span> · <span style="color:#b91c1c">over 24 hours ago</span> — ${on} of ${T.length} tracked vehicles online${TRK.fences.length ? ' · ' + TRK.fences.length + ' geofence(s)' : ''}. Map data © OpenStreetMap contributors.</p>
+    ${T.map(t => { const p = trkPosOf(t), at = p && (p.fixTime || p.deviceTime); return `<div class="rf-row"><div class="t"><span>${esc(fvShort(t))}</span><span class="rf-badge ${at ? (Date.now() - new Date(at).getTime() < 36e5 ? 'green' : Date.now() - new Date(at).getTime() < 864e5 ? 'amber' : 'red') : 'red'}">${esc(trkAgo(at))}</span></div>
+      <div class="m">${p ? nf(N(p.speed) * TRK_KN) + ' km/h' + (p.attributes && p.attributes.ignition != null ? ' · ignition ' + (p.attributes.ignition ? 'on' : 'off') : '') + (p.address ? ' · ' + esc(p.address) : ' · ' + esc(trkLL(p.latitude, p.longitude))) : trkDevOf(t) ? 'No position yet' : 'Tracker not found in Traccar'}</div>
+      ${p ? `<div class="rf-tools"><button class="rf-btn grey sm" data-trkfocus="${esc(t.id)}">📍 Show</button><button class="rf-btn grey sm" data-trail="${esc(t.id)}">Today's route</button></div>` : ''}</div>`; }).join('') || '<p class="rf-note">No vehicle is linked to a tracker yet — open Trackers.</p>'}`;
+}
+function trkTripsHtml(){
+  const lim = N(trkCfg().speedLimit) || 100, since = addDays(today(), -6), L = Store.list('ftrip').filter(x => x.source === 'gps' && x.date >= since).sort((a, b) => String(b.startTime || b.date).localeCompare(String(a.startTime || a.date)));
+  return `${trkDirectStatus()}<p class="rf-note">Trips come from Traccar's trip report and are saved under Trips with their distance and GPS odometer${trkFull() ? ' and start/end place' : ' (Basic level: no places)'}. Last 7 days: ${L.length} trip(s), ${nf(L.reduce((a, x) => a + N(x.gpsKm), 0))} km.</p>
+    <div class="rf-tools"><button class="rf-btn sm" id="trkImp">⤓ Import trips now</button></div>
+    ${L.slice(0, 80).map(x => `<div class="rf-row"><div class="t"><span>${esc(fvShort(fv(x.vehicleId)))}</span><span>${esc(fmtDate(x.date))} ${esc(trkHm(x.startTime))}${x.endTime ? '–' + esc(trkHm(x.endTime)) : ''}</span></div>
+      <div class="m">${nf(N(x.gpsKm), 1)} km · ${N(x.durationMin)} min · top ${N(x.maxSpeed) > lim ? '<b style="color:#b91c1c">' + nf(x.maxSpeed) + ' km/h</b>' : nf(N(x.maxSpeed)) + ' km/h'}${N(x.endKm) ? ' · odometer ' + nf(x.endKm) + ' km' : ''}${trkAfter(x.startTime) ? ' · <b style="color:#b45309">after hours</b>' : ''}${x.from || x.to ? '<br>' + esc([x.from, x.to].filter(Boolean).join(' → ')) : ''}</div></div>`).join('') || '<p class="rf-note">No GPS trips in the last 7 days.</p>'}`;
+}
+function trkTrackersExtra(){
+  const linked = new Set(fvList().map(t => String(t.trackerImei || '')).filter(Boolean)), free = (trkFresh() ? TRK.devices : []).filter(d => !linked.has(String(d.uniqueId)));
+  return `<h3 class="fl-h3">Traccar devices not linked to a vehicle</h3>${free.map(d => `<div class="rf-row"><div class="t"><span>${esc(d.name || '')}</span><span class="rf-badge ${d.status === 'online' ? 'green' : ''}">${esc(d.status || '')}</span></div><div class="m">Unique ID ${esc(d.uniqueId || '')}${d.lastUpdate ? ' · last ' + esc(trkAgo(d.lastUpdate)) : ''}</div>${can('admin') ? `<div class="rf-tools"><button class="rf-btn sm" data-trklink="${esc(String(d.id))}">Link to a vehicle</button></div>` : ''}</div>`).join('') || `<p class="rf-note">${TRK.at ? 'None — every device this sign-in can see is linked.' : 'Connect to Traccar to see its devices.'}</p>`}`;
+}
+/* extra alerts when connected directly: after-hours use and geofences (speeding and lost signal come through trkDay/trkLast) */
+function trkDirectAlerts(){
+  const out = [], byDev = {}, d = today(); if(!trkFresh()) return out;
+  trkLinked().forEach(t => { const dv = trkDevOf(t); if(dv) byDev[dv.id] = t; });
+  const ah = new Map(); const addAh = (t, ts) => { if(!ah.has(t.id) || ah.get(t.id)[1] > ts) ah.set(t.id, [t, ts]); };
+  TRK.events.filter(e => e.type === 'ignitionOn' && byDev[e.deviceId] && trkAfter(e.eventTime)).forEach(e => addAh(byDev[e.deviceId], e.eventTime));
+  Store.list('ftrip').filter(x => x.source === 'gps' && x.date === d && x.startTime && trkAfter(x.startTime)).forEach(x => { const t = fv(x.vehicleId); if(t) addAh(t, x.startTime); });
+  if(ah.size){ const c = trkCfg(); out.push({sev:2, icon:'🌙', text:`Vehicle use after hours today (${c.afterFrom || '20:00'}–${c.afterTo || '05:00'}): ${[...ah.values()].slice(0, 4).map(([t, ts]) => fvShort(t) + ' ' + trkHm(ts)).join(', ')}${ah.size > 4 ? ' +' + (ah.size - 4) : ''}`, act:['trk', '']}); }
+  if(trkFull()){ const g = TRK.events.filter(e => /^geofence(Enter|Exit)$/.test(e.type) && byDev[e.deviceId]).sort((a, b) => String(b.eventTime).localeCompare(String(a.eventTime)));
+    if(g.length) out.push({sev:1, icon:'🗺', text:`Geofence today: ${g.slice(0, 4).map(e => fvShort(byDev[e.deviceId]) + (e.type === 'geofenceExit' ? ' left ' : ' entered ') + ((TRK.fences.find(f => f.id === e.geofenceId) || {}).name || 'a geofence') + ' ' + trkHm(e.eventTime)).join(', ')}${g.length > 4 ? ' +' + (g.length - 4) : ''}`, act:['trk', '']}); }
+  return out;
+}
+
+if(FLEET){
+  trkDay = (orig => function(vid, day){ return trkDirect() ? trkLiveDay(vid, day) : orig.apply(this, arguments); })(trkDay);
+  trkLast = (orig => function(vid){ return trkDirect() ? trkLiveLast(vid) : orig.apply(this, arguments); })(trkLast);
+  trkSeen = (orig => function(day){ return trkDirect() ? trkLinked() : orig.apply(this, arguments); })(trkSeen);
+  trkTrail = (orig => function(vid, day){ return trkDirect() ? trkRouteDirect(vid, day) : orig.apply(this, arguments); })(trkTrail);
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); if(!trkDirect() || !(can('admin') || can('cashier'))) return out; try{ out.push(...trkDirectAlerts()); }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+  // keep the live data fresh: every minute on the Tracking tab, every 5 minutes elsewhere; only while visible and online
+  setInterval(() => { if(!trkDirect() || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+    if(Date.now() - TRK.lastTry >= (curTab === 'ftracking' ? 55e3 : 295e3)) trkRefresh(); }, 15e3);
+  setTimeout(() => { if(trkDirect()) trkRefresh(); }, 2500);
+  let trkCalT = null;
+  listeners.push(kinds => { if(!trkDirect() || !(kinds.includes('*') || kinds.includes('truck'))) return;
+    if(TRK.at && trkLinked().some(t => trkDevOf(t) && t.trkBaseFor !== t.trackerImei + '|' + N(t.trackerStartKm))){ clearTimeout(trkCalT); trkCalT = setTimeout(() => trkRefresh(), 1500); } });
+}
+Object.assign(window.RF = window.RF || {}, {trkDirect, trkUrl, cspAllows, trkApi, trkRefresh, trkImportTrips, trkCredGet, trkOrgKey, trkLiveDay, trkDirectAlerts, trkDrawMap, trkLinkDevice, trkKm, trkFresh, TRK, trkTrail:(v, d) => trkTrail(v, d), backupData:() => fullBackupData()});
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== PRICING & PLANS, LICENCES, SUBSCRIPTIONS (v10.2) =====================
    No price is fixed in any app. Robotik HQ (main app, admin) keeps ONE price catalogue — products, pricing pattern

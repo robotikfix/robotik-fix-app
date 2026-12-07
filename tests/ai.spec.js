@@ -80,7 +80,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   await step('AI agent design and release 10.2.1 pages are published; version 10.2.1', async () => {
     for(const u of ['/docs/ai-agent-design.html', '/docs/release-10.2.1.html']){ const r = await a.request.get(BASE + u); const t = await r.text(); if(r.status() !== 200 || !/Powered by Robotik Fix/.test(t)) throw new Error(u); }
     const d = await (await a.request.get(BASE + '/docs/ai-agent-design.html')).text(); for(const w of ['NDPA', 'Approve', 'Ollama', 'another organisation', 'read tools']) if(!d.includes(w)) throw new Error('design missing ' + w);
-    for(const f of ['/version.json', '/fleet/version.json', '/fleet-global/version.json', '/garage/version.json', '/partner/version.json']){ const j = await (await a.request.get(BASE + f)).json(); if(j.version !== '10.2.1') throw new Error(f + ' ' + j.version); }
+    for(const f of ['/version.json', '/fleet/version.json', '/fleet-global/version.json', '/garage/version.json', '/partner/version.json']){ const j = await (await a.request.get(BASE + f)).json(); if(j.version !== (/fleet/.test(f) ? '10.3' : '10.2.1')) throw new Error(f + ' ' + j.version); }   // Fleet Manager apps moved to 10.3 (Traccar tracking)
   });
   await step('no API keys in the apps', async () => {
     for(const u of ['/', '/fleet/', '/fleet-global/', '/garage/', '/partner/', '/ac/']){ const t = await (await a.request.get(BASE + u + 'index.html')).text(); if(/sk-ant-[A-Za-z0-9]|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{30,}/.test(t)) throw new Error(u); }

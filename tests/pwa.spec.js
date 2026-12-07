@@ -7,8 +7,8 @@ const fs = require('fs');
   const errors = [];
   const step = async (name, fn) => { try{ await fn(); console.log('✓', name); }catch(e){ console.log('✗', name, e.message.split('\n')[0]); errors.push(name + ': ' + e.message.split('\n')[0]); } };
   for(const [ed, base] of [['main', 'http://localhost:8080/'], ['partner', 'http://localhost:8080/partner/'], ['fleet-global', 'http://localhost:8080/fleet-global/']]){
-    // v10.1 In-house Workshop update: the Fleet Manager caches moved to v10-2-1-1 (app version unchanged)
-    const cv = ed === 'fleet-global' ? 'v10-2-1-1' : 'v10-2-1', cre = new RegExp(cv + '$');
+    // v10.3 GPS tracking (Traccar): the Fleet Manager apps are at 10.3 (caches v10-3); the other apps stay at 10.2.1
+    const cv = ed === 'fleet-global' ? 'v10-3' : 'v10-2-1', cre = new RegExp(cv + '$'), ver = ed === 'fleet-global' ? '10.3' : '10.2.1', next = ed === 'fleet-global' ? 'v10-4' : 'v10-3';
     const ctx = await browser.newContext(); const p = await ctx.newPage();
     await step(ed + ': manifest valid and every icon loads', async () => {
       await p.goto(base + 'index.html'); await p.waitForTimeout(800);
@@ -26,15 +26,15 @@ const fs = require('fs');
     });
     await step(ed + ': opens with no internet', async () => {
       await ctx.setOffline(true); await p.reload(); await p.waitForTimeout(1200);
-      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== '10.2.1') throw new Error(t + ' ' + v);
+      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== ver) throw new Error(t + ' ' + v);
       await ctx.setOffline(false);
     });
     await step(ed + ': a new release replaces the old cache', async () => {
       const file = require('path').resolve(__dirname, '..') + '/' + (ed === 'main' ? '' : ed + '/') + 'sw.js', orig = fs.readFileSync(file, 'utf8');
-      fs.writeFileSync(file, orig.replace(cv + "'", "v10-3'"));
+      fs.writeFileSync(file, orig.replace(cv + "'", next + "'"));
       try{ await p.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); }); await p.waitForTimeout(2500); }
       finally{ fs.writeFileSync(file, orig); }
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v10-3$/.test(k)) || keys.some(k => cre.test(k))) throw new Error(keys.join());
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => k.endsWith(next)) || keys.some(k => cre.test(k))) throw new Error(keys.join());
     });
     await ctx.close();
   }

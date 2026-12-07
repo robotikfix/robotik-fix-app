@@ -1,0 +1,90 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik Fleet Manager — GPS tracking with Traccar</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}h3{color:#1F3864;font-size:16px;margin-top:18px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}pre{background:#f1f4fa;padding:10px 12px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.45}.note{background:#fff8e6;border-left:4px solid #d97706;padding:8px 12px;border-radius:4px}</style></head><body>
+<h1>GPS tracking with Traccar — setup guide</h1><p class="v">Robotik Fleet Manager 10.3 · Nigeria and Global editions · December 2026 · for fleet admins and IT</p>
+
+<p>GPS tracking is <b>optional and off</b> for every organisation until its fleet admin switches it on. While it is off the app looks and works exactly as before and makes no requests to Traccar, the map library or the map tiles.</p>
+<p>The app works with <a href="https://www.traccar.org" target="_blank" rel="noopener">Traccar</a>, a free, open-source tracking server that understands most GPS tracker brands (Teltonika, Concox/GT06, Queclink, Coban and many more) and the free Traccar Client phone app. You can use a Traccar server <b>Robotik Fix runs for you</b>, or <b>run your own</b> (section 2).</p>
+
+<h2>1. What you get</h2>
+<table><tr><th>Feature</th><th>Basic level</th><th>Full level</th></tr>
+<tr><td>Link each vehicle to its Traccar device</td><td>✓</td><td>✓</td></tr>
+<tr><td>Last signal time, current speed, ignition</td><td>✓</td><td>✓</td></tr>
+<tr><td>GPS odometer — keeps the vehicle's km up to date, so <b>service due by km</b>, km per litre and cost per km follow it</td><td>✓</td><td>✓</td></tr>
+<tr><td>Trips from Traccar saved under Trips (distance, odometer, top speed)</td><td>✓ (no places)</td><td>✓ with start and end place</td></tr>
+<tr><td>Live map of the fleet (OpenStreetMap), last position, the day's route</td><td>—</td><td>✓</td></tr>
+<tr><td>Alerts in <i>Needs attention</i>: speeding, use after hours, no signal for 24 hours</td><td>✓</td><td>✓</td></tr>
+<tr><td>Geofence alerts (vehicle entered / left a site)</td><td>—</td><td>✓</td></tr></table>
+<p>Positions stay on your Traccar server. The app shows them while it is open and saves only the trips (and, at Basic level, not even their places). Only fleet managers and admins see tracking; drivers never do.</p>
+
+<h2>2. Install Traccar with Docker (if you run your own server)</h2>
+<p>Skip this section if Robotik Fix runs the Traccar server for you — we send you the address and a sign-in for your organisation.</p>
+<p>You need a small Linux server (2 GB RAM is enough for a few hundred vehicles) with <a href="https://docs.docker.com/engine/install/" target="_blank" rel="noopener">Docker</a> installed, a domain name pointing at it (for example <code>gps.yourcompany.com</code>) and its firewall open for the web (80, 443) and the tracker ports you use.</p>
+<h3>2a. Configuration file</h3>
+<pre>sudo mkdir -p /opt/traccar/logs /opt/traccar/data
+sudo docker run --rm --entrypoint cat traccar/traccar:latest /opt/traccar/conf/traccar.xml | sudo tee /opt/traccar/traccar.xml</pre>
+<p>Open <code>/opt/traccar/traccar.xml</code> and add, before <code>&lt;/properties&gt;</code>:</p>
+<pre>&lt;!-- only the Robotik Fleet Manager (and your own web pages) may call the API from a browser --&gt;
+&lt;entry key='web.origin'&gt;https://robotikfix.github.io&lt;/entry&gt;</pre>
+<p>If you use the self-hosted Robotik kit, put <i>its</i> address in <code>web.origin</code> instead. The built-in database is fine to start with; for large fleets use MySQL or PostgreSQL (see the Traccar documentation).</p>
+<h3>2b. Start Traccar</h3>
+<pre>sudo docker run --name traccar --hostname traccar --detach --restart unless-stopped \
+  --publish 127.0.0.1:8082:8082 \
+  --publish 5000-5150:5000-5150 --publish 5000-5150:5000-5150/udp \
+  --volume /opt/traccar/logs:/opt/traccar/logs:rw \
+  --volume /opt/traccar/data:/opt/traccar/data:rw \
+  --volume /opt/traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro \
+  traccar/traccar:latest</pre>
+<p>Replace <code>latest</code> with the current version number from <a href="https://hub.docker.com/r/traccar/traccar" target="_blank" rel="noopener">hub.docker.com/r/traccar/traccar</a> so updates happen only when you choose. The web screen (port 8082) is published to this server only — the next step puts HTTPS in front of it.</p>
+<h3>2c. HTTPS (required)</h3>
+<p>The Fleet Manager is an https page, so browsers only let it talk to an <b>https</b> Traccar address. The simplest way is <a href="https://caddyserver.com" target="_blank" rel="noopener">Caddy</a>, which gets a free certificate by itself. <code>/etc/caddy/Caddyfile</code>:</p>
+<pre>gps.yourcompany.com {
+    reverse_proxy 127.0.0.1:8082
+}</pre>
+<p>Open <code>https://gps.yourcompany.com</code>, register the first user — it becomes the Traccar administrator — and then switch off open registration (Settings → Server → untick <i>Registration</i>).</p>
+
+<h2>3. Add your trackers to Traccar</h2>
+<ol><li>Fit the tracker to permanent power and to <b>ignition</b> (needed for ignition and after-hours alerts). Insert a data SIM. Robotik Fix can fit trackers.</li>
+<li>Point the tracker at your server: the server address and the port for its protocol — for example Teltonika <b>5027</b>, Concox/GT06 <b>5023</b>, H02 <b>5013</b>, Traccar Client phone app <b>5055</b>. The full list is on <a href="https://www.traccar.org/devices/" target="_blank" rel="noopener">traccar.org/devices</a>. Use the maker's configurator or SMS commands.</li>
+<li>In Traccar: <b>Devices → +</b>, name it (e.g. the plate) and enter its <b>Identifier</b> — usually the 15-digit IMEI on the tracker label. Within a minute or two it should show <i>online</i>.</li>
+<li><b>Speed limit</b> (optional): on the device or a group, set the attribute <i>Speed Limit</i>; Traccar then raises overspeed events. The Fleet Manager also flags trips faster than the speed limit in its own Setup.</li>
+<li><b>Geofences</b> (optional, Full level): Geofences → draw your depots, customer sites or no-go areas, then link them to devices or groups (device → Connections). The app shows them on its map and alerts when a vehicle enters or leaves one.</li></ol>
+
+<h2>4. One Traccar user per organisation</h2>
+<p>The app signs in to Traccar as a user, and sees exactly the devices that user sees. On a server shared by several organisations (for example one Robotik Fix runs) this is what keeps each organisation's vehicles apart, so:</p>
+<ol><li>Settings → Users → <b>+</b>: one user per organisation (e.g. <code>acme-fleet@…</code>). Tick <b>Readonly</b> and <b>Device readonly</b> — the app only reads.</li>
+<li>Link only that organisation's devices (or its device group) to the user: Users → the user → Connections.</li>
+<li>Create an <b>API token</b> for that user: sign in as that user → Settings → Account (Preferences in older versions) → <b>Token</b> → generate, set an expiry date, Save, and copy it. If your Traccar version has no token, the app can sign in with the user's email and password instead.</li></ol>
+
+<h2>5. Connect it in the app</h2>
+<ol><li><b>Setup → 📡 GPS tracking</b> (fleet admin): tick <i>Switch GPS tracking on</i>.</li>
+<li><b>Connection</b>: <i>Our Traccar server — this app connects directly</i>.</li>
+<li><b>Level</b>: Basic or Full (section 1). Set the <b>speed limit</b> and the <b>after-hours</b> window (default 20:00–05:00).</li>
+<li><b>Traccar server address</b>: e.g. <code>https://gps.yourcompany.com</code>. <b>Sign in with</b>: paste the API token (or the email and password).</li>
+<li>Press <b>Test connection</b> — it should say <i>✓ Connected — N device(s) visible</i>. Tick the box confirming drivers have been told in writing, then <b>Save</b>.</li>
+<li><b>📡 Tracking → Trackers</b>: the Traccar devices not yet linked are listed — press <b>Link to a vehicle</b>, choose the vehicle and enter today's odometer reading (this calibrates the GPS odometer). Or open a vehicle and type its tracker IMEI.</li>
+<li><b>📡 Tracking → Map</b> (Full), <b>Today</b> and <b>GPS trips</b> now fill in. Trips are imported every 15 minutes while a manager has the app open (or press <i>Import trips now</i>).</li></ol>
+<p class="note"><b>The sign-in stays on this device.</b> The token (or password) is never saved in the organisation's settings, in records, in backups or exports, or in the cloud, and the app only ever sends it to the saved Traccar address. Each manager's phone or computer enters it once. Switching tracking off removes it from that device. If a phone is lost, delete the token in Traccar and create a new one.</p>
+
+<h2>6. Why "This app's security policy does not allow …"</h2>
+<p>The app has a strict security policy that lists every web address it may talk to (<code>connect-src</code>), so client records can never be sent anywhere unexpected. A Traccar address must be on that list:</p>
+<ul><li><b>Traccar server run by Robotik Fix</b>: Robotik Fix adds its address to the Robotik-hosted app's list (one line in each Fleet Manager app) before connecting your organisation.</li>
+<li><b>Your own Traccar server with the Robotik-hosted app</b>: send Robotik Fix the address; it is added to the list in the next update.</li>
+<li><b>Self-hosted Robotik kit</b>: add your Traccar address to <code>connect-src</code> in the security-policy line at the top of <code>fleet/index.html</code> (and <code>fleet-global/index.html</code>), e.g. <code>connect-src 'self' … https://gps.yourcompany.com;</code></li>
+<li><b>Testing on one computer</b>: <code>http://localhost:8082</code> is always allowed.</li></ul>
+
+<h2>7. Privacy</h2>
+<p>Tell drivers <b>in writing</b>, before switching on, that company vehicles are tracked, why, what is kept, for how long, and who can see it (in Nigeria: Nigeria Data Protection Act 2023; elsewhere: your local data-protection law). Use Basic level if you do not need positions. Set Traccar's own position retention to match your policy (Traccar documentation: <i>database.historyDays</i>). Switching tracking off stops all requests at once; ticking <i>delete the position history too</i> also removes the start and end places from the saved GPS trips.</p>
+
+<h2>8. Troubleshooting</h2>
+<table><tr><th>The app says</th><th>Check</th></tr>
+<tr><td>could not reach the Traccar server</td><td>The address opens in a browser with https and a valid certificate; <code>web.origin</code> in traccar.xml is the Fleet Manager's address (restart Traccar after changing it); the server is online.</td></tr>
+<tr><td>Traccar refused the sign-in</td><td>The token has not expired and belongs to the right user; or the email/password are correct.</td></tr>
+<tr><td>security policy does not allow …</td><td>Section 6.</td></tr>
+<tr><td>Tracker not found in Traccar</td><td>The vehicle's tracker IMEI is exactly the device's Identifier in Traccar, and the device is linked to this organisation's Traccar user.</td></tr>
+<tr><td>Odometer does not move</td><td>Enter the vehicle's real odometer reading when linking (Trackers → the vehicle). The GPS odometer only moves the reading forward.</td></tr>
+<tr><td>Map does not load</td><td>The map needs internet (map library from jsDelivr, map tiles from OpenStreetMap). Very large fleets should use their own tile service — ask Robotik Fix.</td></tr></table>
+<p>Still stuck? Robotik Fix can install and run Traccar for you.</p>
+<p class="v">See also: <a href="gps-tracking.html">GPS tracking through the Robotik Fleet Cloud</a> · <a href="release-10.3.html">Release 10.3</a></p>
+<p class="v">Powered by Robotik Fix · © 2026 Robotik Fix Automobile Services Ltd · <a href="../legal/licence.html">Licence</a> · Traccar is free software by its authors (Apache 2.0) · Map data © OpenStreetMap contributors</p>
+</body></html>
