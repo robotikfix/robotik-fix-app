@@ -134,10 +134,18 @@ const srv = http.createServer((req, res) => {
       if(!E) return send(res, 400, {message:'Connect ERPNext first.'});
       if(fn === 'fc_erp_settings'){ const q = body.p; if(q.map) E.map = q.map; if(q.auto != null) E.auto = q.auto; if(q.start_date) E.start = q.start_date; if(q.customer_group) E.cg = q.customer_group; return send(res, 200, {ok:true}); }
       if(fn === 'fc_erp_create_accounts'){ (body.p_names || []).forEach(x => E.meta.accounts.push(acc(x.name, x.root))); W.created = body.p_names; return send(res, 200, {ok:true, creating:body.p_names.length, under:'Direct Income - RFX, Indirect Expenses - RFX'}); }
+      // v10.3 records both ways
+      if(fn === 'fc_erp_masters_pull'){ if(r0 !== 'admin') return send(res, 400, {message:'Only an admin can set up ERPNext.'}); W.pulled = (W.pulled || 0) + 1; E.lists = {customer:{at:new Date().toISOString(), rows:[{name:'Dangote Logistics Ltd', customer_name:'Dangote Logistics Ltd'}, {name:'Julius Berger', customer_name:'Julius Berger', mobile_no:'0809'}]},
+          supplier:{at:new Date().toISOString(), rows:[]}, item:{at:new Date().toISOString(), rows:[{item_code:'Oil filter', item_name:'Oil filter', item_group:'Products', standard_rate:4500, is_stock_item:1}, {item_code:'Engine diagnosis', item_name:'Engine diagnosis', item_group:'Services', standard_rate:10000, is_stock_item:0}]}};
+        E.meta.item_groups = [{name:'Products'}, {name:'Services'}, {name:'Tyres'}]; E.meta.warehouses = [{name:'Stores - RFX'}, {name:'Ikeja - RFX'}];
+        E.lists.bin = {at:new Date().toISOString(), rows:(W.bins || [])}; E.lists.warehouse = {at:new Date().toISOString(), rows:E.meta.warehouses}; return send(res, 200, {ok:true}); }
+      if(fn === 'fc_erp_masters') return send(res, 200, {lists:E.lists || {}, push:E.push || null, item_groups:E.meta.item_groups || null, warehouses:E.meta.warehouses || null});
+      if(fn === 'fc_erp_masters_push'){ if(r0 !== 'admin') return send(res, 400, {message:'Only an admin can set up ERPNext.'}); W.pushed = body.p_list; E.push = {at:new Date().toISOString(), sent:body.p_list.length, created:body.p_list.length, existing:0, failed:0, errors:[]}; return send(res, 200, {ok:true, sent:body.p_list.length}); }
       if(fn === 'fc_erp_post'){ const t = {ok:true, queued:0, unchanged:0, reposting:0, cancelling:0}; W.posts.push({book:b, entries:body.p_entries});
         (body.p_entries || []).forEach(x => { if(x.date < E.start) return; const d = E.docs[x.src]; if(d && d.hash === x.hash) t.unchanged++; else { d ? t.reposting++ : t.queued++; E.docs[x.src] = Object.assign({}, x, {name:'ACC-JV-' + String(Object.keys(E.docs).length + 1).padStart(5, '0')}); } }); return send(res, 200, t); }
       return send(res, 200, {ok:true}); }
     if(p === '/__wserp') return send(res, 200, global.WSERP || {});
+    if(p === '/__wsbins'){ global.WSERP = global.WSERP || {books:{}, posts:[]}; global.WSERP.bins = body.bins || []; return send(res, 200, {ok:true}); }
     if(p.startsWith('/storage/v1/object/public/rf-media/')){ const m = media.get(p.slice('/storage/v1/object/public/rf-media/'.length)); if(!m){ res.writeHead(404); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
     if(p === '/storage/v1/object/rf-media' && req.method === 'DELETE'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); (body.prefixes || []).forEach(k => media.delete(k)); return send(res, 200, []); }
     if(p.startsWith('/storage/v1/object/rf-media/') && req.method === 'POST'){ if(!role(u)) return send(res, 403, {message:'new row violates row-level security policy'}); if(raw.length > 52428800) return send(res, 413, {message:'Payload too large'});

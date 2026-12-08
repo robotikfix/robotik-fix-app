@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 10.3 — ERPNext invoices and records both ways</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Release 10.3 — ERPNext invoices and records both ways</h1><p class="v">Workshop, Garage, Partner and both Fleet Manager apps · December 2026 · for admins and accountants</p>
+<h2>1. Real invoices in ERPNext</h2>
+<p>ERPNext settings have a new choice, <b>Post as</b>: “Journal entries” (as before) or “Invoices &amp; payments”. With invoices, workshop invoices and parts sales become Sales Invoices with each line as an item and VAT as a tax line; customer payments become Payment Entries allocated to the invoice; Fleet Manager workshop bills become Purchase Invoices. ERPNext then shows every customer's and supplier's open invoices, balances and ageing. Discounts are spread over the lines so ERPNext's totals equal the app's exactly. Missing items are created in ERPNext first, in the item groups you choose.</p>
+<p>Switching style does not re-post anything already in ERPNext.</p>
+<h2>2. Customers, suppliers and items both ways</h2>
+<p>Read ERPNext's customers, suppliers and items, add the ones the app is missing, and create the app's customers, suppliers, parts and services in ERPNext. Only missing records are added; nothing is changed or deleted.</p>
+<h2>3. Logistics freight and Robotik subscriptions</h2>
+<p>Fleet Manager: a shipment marked invoiced posts to ERPNext — a Sales Invoice to the freight customer (due after its payment terms), or a Journal Entry from receivable to freight income. Two new account choices: freight income and the receivable account.</p>
+<p>Robotik HQ: when a subscription request is marked paid and the licence granted, the amount paid is recorded and posted to Robotik's own ERPNext as a Sales Invoice to the organisation.</p>
+<h2>4. Database update</h2>
+<p>Run <code>erpnext-invoices-10.3.sql</code> on each database with the ERPNext engine: Robotik Fleet Cloud, the HQ team database, the Partner Cloud and enterprise servers. It is safe to run again. Until it is run, the apps keep posting journal entries as before.</p>
+</body></html>

@@ -2721,7 +2721,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '10.2';
+const RF_VERSION = '10.4';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'global';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2823,7 +2823,7 @@ window.rfFitImages = async function(root){
   });
   return () => undo.reverse().forEach(f => f());
 };
-const LOCAL_KINDS = ['lcust', 'lrate', 'lship', 'ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
+const LOCAL_KINDS = ['preq', 'rfq', 'stockxfer', 'lcust', 'lrate', 'lship', 'ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
 function loadLocal(){
   LOCAL_KINDS.forEach(k => {
     const b = bucket(k); b.clear();
@@ -15728,19 +15728,34 @@ const erpResultMsg = t => (t.queued + t.reposting + t.cancelling ? `Sent to ERPN
 function acctEngine(){ return Store.setting().fleetAcctEngine === 'erpnext' ? 'erpnext' : 'files'; }
 // one entry per fleet record; the Fleet Cloud turns it into a Journal Entry with the company's ERPNext accounts
 function erpEntries(f, t){
-  const out = [], add = (x, kind, date, ref, desc, party, lines, voidable) => { if(x.demo || (fv(x.vehicleId || x.truckId) || {}).demo) return;   // sample fleet records never reach the books
+  const out = [], add = (x, kind, date, ref, desc, party, lines, voidable, doc) => { if(x.demo || (fv(x.vehicleId || x.truckId) || {}).demo) return;   // sample fleet records never reach the books
     if(!date || (f && date < f) || (t && date > t)) return; lines = lines.filter(l => N(l.amount) > 0); if(!lines.length && !voidable) return;
     const e = {src:x.id, kind, date:String(date).slice(0, 10), ref:String(ref || '').slice(0, 140), desc:String(desc || '').slice(0, 300), party:String(party || '').trim().slice(0, 140), lines};
-    e.currency = curCode(); e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+    e.currency = curCode(); e.hash = erpHash(JSON.stringify(e)); if(doc && lines.length) e.doc = doc; out.push(e); };   // v10.3: invoice details (doc) are outside the hash
   const ln = (cat, amount, x) => { const v = fv(x.vehicleId) || {}; return {cat, amount:Math.round(N(amount) * 100) / 100, dept:x.costCentre || v.dept || '', veh:v.plate ? fvShort(v) : ''}; };
   Store.list('ffuel').forEach(x => { const card = String(x.cardRef || '').startsWith('API:') || x.source === 'card' || x.cardProvider;
     add(x, 'ffuel', x.cardDate || x.date, x.receiptNo || x.cardTxnId || '', 'Fuel ' + nf(x.litres, 1) + ' L' + (x.station ? ' — ' + x.station : ''), card ? x.cardProvider : '', [ln('fuel', fuelSpend(x), x)], true); });
   Store.list('fservice').forEach(x => { if(['awaiting', 'query'].includes(x.payStatus)) return; const vat = N(x.vat), net = N(x.cost) - vat, cat = x.type === 'Tyres' ? 'tyres' : 'maint';
+    const withVat = vat > 0 && (Store.setting().fleetErpVat !== false), v = fv(x.vehicleId) || {}, base = withVat ? net : N(x.cost), what = erpCode(x.type === 'Tyres' ? 'Tyres' : (x.type || 'Vehicle service'));
     add(x, 'fservice', x.date, x.ref || '', (x.type || 'Service') + (x.desc ? ': ' + x.desc : '') + (x.vendor ? ' (' + x.vendor + ')' : ''), /in-?house/i.test(x.vendor || '') ? '' : x.vendor,
-      vat > 0 && (Store.setting().fleetErpVat !== false) ? [ln(cat, net, x), ln('vat', vat, x)] : [ln(cat, x.cost, x)]); });
+      withVat ? [ln(cat, net, x), ln('vat', vat, x)] : [ln(cat, x.cost, x)], false,
+      {doctype:'Purchase Invoice', items:[{code:what, name:what, desc:[x.desc, v.plate ? fvShort(v) : ''].filter(Boolean).join(' · ') || what, qty:1, rate:Math.round(base * 100) / 100, cat, dept:x.costCentre || v.dept || '', kind:'service'}],
+       taxes:withVat ? [{cat:'vat', amount:vat, desc:'Input VAT'}] : [], due_date:x.dueDate || ''}); });
   Store.list('tyreevent').forEach(x => { if(N(x.cost)) add(x, 'tyreevent', x.date, '', 'Tyre ' + (x.action || '') + ' ' + (x.pos || ''), x.vendor || '', [ln('tyres', x.cost, {vehicleId:x.truckId})]); });
   Store.list('fcost').forEach(x => { const c = x.category || ''; add(x, 'fcost', x.date, x.ref || '', c + (x.note ? ': ' + x.note : ''), x.vendor || '',
     [ln(/insur/i.test(c) ? 'ins' : /licen|permit/i.test(c) ? 'lic' : /financ|interest|loan/i.test(c) ? 'fin' : 'other', x.amount, x)]); });
+  // v10.3 Logistics: freight invoiced to a customer (Sales Invoice, or a Journal Entry receivable → freight income)
+  Store.list('lship').forEach(x => { const date = String(x.invoicedAt || '').slice(0, 10); if(!date || (f && date < f) || (t && date > t)) return;
+    const cu = Store.get('lcust', x.custId) || {}, a = (x.stops || [])[0] || {}, b = (x.stops || []).at(-1) || {}, amt = Math.round(N(x.revenue) * 100) / 100;
+    if(x.status === 'cancelled'){ const e = {src:x.id, kind:'freight', date, ref:x.invoiceNo || x.no || '', desc:'Cancelled — freight ' + (x.no || ''), party:'', lines:[], currency:curCode()}; e.hash = erpHash(JSON.stringify(e)); out.push(e); return; }
+    if(x.status !== 'invoiced' || !amt) return;
+    const e = {src:x.id, kind:'freight', date, ref:String(x.invoiceNo || x.no || '').slice(0, 140), desc:('Freight ' + (x.no || '') + ' · ' + (a.place || '') + ' → ' + (b.place || '')).slice(0, 300),
+      party:String(cu.name || 'Freight customer').trim().slice(0, 140), party_type:'Customer', party_kind:'Company', currency:curCode(),
+      lines:[{code:'AR', name:'Customers owe us', dr:amt, cr:0, party:true}, {code:'FREIGHT', name:'Freight income', dr:0, cr:amt}]};
+    e.hash = erpHash(JSON.stringify(e));
+    e.doc = {doctype:'Sales Invoice', items:[{code:'Freight', name:'Freight', desc:[(x.no || ''), (a.place || '') + ' → ' + (b.place || ''), x.cargo].filter(Boolean).join(' · ').slice(0, 300), qty:1, rate:amt, acct:'FREIGHT', kind:'service'}],
+      due_date:addDays(date, N(cu.terms) || 30), po:x.ref || ''};
+    out.push(e); });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 async function erpPost(entries, quiet){
@@ -15763,7 +15778,7 @@ function erpSetupHtml(s){
     ${fleetKpis([['Posted', nf(cnt.posted || 0)], ['Queued', nf((cnt.queued || 0) + (cnt.cancel || 0))], ['Waiting', nf(cnt.held || 0)], ['Failed', nf(cnt.failed || 0), cnt.failed ? 'neg' : '']])}
     <div class="rf-tools"><button class="rf-btn green" id="erpPost">⬆ Post to ERPNext now</button><button class="rf-btn grey" id="erpReload">↻ Refresh</button>${cnt.failed ? '<button class="rf-btn grey" id="erpRetry">Retry failed</button>' : ''}</div>
     ${(s.failed || []).length ? `<h3>Not posted</h3>${s.failed.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m" style="color:#B91C1C">${esc(x.error || '')}</div></div>`).join('')}` : ''}
-    ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${esc(s.url)}/app/journal-entry/${encodeURIComponent(x.erp_name)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
+    ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${erpDocLink(s, x)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
     ${erpExtraHtml(s)}
     <h3>Settings</h3>${adm ? '' : '<p class="rf-note">Only an admin can change these.</p>'}
     <fieldset ${adm ? '' : 'disabled'} style="border:0;padding:0;margin:0">
@@ -15771,7 +15786,10 @@ function erpSetupHtml(s){
     ${s.company && !A.length ? '<p class="rf-note">Reading the chart of accounts… press Refresh in a moment.</p>' : ''}
     ${A.length ? `<table class="rf-table"><tr><th>Fleet cost</th><th>ERPNext account</th></tr>${ERP_CATS.map(([k, l]) => `<tr><td>${esc(l)}</td><td><select data-erpm="${k}">${opt(exp, M[k], '— choose —')}</select></td></tr>`).join('')}
       <tr><td>VAT on workshop invoices</td><td><select data-erpm="vat">${opt(bal.concat(exp), M.vat, '— include in the expense —')}</select></td></tr>
-      <tr><td>Paid without a supplier (cash, own staff)</td><td><select data-erpm="credit">${opt(bal, M.credit, '— choose —')}</select></td></tr></table>
+      <tr><td>Paid without a supplier (cash, own staff)</td><td><select data-erpm="credit">${opt(bal, M.credit, '— choose —')}</select></td></tr>
+      <tr><td>Logistics: freight income</td><td><select data-erpcode="FREIGHT">${opt(A.filter(a => a.root_type === 'Income').map(a => a.name), (M.codes || {}).FREIGHT, '— choose —')}</select></td></tr>
+      <tr><td>Logistics: customers owe us</td><td><select data-erpcode="AR">${opt(A.filter(a => a.account_type === 'Receivable').map(a => a.name), (M.codes || {}).AR || s.receivable, '— choose —')}</select></td></tr></table>
+      ${erpStyleHtml(s)}${erpStockHtml(s)}
       ${missing.length && adm ? `<div class="rf-tools"><button class="rf-btn grey" id="erpMk">＋ Create ${missing.length} fleet account${missing.length === 1 ? '' : 's'} in ERPNext</button></div>` : ''}
       <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="erpParty" ${M.party === 'off' ? '' : 'checked'}> Post as payable to the workshop / card company (suppliers are created in ERPNext; credited to ${esc(s.payable || 'the default payable account')})</label>
       ${(meta.supplier_groups || []).length ? `<div class="field"><label for="erpSg">Supplier group for new suppliers</label><select id="erpSg">${opt(meta.supplier_groups.map(g => g.name), s.supplier_group)}</select></div>` : ''}
@@ -15779,6 +15797,7 @@ function erpSetupHtml(s){
     <div class="field"><label for="erpStart">Post records dated from</label><input type="date" id="erpStart" value="${esc(String(s.start_date || '').slice(0, 10))}"></div>
     <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="erpAuto" ${s.auto ? 'checked' : ''}> Post new and changed records automatically (every few hours while an admin or cashier uses the app)</label>
     ${adm ? '<div class="rf-tools"><button class="rf-btn green" id="erpSave">Save settings</button><button class="rf-btn grey" id="erpConn">Change connection</button><button class="rf-btn grey" id="erpOff">Disconnect</button></div>' : ''}</fieldset>
+    ${s.company && s.status === 'ok' ? erpMastersHtml() : ''}
     <p class="rf-note">Invoices waiting for pre-payment approval or queried are posted once approved. A record changed after posting is cancelled in ERPNext and posted again; a deleted record is cancelled. <a href="../docs/erpnext.html" target="_blank" rel="noopener">How it works</a></p>`;
 }
 function erpConnectHtml(s){
@@ -15808,11 +15827,13 @@ async function erpCard(box, force){
     try{ const r = await Cloud.rest('POST', 'rpc/fc_erp_create_accounts', {p_names:names}); toast('Creating ' + r.creating + ' account(s) under ' + r.under + '…'); setTimeout(async () => { await erpLoad();
       const M = Object.assign({}, erpSt.map || {}); ERP_CATS.forEach(([k, , n]) => { const a = ((erpSt.meta || {}).accounts || []).find(x => x.account_name === n); if(!M[k] && a) M[k] = a.name; });
       await Cloud.rest('POST', 'rpc/fc_erp_settings', {p:{map:M}}); again(); }, 5000); }catch(e){ toast(e.message, true); } };
-  if($('erpSave')) $('erpSave').onclick = async () => { const M = {}; host.querySelectorAll('[data-erpm]').forEach(el => { if(el.value) M[el.dataset.erpm] = el.value; });
+  if($('erpSave')) $('erpSave').onclick = async () => { const M = Object.assign({}, s.map || {}); host.querySelectorAll('[data-erpm]').forEach(el => { if(el.value) M[el.dataset.erpm] = el.value; else delete M[el.dataset.erpm]; });
+    const codes = Object.assign({}, M.codes || {}); host.querySelectorAll('[data-erpcode]').forEach(el => { if(el.value) codes[el.dataset.erpcode] = el.value; else delete codes[el.dataset.erpcode]; }); M.codes = codes; erpStyleRead(host, M); erpStockRead(host, M);
     const cc = {}; host.querySelectorAll('[data-erpcc]').forEach(el => { if(el.value) cc[el.dataset.erpcc] = el.value; }); M.cc = cc; M.party = $('erpParty') && !$('erpParty').checked ? 'off' : 'on';
     const p = {map:M, auto:$('erpAuto').checked, start_date:$('erpStart').value}; if($('erpCo') && $('erpCo').value) p.company = $('erpCo').value; if($('erpSg')) p.supplier_group = $('erpSg').value;
     try{ await Cloud.rest('POST', 'rpc/fc_erp_settings', {p}); toast('ERPNext settings saved.'); again(); }catch(e){ toast(e.message, true); } };
   erpExtraWire(host, s, (fn, a) => Cloud.rest('POST', 'rpc/' + fn, a || {}), again);
+  if($('erpMx')) $('erpMx').addEventListener('toggle', function once(){ $('erpMx').removeEventListener('toggle', once); erpMastersWire(host, (fn, a) => Cloud.rest('POST', 'rpc/' + fn, a || {}), again); });
   if($('erpPost')) $('erpPost').onclick = async () => { const b = $('erpPost'); b.disabled = true; try{ await erpPost(erpEntries(String(s.start_date || '').slice(0, 10), today())); setTimeout(again, 4000); }catch(e){ toast(e.message, true); } b.disabled = false; };
 }
 // automatic posting: new and changed records, at most every 6 hours, while an admin or cashier has the app open
@@ -15821,7 +15842,7 @@ async function erpAuto(){
     localStorage.setItem('rf3_erp_auto_at', String(Date.now())); const s = await erpLoad(); if(!s.connected || !s.auto || s.status !== 'ok' || !s.company) return;
     const have = s.srcs || {}, from = String(s.start_date || '').slice(0, 10), E = erpEntries(from, today()).filter(e => !have[e.src] || have[e.src][1] !== e.hash || have[e.src][0] === 'cancelled');
     const posted = Object.keys(have).filter(k => have[k][0] === 'posted');
-    if(E.length || posted.some(k => !['ffuel', 'fservice', 'tyreevent', 'fcost'].some(kind => Store.get(kind, k)))) await erpPost(E, true);
+    if(E.length || posted.some(k => !['ffuel', 'fservice', 'tyreevent', 'fcost', 'lship'].some(kind => Store.get(kind, k)))) await erpPost(E, true);
   }catch(e){}
 }
 if(FLEET){
@@ -15873,10 +15894,10 @@ if(!FLEET){
   // one entry per voucher, in complete double entry (account codes of Money → Accounting); the database maps codes to ERPNext accounts
   window.erpBookEntries = function(book, f, t){
     const m = acctMap(), out = [], co = N(book), inR = d => d && (!f || d >= f) && (!t || d <= t);
-    const add = (src, kind, date, ref, desc, party, lines, ptype) => { date = String(date || '').slice(0, 10); if(!inR(date)) return;
+    const add = (src, kind, date, ref, desc, party, lines, ptype, doc) => { date = String(date || '').slice(0, 10); if(!inR(date)) return;
       lines = lines.map(([code, dr, cr, p, role]) => Object.assign({code:String(code), name:coaName(code), dr:r2(dr), cr:r2(cr), party:!!p}, role ? {role} : {})).filter(l => l.dr || l.cr); if(!lines.length) return;
       party = String(party || '').trim().slice(0, 140); const e = {src, kind, date, ref:String(ref || '').slice(0, 140), desc:String(desc || '').slice(0, 300), party, party_type:ptype || (lines.some(l => l.party) ? 'Customer' : ''), party_kind:custKind(party), currency:curCode(co), lines};
-      e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+      e.hash = erpHash(JSON.stringify(e)); if(doc) e.doc = doc; out.push(e); };   // v10.3: the invoice details (doc) do not change the hash, so nothing already posted is re-posted
     const bankOf = (acc, method, c) => m.banks[acc || acctForMethod(method, c)] || m.suspense;
     // a cancelled invoice or parts sale is sent with no lines: the database cancels what was posted for it and its payments
     const voidOf = (src, kind, date, ref, desc) => { date = String(date || '').slice(0, 10); if(!inR(date)) return; const e = {src, kind, date, ref:String(ref || '').slice(0, 140), desc:'Cancelled — ' + String(desc || '').slice(0, 280), party:'', currency:curCode(co), lines:[]}; e.hash = erpHash(JSON.stringify(e)); out.push(e); };
@@ -15884,13 +15905,22 @@ if(!FLEET){
     Store.list('doc').filter(d => (d.type || '').toUpperCase() === 'INVOICE' && N(d.companyIdx) === co && cancelled(d)).forEach(d => { voidOf(d.id, 'invoice', d.date, d.docNo, 'Invoice ' + d.docNo); (d.paymentEntries || []).forEach((p, i) => voidOf(d.id + ':pay:' + (p.id || i), 'payment', p.date || d.date, d.docNo, 'Payment — ' + d.docNo)); });
     Store.list('sale').filter(s => s.type === 'INVOICE' && N(s.companyIdx) === co && cancelled(s)).forEach(s => { voidOf(s.id, 'sale', s.date, s.no, 'Parts sale ' + (s.no || '')); (s.payments || []).forEach((p, i) => voidOf(s.id + ':pay:' + (p.id || i), 'payment', p.date || s.date, s.no, 'Payment — ' + (s.no || ''))); });
     Store.list('doc').filter(d => isInv(d) && N(d.companyIdx) === co && !cancelled(d) && !/^draft$/i.test(String(d.status || ''))).forEach(d => { const s = splitInvoice(d), cust = d.custName || 'Walk-in customer';
-      add(d.id, 'invoice', d.date, d.docNo, 'Invoice ' + d.docNo + (d.vehReg ? ' · ' + d.vehReg : ''), cust, [[m.ar, s.gross, 0, true], [m.salesLabour, 0, s.labour], [m.salesParts, 0, s.parts], [m.vat, 0, s.vat, false, 'vat']]);
-      (d.paymentEntries || []).forEach((p, i) => { if(!N(p.amount)) return; add(d.id + ':pay:' + (p.id || i), 'payment', p.date || d.date, d.docNo, 'Payment received — ' + d.docNo + (p.method ? ' (' + p.method + ')' : ''), cust,
-        [[bankOf(p.account, p.method, d.companyIdx), N(p.amount), 0], [m.ar, 0, N(p.amount), true]]); }); });
+      const items = erpItemsFor((d.labour || []).map(l => ({qty:l.qty, price:l.price, meta:{code:erpCode(l.desc || 'Labour'), name:erpCode(l.desc || 'Labour'), acct:String(m.salesLabour), kind:'service'}})), s.labour)
+        .concat(erpItemsFor((d.parts || []).map(l => { const it = findItemByName(l.desc); return {qty:l.qty, price:l.price, meta:{code:erpCode((it && it.partNo) || l.desc || 'Parts'), name:erpCode(l.desc || 'Parts'), acct:String(m.salesParts), kind:'part'}}; }), s.parts));
+      add(d.id, 'invoice', d.date, d.docNo, 'Invoice ' + d.docNo + (d.vehReg ? ' · ' + d.vehReg : ''), cust, [[m.ar, s.gross, 0, true], [m.salesLabour, 0, s.labour], [m.salesParts, 0, s.parts], [m.vat, 0, s.vat, false, 'vat']], 'Customer',
+        items.length ? {doctype:'Sales Invoice', items, taxes:s.vat ? [{acct:String(m.vat), amount:s.vat, desc:'VAT'}] : [], due_date:d.dueDate || '', po:d.custRef || d.poNo || ''} : null);
+      (d.paymentEntries || []).forEach((p, i) => { if(!N(p.amount)) return; const bank = bankOf(p.account, p.method, d.companyIdx); add(d.id + ':pay:' + (p.id || i), 'payment', p.date || d.date, d.docNo, 'Payment received — ' + d.docNo + (p.method ? ' (' + p.method + ')' : ''), cust,
+        [[bank, N(p.amount), 0], [m.ar, 0, N(p.amount), true]], 'Customer', {doctype:'Payment Entry', against:d.id, paid_to:String(bank), paid_to_name:coaName(bank)}); }); });
     if(typeof salTotals === 'function') Store.list('sale').filter(s => s.type === 'INVOICE' && !cancelled(s) && N(s.companyIdx) === co).forEach(s => { const T = salTotals(s), net = r2(T.grand - (T.tax || 0)), cust = (s.cust || {}).org || (s.cust || {}).name || 'Walk-in customer';
-      add(s.id, 'sale', s.date, s.no, 'Parts sale ' + (s.no || ''), cust, [[m.ar, T.grand, 0, true], [m.salesParts, 0, net], [m.vat, 0, T.tax || 0, false, 'vat']]);
-      (s.payments || []).forEach((p, i) => { if(!N(p.amount)) return; add(s.id + ':pay:' + (p.id || i), 'payment', p.date || s.date, s.no, 'Payment received — ' + (s.no || '') + (p.method ? ' (' + p.method + ')' : ''), cust,
-        [[bankOf(p.account, p.method, s.companyIdx), N(p.amount), 0], [m.ar, 0, N(p.amount), true]]); }); });
+      const items = erpItemsFor((s.items || []).map(l => ({qty:l.qty, price:l.price, meta:{code:erpCode(l.partNo || l.desc || 'Parts'), name:erpCode(l.desc || l.partNo || 'Parts'), acct:String(m.salesParts), kind:'part'}})), net);
+      add(s.id, 'sale', s.date, s.no, 'Parts sale ' + (s.no || ''), cust, [[m.ar, T.grand, 0, true], [m.salesParts, 0, net], [m.vat, 0, T.tax || 0, false, 'vat']], 'Customer',
+        items.length ? {doctype:'Sales Invoice', items, taxes:T.tax ? [{acct:String(m.vat), amount:T.tax, desc:'VAT'}] : [], po:s.ref || ''} : null);
+      (s.payments || []).forEach((p, i) => { if(!N(p.amount)) return; const bank = bankOf(p.account, p.method, s.companyIdx); add(s.id + ':pay:' + (p.id || i), 'payment', p.date || s.date, s.no, 'Payment received — ' + (s.no || '') + (p.method ? ' (' + p.method + ')' : ''), cust,
+        [[bank, N(p.amount), 0], [m.ar, 0, N(p.amount), true]], 'Customer', {doctype:'Payment Entry', against:s.id, paid_to:String(bank), paid_to_name:coaName(bank)}); }); });
+    // Robotik HQ: subscriptions paid by organisations (Plans → Requests → Paid → grant)
+    if(EDITION === 'robotik' && co === 0) Store.list('subinv').filter(x => N(x.amount) > 0).forEach(x => { const name = erpCode('Robotik ' + (x.plan || 'subscription') + ' (' + (x.period || 'monthly') + ')');
+      add(x.id, 'subscription', x.date, x.ref || x.code || '', 'Subscription ' + (x.plan || '') + ' — ' + (x.org || x.code || ''), x.org || x.code || 'Subscriber', [[m.ar, N(x.amount), 0, true], [m.otherIncome, 0, N(x.amount)]], 'Customer',
+        {doctype:'Sales Invoice', items:[{code:name, name, desc:name + (x.until ? ' until ' + x.until : '') + (x.code ? ' · ' + x.code : ''), qty:1, rate:N(x.amount), acct:String(m.otherIncome), kind:'service'}]}); });
     Store.list('expense').filter(e => N(e.company) === co).forEach(e => add(e.id, 'expense', e.date, e.ref || '', (e.cat || 'Expense') + (e.desc ? ' — ' + e.desc : '') + (e.payee ? ' (' + e.payee + ')' : ''), e.payee || '',
       [[m.exp[e.cat || 'Other'] || m.exp.Other, N(e.amount), 0], [bankOf(e.account, e.method, e.company), 0, N(e.amount)]]));
     Store.list('income').filter(e => N(e.company) === co).forEach(e => add(e.id, 'income', e.date, e.ref || '', (e.cat || 'Other income') + (e.desc ? ' — ' + e.desc : ''), e.payer || '',
@@ -15934,7 +15964,7 @@ if(!FLEET){
       <div class="rf-kpis">${[['Posted', cnt.posted || 0], ['Queued', (cnt.queued || 0) + (cnt.cancel || 0)], ['Waiting', cnt.held || 0], ['Failed', cnt.failed || 0]].map(([l, v]) => `<div class="rf-kpi"><div class="l">${l}</div><div class="v">${nf(v)}</div></div>`).join('')}</div>
       <div class="rf-tools"><button class="rf-btn green" id="ebPost">⬆ Post to ERPNext now</button><button class="rf-btn grey" id="ebReload">↻ Refresh</button>${cnt.failed ? '<button class="rf-btn grey" id="ebRetry">Retry failed</button>' : ''}</div>
       ${(s.failed || []).length ? `<h3 style="font-size:12.5px;color:#1F3864">Not posted</h3>${s.failed.slice(0, 15).map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span></div><div class="m" style="color:#B91C1C">${esc(x.error || '')}</div></div>`).join('')}` : ''}
-      ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${esc(s.url)}/app/journal-entry/${encodeURIComponent(x.erp_name)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
+      ${(s.posted || []).length ? `<details><summary class="rf-note">Last posted entries</summary>${s.posted.map(x => `<div class="rf-row"><div class="t"><span>${esc(fmtDate(x.date))} · ${esc(x.desc || '')}</span><a href="${erpDocLink(s, x)}" target="_blank" rel="noopener">${esc(x.erp_name)}</a></div></div>`).join('')}</details>` : ''}
       ${erpExtraHtml(Object.assign({book}, s))}
       <h3 style="font-size:12.5px;color:#1F3864">Settings</h3>${adm ? '' : '<p class="rf-note">Only an admin can change these.</p>'}
       <fieldset ${adm ? '' : 'disabled'} style="border:0;padding:0;margin:0">
@@ -15944,10 +15974,12 @@ if(!FLEET){
         <table class="rf-table"><tr><th>In this app</th><th>ERPNext account</th></tr>${coa.map(r => `<tr><td>${esc(r[1])} <span class="rf-note">${esc(r[0])}</span></td><td><select data-ebm="${esc(r[0])}">${opt(M[r[0]], '— choose —')}</select></td></tr>`).join('')}</table>
         ${adm ? '<div class="rf-tools"><button class="rf-btn grey" id="ebAuto">✨ Match automatically</button><button class="rf-btn grey" id="ebMk">＋ Create missing income &amp; expense accounts in ERPNext</button></div>' : ''}</details>
         ${(meta.customer_groups || []).length ? `<div class="field"><label for="ebCg">Customer group for new customers</label><select id="ebCg">${meta.customer_groups.map(g => `<option${g.name === s.customer_group ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : ''}` : ''}
+      ${s.company ? erpStyleHtml(s) + erpStockHtml(s) : ''}
       <div class="field"><label for="ebStart">Post records dated from</label><input type="date" id="ebStart" value="${esc(String(s.start_date || '').slice(0, 10))}"></div>
       <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="ebAutoPost" ${s.auto ? 'checked' : ''}> Post new and changed records automatically (every few hours while an admin or cashier uses the app)</label>
       ${adm ? '<div class="rf-tools"><button class="rf-btn green" id="ebSave">Save settings</button><button class="rf-btn grey" id="ebConn">Change connection</button><button class="rf-btn grey" id="ebOff">Disconnect</button></div>' : ''}</fieldset>
-      <p class="rf-note">Each invoice, parts sale, customer payment, expense, other income, transfer and month's depreciation becomes a Journal Entry; customers are created in ERPNext when missing. A record changed after posting is cancelled and posted again; a deleted one is cancelled.${EDITION === 'global' ? '' : ` <a href="${EDITION === 'robotik' ? '' : '../'}docs/erpnext.html" target="_blank" rel="noopener">How it works</a>`}</p>`;
+      ${s.company && s.status === 'ok' ? erpMastersHtml() + ((s.map || {}).stock === 'on' ? erpStockCheckHtml() : '') : ''}
+      <p class="rf-note">Each invoice, parts sale, customer payment, expense, other income, transfer and month's depreciation is posted — as Journal Entries, or with “Invoices &amp; payments” as Sales Invoices and Payment Entries; customers are created in ERPNext when missing. A record changed after posting is cancelled and posted again; a deleted one is cancelled.${EDITION === 'global' ? '' : ` <a href="${EDITION === 'robotik' ? '' : '../'}docs/erpnext.html" target="_blank" rel="noopener">How it works</a>`}</p>`;
   }
   function erpBookConnectHtml(s, book){
     const co = (COMPANIES[book] || {}).name || 'this company';
@@ -15963,7 +15995,7 @@ if(!FLEET){
   async function erpBookCard(host, book, force){
     if(typeof mode === 'undefined' || mode !== 'cloud'){ host.innerHTML = '<p class="rf-note">ERPNext needs ' + (EDITION === 'partner' ? 'the Robotik Partner Cloud or your own team database' : 'the team database (Setup → Team database)') + ': the connection runs there so the ERPNext password never sits on phones.</p>'; return; }
     if(force || !ebState[book]){ try{ ebState[book] = await erpRpc('fc_erp_status', {}, book); }catch(e){ ebState[book] = {error:/fc_erp_status|function/i.test(e.message) ? 'Ask your admin to run ' + (EDITION === 'partner' ? 'partner-cloud-erpnext.sql (Partner Cloud) or garage-db-erpnext.sql (own database)' : 'garage-db-erpnext.sql') + ' in the database to use ERPNext.' : e.message}; } }
-    const s = ebState[book], again = f => erpBookCard(host, book, f !== false);
+    const s = ebState[book], again = f => erpBookCard(host, book, f !== false); if(s && s.map) RF.erpMaps[N(book)] = s.map;
     if(s.error){ host.innerHTML = '<p class="rf-note">' + esc(s.error) + '</p>'; return; }
     host.innerHTML = !s.connected || host.dataset.edit ? erpBookConnectHtml(s.connected ? s : null, book) : erpBookHtml(s, book);
     const q = id => host.querySelector('#' + id);
@@ -15983,9 +16015,11 @@ if(!FLEET){
         const A2 = ebState[book].meta.accounts || [], codes = Object.assign({}, (ebState[book].map || {}).codes || {}); chartOfAccounts().forEach(r => { const a = A2.find(x => x.account_name.toLowerCase() === String(r[1]).toLowerCase()); if(!codes[r[0]] && a) codes[r[0]] = a.name; });
         await erpRpc('fc_erp_settings', {p:{map:Object.assign({}, ebState[book].map || {}, {codes})}}, book); again(); }, 5000); }catch(e){ toast(e.message, true); } };
     if(q('ebSave')) q('ebSave').onclick = async () => { const codes = {}; host.querySelectorAll('[data-ebm]').forEach(el => { if(el.value) codes[el.dataset.ebm] = el.value; });
-      const p = {map:Object.assign({}, s.map || {}, {codes}), auto:q('ebAutoPost').checked, start_date:q('ebStart').value}; if(q('ebCo') && q('ebCo').value) p.company = q('ebCo').value; if(q('ebCg')) p.customer_group = q('ebCg').value;
+      const p = {map:erpStockRead(host, erpStyleRead(host, Object.assign({}, s.map || {}, {codes}))), auto:q('ebAutoPost').checked, start_date:q('ebStart').value}; if(q('ebCo') && q('ebCo').value) p.company = q('ebCo').value; if(q('ebCg')) p.customer_group = q('ebCg').value;
       try{ await erpRpc('fc_erp_settings', {p}, book); toast('ERPNext settings saved.'); again(); }catch(e){ toast(e.message, true); } };
     if(s.connected) erpExtraWire(host, Object.assign({book}, s), (fn, a) => erpRpc(fn, a, book), again);
+    if(q('erpSc')) q('erpSc').addEventListener('toggle', function once(){ q('erpSc').removeEventListener('toggle', once); erpStockCheckWire(host, (fn, a) => erpRpc(fn, a, book), s.map || {}); });
+    if(q('erpMx')) q('erpMx').addEventListener('toggle', function once(){ q('erpMx').removeEventListener('toggle', once); erpMastersWire(host, (fn, a) => erpRpc(fn, a, book), again); });
     if(q('ebPost')) q('ebPost').onclick = async () => { const b = q('ebPost'); b.disabled = true; try{ await erpBookPost(book, erpBookEntries(book, String(s.start_date || '').slice(0, 10), today())); setTimeout(again, 4000); }catch(e){ toast(e.message, true); } b.disabled = false; };
   }
   renderAcct = (orig => function(){ const r = orig.apply(this, arguments);
@@ -16000,7 +16034,7 @@ if(!FLEET){
   async function erpBooksAuto(){
     try{ if(typeof mode === 'undefined' || mode !== 'cloud' || !can('cashier')) return;
       for(const book of erpBooksOn()){ const key = 'rf3_erp_auto_' + book; if(Date.now() - N(localStorage.getItem(key)) < 6 * 3600e3) continue; localStorage.setItem(key, String(Date.now()));
-        const s = await erpRpc('fc_erp_status', {}, book); if(!s.connected || !s.auto || s.status !== 'ok' || !s.company) continue;
+        const s = await erpRpc('fc_erp_status', {}, book); if(s.map) RF.erpMaps[N(book)] = s.map; if(!s.connected || !s.auto || s.status !== 'ok' || !s.company) continue;
         const have = s.srcs || {}, E = erpBookEntries(book, String(s.start_date || '').slice(0, 10), today()).filter(e => !have[e.src] || have[e.src][1] !== e.hash || have[e.src][0] === 'cancelled');
         if(E.length || Object.values(have).some(x => x[0] === 'posted')) await erpBookPost(book, E, true); }
     }catch(e){}
@@ -16821,7 +16855,7 @@ async function renderPlansHq(){
     let R = [], err = ''; if(cloud){ try{ R = await fcRpc(fc, 'fc_sub_requests_list', {p_key:fc.reg}) || []; }catch(e){ err = e.message; } }
     h = !cloud ? '<p class="rf-note">Open the Fleet Cloud first.</p>' : `${err ? '<p style="color:#b91c1c">' + esc(err) + '</p>' : ''}${R.map(r => `<div class="rf-row"><div class="t"><span>${esc(r.name)} · ${esc(r.plan)} (${esc(r.period)})</span><span class="rf-badge ${r.status === 'new' ? 'amber' : r.status === 'done' ? 'green' : ''}">${esc(r.status)}</span></div>
       <div class="m">${esc(fmtDate(String(r.at).slice(0, 10)))} · ${esc(r.code)} · ${esc(r.by || '')}${r.note ? ' · “' + esc(r.note) + '”' : ''}</div>
-      <div class="rf-tools"><button class="rf-btn grey sm" data-rq="${r.id}" data-st="invoiced">Payment link sent</button><button class="rf-btn green sm" data-rq="${r.id}" data-st="done" data-code="${esc(r.code)}">Paid → grant</button><button class="rf-btn grey sm" data-rq="${r.id}" data-st="declined">Decline</button></div></div>`).join('') || '<p class="rf-note">No requests.</p>'}
+      <div class="rf-tools"><button class="rf-btn grey sm" data-rq="${r.id}" data-st="invoiced">Payment link sent</button><button class="rf-btn green sm" data-rq="${r.id}" data-st="done" data-code="${esc(r.code)}" data-org="${esc(r.name || '')}">Paid → grant</button><button class="rf-btn grey sm" data-rq="${r.id}" data-st="declined">Decline</button></div></div>`).join('') || '<p class="rf-note">No requests.</p>'}
       <p class="rf-note">Send the Paystack link from Money → Online payments (an invoice for the plan), then press “Paid → grant”.</p>`;
   } else {
     const have = !!lsGet(PRIV_KEY, null), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
@@ -16836,15 +16870,19 @@ async function renderPlansHq(){
     {cur:c.currencies.join(', '), trialDays:c.trialDays, graceDays:c.graceDays}, x => { const cs = [...new Set(String(x.cur).toUpperCase().split(/[\s,]+/).filter(s => /^[A-Z]{3}$/.test(s)))]; if(!cs.length) throw new Error('Give at least one 3-letter currency code.');
       hqCatSave(Object.assign(c, {currencies:cs, trialDays:Math.max(0, N(x.trialDays)), graceDays:Math.min(60, Math.max(0, N(x.graceDays)))})); renderView(curTab); }));
   bind(v, '[data-hqpl]', 'click', el => hqEditPlan(N(el.dataset.hqpl))); bind(v, '[data-hqpr]', 'click', el => hqEditProduct(N(el.dataset.hqpr))); bind(v, '[data-hqpm]', 'click', el => hqEditPromo(N(el.dataset.hqpm)));
-  const grant = (code) => formModal('Grant or extend a licence', [{k:'code', label:'Fleet code', req:true, def:code || ''}, {k:'feature', label:'Licence', type:'select', opts:Object.entries(LIC_FEATURES)},
+  const grant = (code, org) => formModal('Grant or extend a licence', [{k:'code', label:'Fleet code', req:true, def:code || ''}, {k:'feature', label:'Licence', type:'select', opts:Object.entries(LIC_FEATURES)},
     {k:'plan', label:'Plan', type:'select', opts:[['', '—']].concat(c.plans.map(p => [p.name, p.name]))}, {k:'until', label:'Until', type:'date', req:true, def:addDays(today(), 31)},
-    {k:'vehicles', label:'Vehicle limit (optional)', type:'number', half:true}, {k:'note', label:'Note (e.g. Paystack reference)', half:true}], {},
+    {k:'vehicles', label:'Vehicle limit (optional)', type:'number', half:true}, {k:'note', label:'Note (e.g. Paystack reference)', half:true},
+    {k:'amount', label:'Amount paid (' + c.currencies[0] + ') — recorded as a subscription invoice for the books; 0 = none', type:'number', half:true}, {k:'org', label:'Organisation name (for the invoice)', half:true, def:org || ''}], {},
     async x => { const limits = N(x.vehicles) ? {vehicles:N(x.vehicles)} : {}; const p = c.plans.find(pl => pl.name === x.plan); if(p) Object.assign(limits, p.limits || {});
-      await fcRpc(fc, 'fc_entitle', {p_key:fc.reg, p_code:x.code, p_feature:x.feature, p_plan:x.plan || '', p_until:x.until, p_limits:limits, p_note:x.note || ''}); toast('Licence saved.'); renderView(curTab); });
+      await fcRpc(fc, 'fc_entitle', {p_key:fc.reg, p_code:x.code, p_feature:x.feature, p_plan:x.plan || '', p_until:x.until, p_limits:limits, p_note:x.note || ''});
+      // v10.3: the payment becomes a subscription record, posted to Robotik's own books (ERPNext Sales Invoice) with the next accounting run
+      if(N(x.amount) > 0) Store.put('subinv', {date:today(), amount:N(x.amount), currency:c.currencies[0], plan:x.plan || LIC_FEATURES[x.feature] || x.feature, feature:x.feature, code:String(x.code).toUpperCase(), org:x.org || '', until:x.until, ref:x.note || '', period:daysTo(x.until) > 200 ? 'yearly' : 'monthly'});
+      toast('Licence saved' + (N(x.amount) > 0 ? ' and the payment recorded' : '') + '.'); renderView(curTab); });
   on('hqGrant', () => grant());
   bind(v, '[data-rq]', 'click', async el => { const st = el.dataset.st, note = st === 'declined' ? await promptText('Reason (the customer sees it)', '') : '';
     try{ await fcRpc(fc, 'fc_sub_request_status', {p_key:fc.reg, p_id:N(el.dataset.rq), p_status:st, p_note:note || ''}); }catch(e){ return toast(e.message, true); }
-    if(st === 'done') grant(el.dataset.code); else renderView(curTab); });
+    if(st === 'done') grant(el.dataset.code, el.dataset.org); else renderView(curTab); });
   on('hqKeys', hqMakeKeys); on('hqIssue', hqIssueCode);
   on('hqExp', () => { const j = lsGet(PRIV_KEY, null); if(!j) return; const blob = new Blob([JSON.stringify({robotikLicenceKey:j})], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-KEEP-SECRET.json'; a.click(); });
   on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const j = JSON.parse(await f.files[0].text()).robotikLicenceKey; if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); lsSet(PRIV_KEY, j); toast('Signing key imported.'); renderView(curTab); }catch(e){ toast(e.message, true); } }; f.click(); });
@@ -17097,6 +17135,372 @@ if(FLEET){
   ACT_BTN.lsb = 'Logistics';
 }
 Object.assign(window.RF = window.RF || {}, {lsOn, lsChecks, lsProfit, lsCosts, lsReport, lsRateCalc, editShipment, dispatchShipment, shipmentModal, lsAdvance, podModal, waybillHtml, renderLogistics});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== ERPNEXT v10.3: REAL INVOICES AND RECORDS IN BOTH DIRECTIONS =====================
+   Posting style (each ERPNext book): "Journal entries" (as before) or "Invoices & payments":
+     workshop invoices and parts sales → Sales Invoice with item lines and VAT; customer payments → Payment Entry allocated
+     to that invoice; fleet workshop bills → Purchase Invoice; Logistics freight → Sales Invoice; Robotik subscriptions (HQ)
+     → Sales Invoice. Items missing in ERPNext are created first. Fuel, expenses, transfers, depreciation stay Journal Entries.
+   Records both ways: read ERPNext's customers, suppliers and items and add the missing ones to the app, or create the app's
+   customers, suppliers, parts and services in ERPNext. Needs erpnext-invoices-10.3.sql on the database. */
+const ERP_DOC_SLUG = {'Journal Entry':'journal-entry', 'Sales Invoice':'sales-invoice', 'Purchase Invoice':'purchase-invoice', 'Payment Entry':'payment-entry'};
+function erpDocLink(s, x){ return `${esc(s.url)}/app/${ERP_DOC_SLUG[x.doctype] || 'journal-entry'}/${encodeURIComponent(x.erp_name)}`; }
+// item lines whose total equals exactly `total` (2 decimals): rates are scaled for discounts, the rounding goes on the last line
+function erpItemsFor(lines, total){
+  const L = lines.filter(l => N(l.qty) && N(l.price)), raw = L.reduce((t, l) => t + N(l.qty) * N(l.price), 0); if(!L.length || !raw) return [];
+  const f = N(total) / raw, out = L.map(l => { const qty = N(l.qty), rate = Math.round(N(l.price) * f * 100) / 100; return Object.assign({}, l.meta, {qty, rate}); });
+  const sum = out.reduce((t, i) => t + Math.round(i.qty * i.rate * 100) / 100, 0), diff = Math.round((N(total) - sum) * 100) / 100;
+  if(Math.abs(diff) >= 0.01){ const last = out[out.length - 1]; last.rate = Math.round((last.qty * last.rate + diff) * 100) / 100; if(last.qty !== 1){ last.desc = (last.desc || last.name) + ' (qty ' + last.qty + ')'; last.qty = 1; } }
+  return out;
+}
+const erpCode = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+
+/* ---------- settings block (both editions) ---------- */
+function erpStyleHtml(s){
+  const M = s.map || {}, G = ((s.meta || {}).item_groups || []).map(g => g.name), gopt = (sel, def) => (G.length ? G : [def]).map(n => `<option${n === (sel || def) ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const on = M.docs === 'invoices', k = s.kinds || {};
+  return `<div class="field"><label for="erpDocs">Post as</label><select id="erpDocs"><option value="journal"${on ? '' : ' selected'}>Journal entries (as before)</option><option value="invoices"${on ? ' selected' : ''}>Invoices &amp; payments (Sales / Purchase Invoices, Payment Entries)</option></select>
+    <div class="rf-note">With invoices, ERPNext shows each customer's and supplier's invoices, balances and ageing. A document keeps the style it was first posted with.${Object.keys(k).length ? ' Posted so far: ' + esc(Object.entries(k).map(([d, n]) => nf(n) + ' ' + d).join(', ')) + '.' : ''}</div></div>
+    ${on ? `<div class="field" style="display:inline-block;width:calc(50% - 4px);margin-right:4px"><label for="erpIgP">Item group for new parts</label><select id="erpIgP">${gopt(M.item_group_parts, 'Products')}</select></div><div class="field" style="display:inline-block;width:calc(50% - 4px)"><label for="erpIgS">Item group for new services</label><select id="erpIgS">${gopt(M.item_group_services, 'Services')}</select></div>
+      ${G.length ? '' : '<div class="rf-note">Press “Read from ERPNext” below to list your item groups.</div>'}` : ''}`;
+}
+function erpStyleRead(host, M){ const q = id => host.querySelector('#' + id); if(q('erpDocs')) M.docs = q('erpDocs').value; if(q('erpIgP')) M.item_group_parts = q('erpIgP').value; if(q('erpIgS')) M.item_group_services = q('erpIgS').value; return M; }
+
+/* ---------- records both ways ---------- */
+// what the app has: [{doctype, name, kind?, phone?, email?, price?}]
+function erpAppRecords(){
+  const out = [], seen = new Set(), push = r => { const n = erpCode(r.name), key = r.doctype + ':' + lc(n); if(!n || seen.has(key)) return; seen.add(key); out.push(Object.assign({}, r, {name:n})); };
+  if(FLEET){
+    Store.list('lcust').forEach(c => push({doctype:'Customer', name:c.name, kind:'Company', phone:c.phone, email:c.email}));
+    Store.list('fservice').forEach(x => { if(x.vendor && !/in-?house/i.test(x.vendor)) push({doctype:'Supplier', name:x.vendor}); });
+  } else {
+    Store.list('customer').forEach(c => push({doctype:'Customer', name:c.name, kind:/\b(ltd|limited|plc|enterprises?|ventures|company|services|group|motors|logistics)\b/i.test(c.name || '') ? 'Company' : 'Individual', phone:c.phone, email:c.email}));
+    Store.list('item').forEach(i => push({doctype:'Item', name:i.partNo || i.name, kind:'part', price:N(i.price || i.sellPrice) || undefined}));
+    Store.list('labour').forEach(l => push({doctype:'Item', name:l.name, kind:'service', price:N(l.price) || undefined}));
+    Store.list('item').forEach(i => { if(i.supplier) push({doctype:'Supplier', name:i.supplier, phone:i.supplierPhone}); });
+  }
+  return out;
+}
+// ERPNext records the app does not have yet (customers; items as parts or services)
+function erpMissingInApp(lists){
+  const rows = k => ((lists[k] || {}).rows || []), have = new Set(erpAppRecords().map(r => r.doctype + ':' + lc(r.name)));
+  const cust = rows('customer').filter(c => !have.has('Customer:' + lc(erpCode(c.customer_name || c.name))));
+  const items = FLEET ? [] : rows('item').filter(i => !have.has('Item:' + lc(erpCode(i.item_code))) && !have.has('Item:' + lc(erpCode(i.item_name))));
+  return {cust, items};
+}
+function erpImport(miss){
+  let n = 0;
+  miss.cust.forEach(c => { const name = erpCode(c.customer_name || c.name);
+    if(FLEET){ if(typeof lsOn === 'function' && lsOn()){ Store.put('lcust', {name, phone:c.mobile_no || '', email:c.email_id || '', terms:30, erpName:c.name}); n++; } }
+    else { Store.put('customer', {id:crmId('cus'), key:crmKey(name), name, phone:c.mobile_no || '', email:c.email_id || '', tags:[], source:'ERPNext', createdAt:nowIso(), createdBy:myName() || 'Staff', erpName:c.name}); n++; } });
+  miss.items.forEach(i => { const name = erpCode(i.item_name || i.item_code), svc = /service|labou?r/i.test(i.item_group || '') || !N(i.is_stock_item) && /service/i.test(i.item_group || '');
+    if(svc) Store.put('labour', {name, price:N(i.standard_rate), cat:'ERPNext', erpCode:i.item_code}); else Store.put('item', {name, partNo:i.item_code !== name ? i.item_code : '', price:N(i.standard_rate), openingQty:0, reorderLevel:0, erpCode:i.item_code});
+    n++; });
+  return n;
+}
+function erpMastersHtml(){ return `<details id="erpMx"><summary><b>Customers, suppliers &amp; items — both ways</b></summary><div id="erpMxB" class="rf-note">Loading…</div></details>`; }
+async function erpMastersWire(host, call, again){
+  const box = host.querySelector('#erpMxB'); if(!box) return; const adm = can('admin');
+  let m; try{ m = await call('fc_erp_masters'); }catch(e){ box.innerHTML = esc(/fc_erp_masters|function/i.test(e.message) ? 'Run erpnext-invoices-10.3.sql on the database to use this.' : e.message); return; }
+  const L = m.lists || {}, at = Object.values(L).map(x => x.at).sort().pop(), miss = erpMissingInApp(L), mine = erpAppRecords(), p = m.push || {};
+  const erpHave = new Set(['customer', 'supplier', 'item'].flatMap(k => ((L[k] || {}).rows || []).map(r => ({customer:'Customer', supplier:'Supplier', item:'Item'})[k] + ':' + lc(erpCode(r.customer_name || r.supplier_name || r.item_code || r.name)))));
+  const toSend = at ? mine.filter(r => !erpHave.has(r.doctype + ':' + lc(r.name))) : mine, cnt = d => toSend.filter(r => r.doctype === d).length;
+  box.innerHTML = `<p>${at ? `Read from ERPNext ${esc(new Date(at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}: ${nf(((L.customer || {}).rows || []).length)} customers, ${nf(((L.supplier || {}).rows || []).length)} suppliers, ${nf(((L.item || {}).rows || []).length)} items.` : 'Not read from ERPNext yet.'}</p>
+    ${at && (miss.cust.length || miss.items.length) ? `<p>In ERPNext but not in the app: <b>${nf(miss.cust.length)}</b> customer(s)${FLEET ? '' : `, <b>${nf(miss.items.length)}</b> item(s)`}.${FLEET && !(typeof lsOn === 'function' && lsOn()) && miss.cust.length ? ' (Customers are added to Logistics, which is not switched on.)' : ''}</p>` : ''}
+    <p>In the app but not in ERPNext${at ? '' : ' (read first to compare)'}: <b>${nf(cnt('Customer'))}</b> customer(s), <b>${nf(cnt('Supplier'))}</b> supplier(s)${FLEET ? '' : `, <b>${nf(cnt('Item'))}</b> part(s) and service(s)`}.</p>
+    ${p.at ? `<p class="rf-note">Last send ${esc(new Date(p.at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}: ${nf(p.sent || 0)} sent · ${nf(p.created || 0)} created · ${nf(p.existing || 0)} already there${p.failed ? ' · <b style="color:#B91C1C">' + nf(p.failed) + ' failed</b>' : ''}${(p.errors || []).length ? '<br>' + p.errors.slice(0, 5).map(esc).join('<br>') : ''}</p>` : ''}
+    ${adm ? `<div class="rf-tools"><button class="rf-btn grey" id="erpMxPull">⬇ Read from ERPNext</button>${at && (miss.cust.length || miss.items.length) ? '<button class="rf-btn" id="erpMxImp">Add the missing ones to the app</button>' : ''}${toSend.length ? `<button class="rf-btn" id="erpMxPush">⬆ Create ${nf(Math.min(toSend.length, 300))} in ERPNext</button>` : ''}</div>` : '<p class="rf-note">An admin reads and sends these.</p>'}
+    <p class="rf-note">Nothing is changed or deleted on either side — only missing records are added. Items are created as non-stock items; invoices also create any item they need.</p>`;
+  const q = id => box.querySelector('#' + id);
+  if(q('erpMxPull')) q('erpMxPull').onclick = async () => { try{ await call('fc_erp_masters_pull'); toast('Reading from ERPNext — about a minute…'); setTimeout(() => erpMastersWire(host, call, again), 65000); }catch(e){ toast(e.message, true); } };
+  if(q('erpMxImp')) q('erpMxImp').onclick = async () => { if(!(await askConfirm(`Add ${miss.cust.length + miss.items.length} record(s) from ERPNext to the app?`))) return; const n = erpImport(miss); toast(nf(n) + ' record(s) added.'); erpMastersWire(host, call, again); };
+  if(q('erpMxPush')) q('erpMxPush').onclick = async () => { if(!(await askConfirm(`Create ${Math.min(toSend.length, 300)} record(s) in ERPNext? Existing ones are left alone.`))) return;
+    try{ const r = await call('fc_erp_masters_push', {p_list:toSend.slice(0, 300)}); toast('Sending ' + nf(r.sent) + ' — results in about a minute.'); setTimeout(() => erpMastersWire(host, call, again), 65000); }catch(e){ toast(e.message, true); } };
+}
+Object.assign(window.RF = window.RF || {}, {erpItemsFor, erpAppRecords, erpMissingInApp, erpImport, erpStyleHtml});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== v10.4: INVENTORY & PROCUREMENT, STOCK IN STEP WITH ERPNEXT =====================
+   Workshop / Garage / Partner (Stock tab):
+     • Warehouses — main store plus any others (branch, van, site). Every stock movement belongs to one; transfers move
+       stock between them (record stockxfer + a pair of movements). Stock per warehouse is shown on each item.
+     • Requisitions (preq) — staff ask for parts; an admin approves or rejects; approved ones become purchase orders
+       directly or go out for quotation.
+     • Requests for quotation (rfq) — the same list sent to several suppliers by WhatsApp; their prices are recorded and
+       compared line by line; award the whole order to one supplier or each line to the cheapest → purchase order(s).
+   Fleet Manager (Maintenance → Parts): requests for quotation for purchase requests (fpo), award fills the supplier and prices.
+   ERPNext (setting "Stock in ERPNext"): every movement is posted as a Stock Entry — receipts at cost, issues valued by
+   ERPNext, transfers between the mapped warehouses, opening stock — and ERPNext's stock levels can be read back, compared
+   and, if the admin chooses, copied into the app. Needs erpnext-10.4.sql on the database. */
+const WH_MAIN = 'main';
+function whList(){ const w = (Store.setting() || {}).warehouses; return Array.isArray(w) && w.length ? w : [{id:WH_MAIN, name:'Main store'}]; }
+function whName(id){ return (whList().find(w => w.id === (id || WH_MAIN)) || {name:id || 'Main store'}).name; }
+// itemId → {whId: qty}; opening stock counts in the main store
+function whStock(){ const m = new Map(), add = (i, w, q) => { const o = m.get(i) || {}; o[w] = (o[w] || 0) + q; m.set(i, o); };
+  Store.list('item').forEach(i => { if(N(i.openingQty)) add(i.id, WH_MAIN, N(i.openingQty)); });
+  Store.list('stockmove').forEach(s => { if(N(s.qty)) add(s.itemId, s.wh || WH_MAIN, N(s.qty)); }); return m; }
+const itemCode = it => erpCode((it && (it.partNo || it.name)) || '');
+function seqNo(prefix, kind, field){ const ym = today().slice(2, 4) + today().slice(5, 7), pre = prefix + '-' + ym, n = Store.list(kind).filter(x => String(x[field || 'no'] || '').startsWith(pre)).length + 1; return pre + String(n).padStart(3, '0'); }
+
+/* ---------- procurement adapter (Workshop: item / po · Fleet: fpart / fpo) ---------- */
+const PROC = FLEET ? {
+  items:() => Store.list('fpart').map(p => ({id:p.id, name:p.name, code:erpCode(p.partNo || p.name), cost:N(p.unitCost), supplier:p.supplier || '', phone:''})),
+  async makePO(sup, phone, lines, note, rfq){
+    if(rfq && rfq.fpoId){ const po = Store.get('fpo', rfq.fpoId); if(po && !['received', 'cancelled'].includes(po.status)){ const items = (po.items || []).map(r => { const l = lines.find(x => x.itemId === r.partId); return l ? Object.assign({}, r, {unitCost:l.cost}) : r; });
+        Store.put('fpo', Object.assign({}, po, {supplier:sup, items, total:items.reduce((a, r) => a + N(r.qty) * N(r.unitCost), 0), note:[po.note, note].filter(Boolean).join(' · ')})); return po.no; } }
+    const items = lines.map(l => ({partId:l.itemId, name:l.name, qty:N(l.qty), unitCost:N(l.cost)}));
+    const o = Store.put('fpo', {no:poNo(), supplier:sup, note, items, total:items.reduce((a, r) => a + r.qty * r.unitCost, 0), status:canP('approve') ? 'approved' : 'requested', requestedAt:nowIso(), by:myName() || ''}); return o.no; }
+} : {
+  items:() => Store.list('item').map(i => ({id:i.id, name:i.name, code:itemCode(i), cost:N(i.costPrice), supplier:i.supplier || '', phone:i.supplierPhone || ''})),
+  async makePO(sup, phone, lines, note){ const poNo = await nextNumber('po', 'PO', Store.list('po').map(x => x.poNo));
+    Store.put('po', {poNo, date:today(), supplier:sup, supplierPhone:phone || '', status:'Draft', lines:lines.map(l => ({itemId:l.itemId, name:l.name, qty:N(l.qty), cost:N(l.cost)})), notes:note || ''}); return poNo; }
+};
+const PREQ_ST = {submitted:['Waiting for approval', 'amber'], approved:['Approved', 'green'], rejected:['Rejected', 'red'], ordered:['Ordered', 'blue'], cancelled:['Cancelled', '']};
+const RFQ_ST = {open:['Waiting for prices', 'amber'], awarded:['Awarded', 'green'], closed:['Closed', '']};
+
+/* ---------- requisitions (workshop) ---------- */
+function linesEditor(lines){ const I = PROC.items();
+  return `<datalist id="pqItems">${I.map(i => `<option value="${esc(i.name)}">`).join('')}</datalist><table class="rf-table" id="pqT"><tr><th>Item</th><th class="n">Qty</th><th></th></tr>${lines.map((l, i) => `<tr><td><input data-pqn="${i}" list="pqItems" value="${esc(l.name)}" style="width:100%"></td><td class="n"><input data-pqq="${i}" type="number" value="${esc(l.qty)}" style="width:60px"></td><td><button type="button" class="rf-btn grey sm" data-pqx="${i}">✕</button></td></tr>`).join('')}</table><button type="button" class="rf-btn grey sm" id="pqAdd">＋ Line</button>`; }
+function linesRead(box){ const I = PROC.items(); return [...box.querySelectorAll('[data-pqn]')].map(el => { const i = N(el.dataset.pqn), name = el.value.trim(), qty = N(box.querySelector(`[data-pqq="${i}"]`).value), it = I.find(x => lc(x.name) === lc(name));
+  return {itemId:it ? it.id : '', name, code:it ? it.code : erpCode(name), qty, cost:it ? it.cost : 0}; }).filter(l => l.name && l.qty > 0); }
+function linesWire(box, get){ const redraw = () => { const L = linesRead(box).concat(get.extra || []); get.extra = null; const w = box.querySelector('#pqWrap'); w.innerHTML = linesEditor(L.length ? L : [{name:'', qty:1}]); linesWire(box, get); };
+  box.querySelector('#pqAdd').onclick = () => { get.extra = [{name:'', qty:1}]; redraw(); };
+  box.querySelectorAll('[data-pqx]').forEach(b => b.onclick = () => { b.closest('tr').remove(); }); }
+function editPreq(id, preset){
+  if(!can('cashier')) return toast('Ask the cashier or admin to raise a requisition.', true);
+  const r = id ? Store.get('preq', id) : Object.assign({lines:[], wh:WH_MAIN, needBy:addDays(today(), 3)}, preset || {});
+  if(id && r.status !== 'submitted') return toast('Only a requisition waiting for approval can be changed.', true);
+  const box = formModal(id ? 'Requisition ' + r.no : 'New requisition', [{k:'reason', label:'What is it for?', req:true, ph:'e.g. Job card JC-120, low stock, new tyre bay'},
+    {k:'wh', label:'Deliver to', type:'select', opts:whList().map(w => [w.id, w.name]), half:true}, {k:'needBy', label:'Needed by', type:'date', half:true},
+    {k:'lx', label:'Items', type:'html', html:`<div class="field"><label>Items</label><div id="pqWrap">${linesEditor(r.lines.length ? r.lines : [{name:'', qty:1}])}</div></div>`}], r,
+    v => { const lines = linesRead(box); if(!lines.length) throw new Error('Add at least one item with a quantity.');
+      const o = Store.put('preq', Object.assign({}, r, v, {lines, no:r.no || seqNo('REQ', 'preq'), date:r.date || today(), by:r.by || myName() || '', status:'submitted'}));
+      toast(o.no + ' sent for approval.'); renderView(curTab); });
+  linesWire(box, {}); return box;
+}
+function lowStockLines(){ const sm = stockMap(); return Store.list('item').filter(i => (sm.get(i.id) || 0) <= N(i.reorderLevel)).map(i => ({itemId:i.id, name:i.name, code:itemCode(i), qty:Math.max(1, N(i.reorderQty) || N(i.reorderLevel) - (sm.get(i.id) || 0) + 1), cost:N(i.costPrice)})); }
+function preqModal(id){
+  const r = Store.get('preq', id); if(!r) return; const adm = can('admin'), st = PREQ_ST[r.status] || [r.status, ''];
+  const box = modal(`<h2 style="margin-top:0">${esc(r.no)}</h2><p><span class="rf-badge ${st[1]}">${esc(st[0])}</span> · ${esc(fmtDate(r.date))} · by ${esc(r.by || '')} · to ${esc(whName(r.wh))}${r.needBy ? ' · needed by ' + esc(fmtDate(r.needBy)) : ''}</p>
+    <p>${esc(r.reason || '')}</p><table class="rf-table"><tr><th>Item</th><th class="n">Qty</th><th class="n">Est. cost</th></tr>${r.lines.map(l => `<tr><td>${esc(l.name)}${l.itemId ? '' : ' <span class="rf-note">(not a stock item)</span>'}</td><td class="n">${nf(l.qty)}</td><td class="n">${l.cost ? money(l.cost * l.qty) : '—'}</td></tr>`).join('')}</table>
+    ${r.decisionNote ? `<p class="rf-note">${esc(r.approvedBy || '')}: ${esc(r.decisionNote)}</p>` : ''}${r.orderRefs ? `<p class="rf-note">Ordered: ${esc(r.orderRefs.join(', '))}</p>` : ''}
+    <div class="rf-tools">${r.status === 'submitted' && adm ? '<button class="rf-btn green" id="pqOk">✓ Approve</button><button class="rf-btn grey" id="pqNo">Reject</button>' : ''}
+      ${r.status === 'approved' && can('cashier') ? '<button class="rf-btn green" id="pqRfq">💬 Get quotes</button><button class="rf-btn" id="pqPo">Order from usual supplier</button>' : ''}
+      ${r.status === 'submitted' && can('cashier') ? '<button class="rf-btn grey" id="pqEd">Edit</button>' : ''}${['submitted', 'approved'].includes(r.status) && can('cashier') ? '<button class="rf-btn grey" id="pqCan">Cancel</button>' : ''}<button class="rf-btn grey" id="pqX">Close</button></div>`);
+  const on = (s, f) => { const b = box.querySelector(s); if(b) b.onclick = f; }, put = p => Store.put('preq', Object.assign({}, Store.get('preq', id), p));
+  on('#pqX', closeModal); on('#pqEd', () => { closeModal(); editPreq(id); });
+  on('#pqOk', async () => { const note = await promptText('Note (optional)', ''); if(note === null) return; put({status:'approved', approvedBy:myName() || '', approvedAt:nowIso(), decisionNote:note || ''}); closeModal(); renderView(curTab); });
+  on('#pqNo', async () => { const note = await promptText('Why is it rejected?', ''); if(!note) return; put({status:'rejected', approvedBy:myName() || '', approvedAt:nowIso(), decisionNote:note}); closeModal(); renderView(curTab); });
+  on('#pqCan', async () => { if(!(await askConfirm('Cancel ' + r.no + '?'))) return; put({status:'cancelled'}); closeModal(); renderView(curTab); });
+  on('#pqRfq', () => { closeModal(); editRfq(null, {preqId:id, lines:r.lines.map(l => Object.assign({}, l))}); });
+  on('#pqPo', async () => { const I = PROC.items(), bySup = new Map(); r.lines.forEach(l => { const it = I.find(x => x.id === l.itemId) || {}; const k = it.supplier || ''; if(!bySup.has(k)) bySup.set(k, {phone:it.phone, lines:[]}); bySup.get(k).lines.push(l); });
+    const refs = []; for(const [sup, g] of bySup) refs.push(await PROC.makePO(sup, g.phone, g.lines, 'From ' + r.no));
+    put({status:'ordered', orderRefs:refs}); closeModal(); toast('Purchase order(s) ' + refs.join(', ') + ' created as drafts.'); renderView(curTab); });
+  return box;
+}
+
+/* ---------- requests for quotation (both editions) ---------- */
+function editRfq(id, preset){
+  if(!can('cashier')) return toast('Only the cashier or admin handles quotations.', true);
+  const q = id ? Store.get('rfq', id) : Object.assign({lines:[], suppliers:[], replyBy:addDays(today(), 2)}, preset || {});
+  const I = PROC.items(), known = [...new Set(I.map(i => i.supplier).filter(Boolean).concat(Store.list('rfq').flatMap(x => (x.suppliers || []).map(s => s.name))))];
+  const sup0 = q.suppliers.length ? q.suppliers : [...new Set(q.lines.map(l => (I.find(i => i.id === l.itemId) || {}).supplier).filter(Boolean))].slice(0, 3).map(n => ({name:n, phone:(I.find(i => i.supplier === n) || {}).phone || ''}));
+  while(sup0.length < 3) sup0.push({name:'', phone:''});
+  const box = formModal(id ? q.no : 'Request for quotation', [{k:'lx', label:'Items', type:'html', html:`<div class="field"><label>Items</label><div id="pqWrap">${linesEditor(q.lines.length ? q.lines : [{name:'', qty:1}])}</div></div>`},
+    {k:'sx', label:'Suppliers', type:'html', html:`<div class="field"><label>Suppliers (2 or more) — name and WhatsApp</label><datalist id="rqSup">${known.map(n => `<option value="${esc(n)}">`).join('')}</datalist><div id="rqS">${sup0.map((s, i) => `<div class="grid2"><input data-rsn="${i}" list="rqSup" placeholder="Supplier ${i + 1}" value="${esc(s.name)}"><input data-rsp="${i}" type="tel" placeholder="WhatsApp" value="${esc(s.phone || '')}"></div>`).join('')}</div></div>`},
+    {k:'replyBy', label:'Reply by', type:'date', half:true}, {k:'terms', label:'Delivery / payment terms', half:true, ph:'e.g. deliver to Lekki, pay on delivery'}], q,
+    v => { const lines = linesRead(box); if(!lines.length) throw new Error('Add at least one item.');
+      const suppliers = [...box.querySelectorAll('[data-rsn]')].map(el => ({name:el.value.trim(), phone:box.querySelector(`[data-rsp="${el.dataset.rsn}"]`).value.trim()})).filter(s => s.name);
+      if(suppliers.length < 2) throw new Error('Ask at least two suppliers so the prices can be compared.');
+      const o = Store.put('rfq', Object.assign({}, q, v, {lines, suppliers, no:q.no || seqNo('RFQ', 'rfq'), date:q.date || today(), status:q.status || 'open', quotes:q.quotes || {}, by:q.by || myName() || ''}));
+      if(q.preqId && !id){ const r = Store.get('preq', q.preqId); if(r) Store.put('preq', Object.assign({}, r, {rfqId:o.id})); }
+      toast(o.no + ' saved — send it to each supplier.'); setTimeout(() => rfqModal(o.id), 80); });
+  linesWire(box, {}); return box;
+}
+function rfqMsg(q, s){ const b = typeof brandVals === 'function' ? brandVals() : {bizFull:(Store.setting().brand || {}).short || ''};
+  return `Hello ${s.name}, request for quotation ${q.no} from ${b.bizFull || ''}:\n` + q.lines.map((l, i) => `${i + 1}. ${l.name} — qty ${l.qty}`).join('\n') + `\nPlease reply with your unit price for each line, delivery time${q.terms ? ' (' + q.terms + ')' : ''} by ${fmtDate(q.replyBy || today())}. Thank you.`; }
+function rfqTotals(q){ return q.suppliers.map(s => { const x = (q.quotes || {})[s.name]; if(!x) return {s, x:null, total:null, missing:q.lines.length};
+  let t = 0, miss = 0; q.lines.forEach((l, i) => { const p = N((x.prices || [])[i]); if(p > 0) t += p * N(l.qty); else miss++; }); return {s, x, total:t, missing:miss}; }); }
+function rfqModal(id){
+  const q = Store.get('rfq', id); if(!q) return; const T = rfqTotals(q), quoted = T.filter(t => t.x), st = RFQ_ST[q.status] || [q.status, ''];
+  const best = q.lines.map((l, i) => { let b = null; quoted.forEach(t => { const p = N((t.x.prices || [])[i]); if(p > 0 && (!b || p < b.p)) b = {p, s:t.s.name}; }); return b; });
+  const full = quoted.filter(t => !t.missing).sort((a, b) => a.total - b.total);
+  const box = modal(`<h2 style="margin-top:0">${esc(q.no)}</h2><p><span class="rf-badge ${st[1]}">${esc(st[0])}</span> · reply by ${esc(fmtDate(q.replyBy || ''))}${q.award ? ' · awarded: ' + esc(q.award.map(a => a.supplier + ' (' + a.ref + ')').join(', ')) : ''}</p>
+    <div style="overflow-x:auto"><table class="rf-table"><tr><th>Item</th><th class="n">Qty</th>${q.suppliers.map(s => `<th class="n">${esc(s.name)}</th>`).join('')}</tr>
+    ${q.lines.map((l, i) => `<tr><td>${esc(l.name)}</td><td class="n">${nf(l.qty)}</td>${q.suppliers.map(s => { const x = (q.quotes || {})[s.name], p = x ? N((x.prices || [])[i]) : 0; return `<td class="n"${best[i] && best[i].s === s.name ? ' style="background:#DCFCE7;font-weight:600"' : ''}>${p ? money(p) : '—'}</td>`; }).join('')}</tr>`).join('')}
+    <tr><td colspan="2"><b>Total</b></td>${T.map(t => `<td class="n"><b>${t.x ? money(t.total) : '—'}</b>${t.x && t.missing ? '<br><span class="rf-note">' + t.missing + ' missing</span>' : ''}</td>`).join('')}</tr>
+    <tr><td colspan="2">Delivery</td>${T.map(t => `<td class="n">${t.x && t.x.days !== '' && t.x.days != null ? nf(t.x.days) + ' days' : '—'}</td>`).join('')}</tr></table></div>
+    ${full.length > 1 ? `<p class="rf-note">Cheapest complete quote: <b>${esc(full[0].s.name)}</b> ${money(full[0].total)} — ${money(full[1].total - full[0].total)} less than the next.</p>` : ''}
+    ${q.status === 'open' ? `<h3 class="fl-h3">Suppliers</h3>${q.suppliers.map((s, i) => `<div class="rf-row"><div class="t"><span>${esc(s.name)}</span><span>${(q.quotes || {})[s.name] ? '✓ price received' : (q.sent || {})[s.name] ? 'sent' : 'not sent'}</span></div><div class="rf-tools"><button class="rf-btn wa sm" data-rqs="${i}">💬 Send</button><button class="rf-btn grey sm" data-rqp="${i}">Enter prices</button>${(q.quotes || {})[s.name] ? `<button class="rf-btn green sm" data-rqa="${i}">Award all to ${esc(s.name)}</button>` : ''}</div></div>`).join('')}
+      <div class="rf-tools">${best.some(Boolean) ? '<button class="rf-btn green" id="rqBest">Award each line to the cheapest</button>' : ''}<button class="rf-btn grey" id="rqEd">Edit</button><button class="rf-btn grey" id="rqCl">Close without ordering</button></div>` : ''}
+    <div class="rf-tools"><button class="rf-btn grey" id="rqX">Close</button></div>`);
+  const put = p => Store.put('rfq', Object.assign({}, Store.get('rfq', id), p)), reopen = () => setTimeout(() => rfqModal(id), 60);
+  bind(box, '[data-rqs]', 'click', el => { const s = q.suppliers[N(el.dataset.rqs)]; openWhatsApp(s.phone, rfqMsg(q, s)); put({sent:Object.assign({}, q.sent || {}, {[s.name]:nowIso()})}); });
+  bind(box, '[data-rqp]', 'click', el => { const s = q.suppliers[N(el.dataset.rqp)], x = (q.quotes || {})[s.name] || {}; closeModal();
+    formModal('Prices from ' + s.name, q.lines.map((l, i) => ({k:'p' + i, label:l.name + ' — unit price (qty ' + l.qty + ')', type:'number', half:true, def:(x.prices || [])[i]})).concat([{k:'days', label:'Delivery (days)', type:'number', half:true, def:x.days}, {k:'valid', label:'Valid until', type:'date', half:true, def:x.valid}, {k:'note', label:'Note', half:true, def:x.note}]), {},
+      v => { put({quotes:Object.assign({}, q.quotes || {}, {[s.name]:{prices:q.lines.map((l, i) => v['p' + i] === '' ? null : N(v['p' + i])), days:v.days, valid:v.valid || '', note:v.note || '', at:nowIso(), by:myName() || ''}})}); reopen(); }); });
+  const award = async groups => { const refs = []; for(const g of groups){ const s = q.suppliers.find(x => x.name === g.supplier) || {}; refs.push({supplier:g.supplier, ref:await PROC.makePO(g.supplier, s.phone, g.lines, 'From ' + q.no + ' (quoted)', q)}); }
+    put({status:'awarded', award:refs, awardedAt:nowIso(), awardedBy:myName() || ''}); if(q.preqId){ const r = Store.get('preq', q.preqId); if(r) Store.put('preq', Object.assign({}, r, {status:'ordered', orderRefs:refs.map(x => x.ref)})); }
+    closeModal(); toast('Purchase order(s) ' + refs.map(x => x.ref).join(', ') + ' created.'); renderView(curTab); };
+  bind(box, '[data-rqa]', 'click', async el => { const s = q.suppliers[N(el.dataset.rqa)], x = q.quotes[s.name]; if(!(await askConfirm('Order every line from ' + s.name + '?'))) return;
+    await award([{supplier:s.name, lines:q.lines.map((l, i) => Object.assign({}, l, {cost:N((x.prices || [])[i]) || N(l.cost)}))}]); });
+  if(box.querySelector('#rqBest')) box.querySelector('#rqBest').onclick = async () => { const g = new Map(); q.lines.forEach((l, i) => { if(!best[i]) return; if(!g.has(best[i].s)) g.set(best[i].s, []); g.get(best[i].s).push(Object.assign({}, l, {cost:best[i].p})); });
+    if(!(await askConfirm(`Create ${g.size} purchase order(s), each line from its cheapest supplier?`))) return; await award([...g].map(([supplier, lines]) => ({supplier, lines}))); };
+  const on = (s, f) => { const b = box.querySelector(s); if(b) b.onclick = f; };
+  on('#rqX', closeModal); on('#rqEd', () => { closeModal(); editRfq(id); }); on('#rqCl', async () => { const why = await promptText('Why close without ordering?', ''); if(!why) return; put({status:'closed', closeNote:why}); closeModal(); renderView(curTab); });
+  return box;
+}
+function rfqListHtml(filter){ const L = Store.list('rfq').filter(filter || (() => true)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 40);
+  return L.map(q => { const st = RFQ_ST[q.status] || [q.status, ''], n = Object.keys(q.quotes || {}).length; return `<div class="rf-row" data-rfq="${esc(q.id)}" style="cursor:pointer"><div class="t"><span>${esc(q.no)} · ${q.lines.length} item(s)</span><span class="rf-badge ${st[1]}">${esc(st[0])}</span></div><div class="m">${esc(fmtDate(q.date))} · ${n}/${q.suppliers.length} supplier(s) priced${q.award ? ' · ' + esc(q.award.map(a => a.supplier).join(', ')) : ''}</div></div>`; }).join('') || '<p class="rf-note">No requests for quotation yet.</p>'; }
+
+/* ---------- warehouses & transfers (workshop) ---------- */
+function whHtml(){
+  const W = whList(), S = whStock(), items = Store.list('item'), val = w => items.reduce((a, i) => a + Math.max(0, ((S.get(i.id) || {})[w.id] || 0)) * N(i.costPrice), 0), cnt = w => items.filter(i => ((S.get(i.id) || {})[w.id] || 0) > 0).length;
+  const X = Store.list('stockxfer').sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
+  return `<div class="card"><h2>WAREHOUSES</h2>${W.map(w => `<div class="rf-row"><div class="t"><span>${esc(w.name)}${w.id === WH_MAIN ? ' <span class="rf-note">(main)</span>' : ''}</span><span>${nf(cnt(w))} item(s)${can('cashier') ? ' · ' + money(val(w)) : ''}</span></div>${can('admin') ? `<div class="rf-tools"><button class="rf-btn grey sm" data-whr="${esc(w.id)}">Rename</button></div>` : ''}</div>`).join('')}
+    <div class="rf-tools">${can('admin') ? '<button class="rf-btn" id="whAdd">＋ Warehouse</button>' : ''}${W.length > 1 && can('cashier') ? '<button class="rf-btn green" id="whX">⇄ Transfer stock</button>' : ''}</div>
+    <p class="rf-note">Sales and job cards take stock from the main store. Receive purchase orders and record counts into any warehouse.</p></div>
+    ${X.length ? `<div class="card"><h2>TRANSFERS</h2>${X.map(x => { const it = Store.get('item', x.itemId) || {}; return `<div class="m">${esc(fmtDate(x.date))} · ${esc(it.name || '?')} × ${nf(x.qty)} · ${esc(whName(x.from))} → ${esc(whName(x.to))}${x.note ? ' · ' + esc(x.note) : ''}</div>`; }).join('')}</div>` : ''}
+    ${W.length > 1 ? `<div class="card"><h2>STOCK BY WAREHOUSE</h2><div style="overflow-x:auto"><table class="rf-table"><tr><th>Item</th>${W.map(w => `<th class="n">${esc(w.name)}</th>`).join('')}</tr>${items.filter(i => S.has(i.id)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300).map(i => `<tr><td>${esc(i.name)}</td>${W.map(w => { const v = (S.get(i.id) || {})[w.id] || 0; return `<td class="n"${v < 0 ? ' style="color:#B91C1C"' : ''}>${v ? nf(v) : '—'}</td>`; }).join('')}</tr>`).join('')}</table></div></div>` : ''}`;
+}
+function transferStock(itemId){
+  const W = whList(), S = whStock();
+  const box = formModal('Transfer stock', [{k:'item', label:'Item', type:'list', list:'rfItemList', req:true, def:itemId ? (Store.get('item', itemId) || {}).name : ''}, {k:'qty', label:'Quantity', type:'number', req:true, half:true}, {k:'date', label:'Date', type:'date', half:true, def:today()},
+    {k:'from', label:'From', type:'select', opts:W.map(w => [w.id, w.name]), half:true}, {k:'to', label:'To', type:'select', opts:W.map(w => [w.id, w.name]), half:true, def:(W[1] || W[0]).id}, {k:'note', label:'Note', ph:'e.g. for the Ikeja branch'}], {},
+    v => { const it = findItemByName(v.item); if(!it) throw new Error('Choose an item from the stock list.'); const q = N(v.qty); if(!(q > 0)) throw new Error('Enter a quantity.'); if(v.from === v.to) throw new Error('Choose two different warehouses.');
+      const have = (S.get(it.id) || {})[v.from] || 0; if(q > have) throw new Error(`Only ${nf(have)} in ${whName(v.from)}.`);
+      const x = Store.put('stockxfer', {itemId:it.id, qty:q, from:v.from, to:v.to, date:v.date || today(), note:v.note || '', by:myName() || ''});
+      Store.put('stockmove', {id:'sm_x_' + x.id + '_o', itemId:it.id, qty:-q, wh:v.from, type:'transfer', xferId:x.id, date:x.date, ref:'Transfer', note:'to ' + whName(v.to)});
+      Store.put('stockmove', {id:'sm_x_' + x.id + '_i', itemId:it.id, qty:q, wh:v.to, type:'transfer', xferId:x.id, date:x.date, ref:'Transfer', note:'from ' + whName(v.from)});
+      toast(nf(q) + ' × ' + it.name + ' moved to ' + whName(v.to) + '.'); renderView(curTab); });
+  return box;
+}
+
+if(!FLEET){
+  // the Stock tab gains Warehouses, Requisitions and Quotations
+  const NEW_SEGS = [['wh', '🏬 Warehouses'], ['preq', '📝 Requisitions'], ['rfq', '💬 Quotations']];
+  renderStock = (orig => function(){
+    const s = segState.stock, mine = NEW_SEGS.some(x => x[0] === s);
+    if(!mine){ const r = orig.apply(this, arguments); const bar = document.querySelector('#view-stock .rf-seg'); if(bar && !bar.querySelector('[data-k="wh"]')) bar.insertAdjacentHTML('beforeend', NEW_SEGS.map(([k, l]) => `<button data-seg="stock" data-k="${k}">${l}</button>`).join('')); return r; }
+    const v = $('view-stock'); let h = seg('stock', [['items', 'Parts, tyres & rims'], ['labour', 'Labour price guide'], ['bundles', 'Packages'], ['po', 'Purchase orders']].concat(NEW_SEGS), s);
+    if(s === 'wh') h += whHtml();
+    else if(s === 'preq'){ const R = Store.list('preq').sort((a, b) => String(b.date).localeCompare(String(a.date))), wait = R.filter(r => r.status === 'submitted').length;
+      h += `<div class="card"><h2>REQUISITIONS</h2>${can('cashier') ? '<div class="rf-tools"><button class="rf-btn big" id="pqNew">＋ New requisition</button><button class="rf-btn grey" id="pqLow">Request low-stock items</button></div>' : '<p class="rf-note">Ask the cashier or admin to raise requisitions.</p>'}
+        ${wait && can('admin') ? `<p><b>${wait}</b> waiting for your approval.</p>` : ''}${R.slice(0, 50).map(r => { const st = PREQ_ST[r.status] || [r.status, '']; return `<div class="rf-row" data-preq="${esc(r.id)}" style="cursor:pointer"><div class="t"><span>${esc(r.no)} · ${esc(r.reason || '')}</span><span class="rf-badge ${st[1]}">${esc(st[0])}</span></div><div class="m">${esc(fmtDate(r.date))} · ${esc(r.by || '')} · ${r.lines.length} item(s) · ${esc(whName(r.wh))}</div></div>`; }).join('') || '<p class="rf-note">No requisitions yet.</p>'}</div>`; }
+    else h += `<div class="card"><h2>REQUESTS FOR QUOTATION</h2>${can('cashier') ? '<div class="rf-tools"><button class="rf-btn big" id="rqNew">＋ Request quotes</button></div>' : ''}${rfqListHtml()}</div>`;
+    v.innerHTML = h;
+    const on = (s2, f) => { if($(s2)) $(s2).onclick = f; };
+    on('whAdd', () => formModal('New warehouse', [{k:'name', label:'Name', req:true, ph:'e.g. Ikeja branch, Service van 1'}], {}, x => { const W = whList().slice(); W.push({id:'wh_' + Date.now().toString(36), name:x.name.trim()}); Store.saveSetting({warehouses:W}); renderView(curTab); }));
+    bind(v, '[data-whr]', 'click', el => { const W = whList().slice(), w = W.find(x => x.id === el.dataset.whr); formModal('Rename warehouse', [{k:'name', label:'Name', req:true}], {name:w.name}, x => { w.name = x.name.trim(); Store.saveSetting({warehouses:W}); renderView(curTab); }); });
+    on('whX', () => transferStock()); on('pqNew', () => editPreq()); on('pqLow', () => { const L = lowStockLines(); if(!L.length) return toast('Nothing is at or below its reorder level.'); editPreq(null, {lines:L, reason:'Low stock'}); });
+    on('rqNew', () => editRfq());
+    bind(v, '[data-preq]', 'click', el => preqModal(el.dataset.preq)); bind(v, '[data-rfq]', 'click', el => rfqModal(el.dataset.rfq));
+  })(renderStock);
+  // counts and adjustments name the warehouse; stock added keeps its cost (used for the ERPNext receipt)
+  adjustItem = function(id){
+    if(!can('cashier')) return toast('Only an admin or cashier can adjust stock.', true);
+    const it = Store.get('item', id), W = whList(), S = whStock(), here = w => (S.get(id) || {})[w] || 0;
+    formModal('Adjust stock — ' + it.name, [{k:'type', label:'What happened?', type:'select', opts:[['count', 'Stock count (set the real quantity)'], ['in', 'Received / added'], ['out', 'Used in workshop / damaged / lost']]},
+      {k:'wh', label:'Warehouse', type:'select', opts:W.map(w => [w.id, w.name + ' (' + nf(here(w.id)) + ')'])}, {k:'qty', label:'Quantity', type:'number', req:true}, {k:'note', label:'Reason (required)', req:true, ph:'e.g. Monthly count, 2 rims damaged'}], {wh:WH_MAIN},
+      v => { const q = here(v.wh), delta = v.type === 'count' ? N(v.qty) - q : v.type === 'in' ? N(v.qty) : -N(v.qty); if(!delta){ toast('No change.'); return; }
+        Store.put('stockmove', Object.assign({itemId:id, qty:delta, type:'adjust', wh:v.wh, date:today(), ref:v.type === 'count' ? 'Stock count' : v.type === 'in' ? 'Received' : 'Used/written off', note:v.note}, delta > 0 ? {cost:N(it.costPrice)} : {}));
+        toast(whName(v.wh) + ': stock now ' + nf(q + delta) + '.'); });
+  };
+  receivePo = (orig => function(p){
+    if(whList().length < 2){ const r = orig.apply(this, arguments); return r; }
+    formModal('Receive ' + p.poNo + ' into', [{k:'wh', label:'Warehouse', type:'select', opts:whList().map(w => [w.id, w.name])}], {wh:WH_MAIN}, v => { setTimeout(() => { recvWh[p.id] = v.wh; orig.call(this, p); }, 60); });
+  })(receivePo);
+  const recvWh = {};
+  // purchase-order receipts carry the warehouse and the unit cost
+  listeners.push(kinds => { if(!(kinds.includes('stockmove') || kinds.includes('*'))) return;
+    Store.list('stockmove').forEach(m => { if(m.type !== 'receive' || m.cost != null || !String(m.id).startsWith('sm_po_')) return;
+      const po = Store.list('po').find(x => String(m.id).startsWith('sm_po_' + x.id + '_')), l = po && (po.lines || []).find(x => x.itemId === m.itemId);
+      Store.put('stockmove', Object.assign({}, m, {cost:l ? N(l.cost) : 0}, po && recvWh[po.id] ? {wh:recvWh[po.id]} : {})); }); });
+}
+
+/* ---------- Fleet: quotations for purchase requests ---------- */
+if(FLEET){
+  renderParts = (orig => function(v, bar){ const r = orig.apply(this, arguments);
+    try{ if(!can('cashier')) return r; const d = document.createElement('div'); d.className = 'card'; d.innerHTML = `<h2>💬 REQUESTS FOR QUOTATION</h2><div class="rf-tools"><button class="rf-btn" id="frqNew">＋ Request quotes</button></div>${rfqListHtml()}`;
+      v.appendChild(d); d.querySelector('#frqNew').onclick = () => { const open = Store.list('fpo').filter(o => ['requested', 'approved'].includes(o.status));
+        if(!open.length) return editRfq();
+        formModal('Request quotes for', [{k:'po', label:'Purchase request', type:'select', opts:[['', '— new list —']].concat(open.map(o => [o.id, o.no + ' · ' + (o.items || []).length + ' part(s)']))}], {}, x => { setTimeout(() => { const po = Store.get('fpo', x.po);
+          editRfq(null, po ? {fpoId:po.id, lines:(po.items || []).map(r => ({itemId:r.partId, name:r.name, qty:r.qty, cost:N(r.unitCost)}))} : {}); }, 60); }); };
+      bind(d, '[data-rfq]', 'click', el => rfqModal(el.dataset.rfq)); }catch(e){ console.error(e); } return r; })(renderParts);
+}
+
+/* ---------- ERPNext: stock settings, stock entries, stock check ---------- */
+window.RF = window.RF || {}; RF.erpMaps = RF.erpMaps || {};
+function erpStockHtml(s){
+  const M = s.map || {}, A = ((s.meta || {}).accounts || []).filter(a => !N(a.is_group)).map(a => a.name), WE = ((s.meta || {}).warehouses || []).map(w => w.name), on = M.stock === 'on';
+  const opt = (L, sel, blank) => `<option value="">${esc(blank)}</option>` + L.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const W = FLEET ? [{id:WH_MAIN, name:'Parts store'}] : whList();
+  return `<details ${on ? 'open' : ''} id="erpStk"><summary><b>Stock in ERPNext</b> ${on ? '— on' : '— off'}</summary>
+    <label class="chk" style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" id="erpStkOn" ${on ? 'checked' : ''}> Post every stock movement as an ERPNext Stock Entry${FLEET ? ' (parts received on purchase requests and parts used)' : ' (receipts, sales, counts, transfers and opening stock)'}</label>
+    ${WE.length ? '' : '<p class="rf-note">Press “Read from ERPNext” (Customers, suppliers &amp; items) to list your ERPNext warehouses.</p>'}
+    <table class="rf-table"><tr><th>${FLEET ? 'Store' : 'App warehouse'}</th><th>ERPNext warehouse</th></tr>${W.map(w => `<tr><td>${esc(w.name)}</td><td><select data-erpwh="${esc(w.id)}">${opt(WE, (M.wh || {})[w.id] || (w.id === WH_MAIN ? M.wh_default : ''), '— choose —')}</select></td></tr>`).join('')}</table>
+    <table class="rf-table"><tr><th>Stock movement</th><th>ERPNext account (other side)</th></tr>
+      <tr><td>Received from suppliers</td><td><select data-erpsa="stock_in">${opt(A, M.stock_in, '— choose —')}</select></td></tr>
+      <tr><td>${FLEET ? 'Used on vehicles' : 'Sold / used on jobs'}</td><td><select data-erpsa="stock_out">${opt(A, M.stock_out, FLEET ? '— the repairs account —' : '— choose —')}</select></td></tr>
+      ${FLEET ? '' : `<tr><td>Counts, write-offs, added</td><td><select data-erpsa="stock_adj">${opt(A, M.stock_adj, '— choose —')}</select></td></tr><tr><td>Opening stock</td><td><select data-erpsa="stock_open">${opt(A, M.stock_open, '— choose —')}</select></td></tr>`}</table>
+    <p class="rf-note">Tip: for “Received from suppliers” choose the same account your parts purchases are posted to, so the purchase moves into stock value; for “sold / used” choose Cost of goods sold. Items already created in ERPNext as non-stock items must be changed to stock items there.</p></details>`;
+}
+function erpStockRead(host, M){ const q = id => host.querySelector('#' + id); if(!q('erpStkOn')) return M;
+  M.stock = q('erpStkOn').checked ? 'on' : 'off'; const wh = Object.assign({}, M.wh || {}); host.querySelectorAll('[data-erpwh]').forEach(el => { if(el.value) wh[el.dataset.erpwh] = el.value; else delete wh[el.dataset.erpwh]; });
+  M.wh = wh; if(wh[WH_MAIN]) M.wh_default = wh[WH_MAIN]; host.querySelectorAll('[data-erpsa]').forEach(el => { if(el.value) M[el.dataset.erpsa] = el.value; else delete M[el.dataset.erpsa]; }); return M; }
+// workshop: stock movements of the book whose ERPNext has stock switched on
+function erpStockEntries(f, t){
+  const out = [], items = new Map(Store.list('item').map(i => [i.id, i])), inR = d => d && (!f || d >= f) && (!t || d <= t);
+  const add = (src, kind, date, desc, doc) => { const e = {src, kind, date:String(date).slice(0, 10), ref:'', desc:String(desc).slice(0, 300), party:'', currency:curCode(0), lines:[{stock:true}], doc}; e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+  Store.list('stockmove').forEach(m => { const it = items.get(m.itemId); if(!it || m.type === 'transfer' || m.erpSync || !inR(String(m.date || '').slice(0, 10))) return;
+    if(!N(m.qty)){ const e = {src:m.id, kind:'stockmove', date:String(m.date).slice(0, 10), ref:'', desc:'Removed', party:'', lines:[]}; e.hash = erpHash(JSON.stringify(e)); out.push(e); return; }
+    const inn = N(m.qty) > 0, w = m.wh || WH_MAIN;
+    add(m.id, 'stockmove', m.date, (m.ref || m.type || 'Stock') + ' · ' + it.name + (m.note ? ' · ' + m.note : ''), {doctype:'Stock Entry', purpose:inn ? 'Material Receipt' : 'Material Issue', diff:m.type === 'receive' ? 'stock_in' : m.type === 'sale' ? 'stock_out' : 'stock_adj',
+      items:[Object.assign({code:itemCode(it), name:it.name, qty:Math.abs(N(m.qty)), kind:'part'}, inn ? {to:w, to_name:whName(w), rate:N(m.cost != null ? m.cost : it.costPrice)} : {from:w, from_name:whName(w)})]}); });
+  Store.list('stockxfer').forEach(x => { const it = items.get(x.itemId); if(!it || !inR(String(x.date || '').slice(0, 10))) return;
+    add(x.id, 'stockxfer', x.date, 'Transfer · ' + it.name + ' · ' + whName(x.from) + ' → ' + whName(x.to), {doctype:'Stock Entry', purpose:'Material Transfer', items:[{code:itemCode(it), name:it.name, qty:N(x.qty), from:x.from, from_name:whName(x.from), to:x.to, to_name:whName(x.to), kind:'part'}]}); });
+  Store.list('item').forEach(it => { if(!(N(it.openingQty) > 0)) return;
+    add('open:' + it.id, 'stockopen', f || today(), 'Opening stock · ' + it.name, {doctype:'Stock Entry', purpose:'Material Receipt', diff:'stock_open', items:[{code:itemCode(it), name:it.name, qty:N(it.openingQty), rate:N(it.costPrice), to:WH_MAIN, to_name:whName(WH_MAIN), kind:'part'}]}); });
+  return out;
+}
+// fleet: parts received on purchase requests and parts used
+function erpFleetStockEntries(f, t){
+  const out = [], parts = new Map(Store.list('fpart').map(p => [p.id, p])), inR = d => d && (!f || d >= f) && (!t || d <= t), code = p => erpCode((p && (p.partNo || p.name)) || '');
+  const add = (src, kind, date, desc, doc) => { const e = {src, kind, date:String(date).slice(0, 10), ref:'', desc:String(desc).slice(0, 300), party:'', currency:curCode(), lines:[{stock:true}], doc}; e.hash = erpHash(JSON.stringify(e)); out.push(e); };
+  Store.list('fpo').forEach(o => { const d = String(o.receivedAt || '').slice(0, 10); if(o.status !== 'received' || !inR(d)) return; const L = (o.items || []).filter(r => N(r.qty) > 0); if(!L.length) return;
+    add(o.id, 'fpo', d, 'Parts received · ' + (o.no || '') + (o.supplier ? ' · ' + o.supplier : ''), {doctype:'Stock Entry', purpose:'Material Receipt', items:L.map(r => ({code:code(parts.get(r.partId) || r), name:r.name, qty:N(r.qty), rate:N(r.unitCost), to:WH_MAIN, kind:'part'}))}); });
+  Store.list('fpartuse').forEach(u => { const p = parts.get(u.partId) || {name:u.name}; if(!N(u.qty) || !inR(String(u.date || '').slice(0, 10))) return; const v = fv(u.vehicleId) || {};
+    add(u.id, 'fpartuse', u.date, 'Part used · ' + (p.name || '') + (v.plate ? ' · ' + fvShort(v) : '') + (u.note ? ' · ' + u.note : ''), {doctype:'Stock Entry', purpose:'Material Issue', diff:(erpSt && erpSt.map && erpSt.map.stock_out) ? 'stock_out' : 'maint', items:[{code:code(p), name:p.name, qty:N(u.qty), from:WH_MAIN, kind:'part'}]}); });
+  return out;
+}
+if(FLEET){
+  erpEntries = (orig => function(f, t){ const out = orig.apply(this, arguments); try{ if(erpSt && erpSt.map && erpSt.map.stock === 'on') return out.concat(erpFleetStockEntries(f, t)).sort((a, b) => a.date.localeCompare(b.date)); }catch(e){ console.error(e); } return out; })(erpEntries);
+  RF.erpEntries = erpEntries;
+} else {
+  const ob = window.erpBookEntries; window.erpBookEntries = function(book, f, t){ const out = ob.apply(this, arguments);
+    try{ const m = RF.erpMaps[N(book)]; if(m && m.stock === 'on') return out.concat(erpStockEntries(f, t)).sort((a, b) => a.date.localeCompare(b.date)); }catch(e){ console.error(e); } return out; };
+  RF.erpBookEntries = window.erpBookEntries;
+}
+// stock check: ERPNext's stock levels against the app's, per item and mapped warehouse
+function erpStockCheck(lists, map){
+  const bins = ((lists.bin || {}).rows || []), back = {}; Object.entries((map || {}).wh || {}).forEach(([k, v]) => back[v] = k);
+  const S = whStock(), byCode = new Map(Store.list('item').map(i => [lc(itemCode(i)), i])), rows = [], seen = new Set();
+  bins.forEach(b => { const w = back[b.warehouse]; if(!w) return; const it = byCode.get(lc(erpCode(b.item_code))); if(!it) return; seen.add(it.id + '|' + w);
+    const app = (S.get(it.id) || {})[w] || 0, erp = N(b.actual_qty); if(Math.abs(app - erp) > 0.0001) rows.push({it, w, app, erp}); });
+  S.forEach((o, id) => Object.entries(o).forEach(([w, q]) => { if(q && !seen.has(id + '|' + w) && (map.wh || {})[w]){ const it = Store.get('item', id); if(it) rows.push({it, w, app:q, erp:0}); } }));
+  return rows;
+}
+function erpStockCheckHtml(){ return `<details id="erpSc"><summary><b>Stock check — app against ERPNext</b></summary><div id="erpScB" class="rf-note">Loading…</div></details>`; }
+async function erpStockCheckWire(host, call, map){
+  const box = host.querySelector('#erpScB'); if(!box) return; let m; try{ m = await call('fc_erp_masters'); }catch(e){ box.textContent = e.message; return; }
+  const L = m.lists || {}; if(!L.bin){ box.innerHTML = 'Press “Read from ERPNext” under Customers, suppliers &amp; items first.'; return; }
+  const R = erpStockCheck(L, map);
+  box.innerHTML = `<p>ERPNext stock read ${esc(new Date(L.bin.at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}. ${R.length ? `<b>${R.length}</b> difference(s):` : 'App and ERPNext agree for every mapped warehouse ✓'}</p>
+    ${R.length ? `<table class="rf-table"><tr><th>Item</th><th>Warehouse</th><th class="n">App</th><th class="n">ERPNext</th></tr>${R.slice(0, 100).map(r => `<tr><td>${esc(r.it.name)}</td><td>${esc(whName(r.w))}</td><td class="n">${nf(r.app)}</td><td class="n">${nf(r.erp)}</td></tr>`).join('')}</table>
+      <p class="rf-note">Differences usually mean stock moved in ERPNext directly, or movements still waiting to post. Check the queue first.</p>${can('admin') ? '<div class="rf-tools"><button class="rf-btn grey" id="erpScFix">Set the app to ERPNext’s figures</button></div>' : ''}` : ''}`;
+  if(box.querySelector('#erpScFix')) box.querySelector('#erpScFix').onclick = async () => { if(!(await askConfirm(`Record ${R.length} stock count(s) in the app so it matches ERPNext? (Not posted back to ERPNext.)`))) return;
+    R.forEach(r => Store.put('stockmove', {itemId:r.it.id, qty:r.erp - r.app, wh:r.w, type:'adjust', date:today(), ref:'Stock count', note:'Matched to ERPNext', erpSync:true})); toast(R.length + ' count(s) recorded.'); erpStockCheckWire(host, call, map); };
+}
+Object.assign(RF, {whList, whStock, whName, editPreq, preqModal, editRfq, rfqModal, rfqTotals, transferStock, erpStockEntries, erpFleetStockEntries, erpStockCheck, erpStockHtml});
 
 })();
 </script>

@@ -38,6 +38,29 @@
 <li><b>Automatic:</b> with “post automatically” on, new and changed records are sent every few hours while an admin or cashier has the app open; you can always press Post now.</li>
 <li><b>Never twice:</b> if ERPNext does not answer, the Fleet Cloud looks for the entry before sending it again.</li>
 <li><b>Errors</b> (for example an account not chosen, or a closed accounting period) are listed under <i>Not posted</i> with ERPNext's message; fix the cause and press Retry failed.</li></ul>
+<h2>Journal entries or invoices &amp; payments (v10.3)</h2>
+<p>Each company's ERPNext settings have <b>Post as</b>:</p>
+<table><tr><th>In the app</th><th>Journal entries (default)</th><th>Invoices &amp; payments</th></tr>
+<tr><td>Workshop invoice, parts sale</td><td>Journal Entry</td><td><b>Sales Invoice</b> with each labour and parts line as an item, VAT as a tax line, due date</td></tr>
+<tr><td>Customer payment</td><td>Journal Entry</td><td><b>Payment Entry</b> allocated to that Sales Invoice</td></tr>
+<tr><td>Fleet: workshop bill</td><td>Journal Entry, payable to the workshop</td><td><b>Purchase Invoice</b> with the expense account and cost centre, input VAT, bill number</td></tr>
+<tr><td>Fleet Logistics: invoiced freight</td><td>Journal Entry, receivable → freight income</td><td><b>Sales Invoice</b> to the freight customer, due after the customer's payment terms</td></tr>
+<tr><td>Robotik HQ: subscription paid</td><td>Journal Entry, receivable → other income</td><td><b>Sales Invoice</b> to the organisation</td></tr>
+<tr><td>Fuel, expenses, other income, transfers, depreciation</td><td colspan="2">Journal Entry</td></tr></table>
+<p>Items that ERPNext does not have yet are created first (non-stock items, in the item groups you choose for parts and services). The totals in ERPNext always equal the app's, to the kobo. A document keeps the style it was first posted with, so switching changes only what is posted next.</p>
+<h2>Customers, suppliers and items both ways (v10.3)</h2>
+<p>Under the ERPNext settings, open <b>Customers, suppliers &amp; items — both ways</b>: <b>Read from ERPNext</b> lists ERPNext's customers, suppliers and items; <b>Add the missing ones to the app</b> adds those the app does not have (parts and services in the Workshop app, freight customers in Fleet Manager Logistics); <b>Create in ERPNext</b> sends the app's customers, suppliers, parts and services that ERPNext does not have. Nothing is changed or deleted on either side.</p>
+<p>Database: run <code>erpnext-10.4.sql</code> (or later) on every database that has the ERPNext engine (Fleet Cloud, team database, Partner Cloud, enterprise server).</p>
+<h2>Stock in ERPNext (v10.4)</h2>
+<p>Under the ERPNext settings, open <b>Stock in ERPNext</b>, tick it, choose the ERPNext warehouse for each app warehouse, and the account on the other side of each kind of movement. Every stock movement then becomes an ERPNext <b>Stock Entry</b>:</p>
+<table><tr><th>In the app</th><th>In ERPNext</th></tr>
+<tr><td>Purchase order received, stock added</td><td>Material Receipt at the unit cost (other side: “Received from suppliers” — use the account your parts purchases are posted to)</td></tr>
+<tr><td>Sold on an invoice or parts sale, used on a job</td><td>Material Issue, valued by ERPNext (other side: cost of goods sold)</td></tr>
+<tr><td>Stock count, write-off</td><td>Material Receipt or Issue (other side: stock adjustment)</td></tr>
+<tr><td>Transfer between warehouses</td><td>Material Transfer</td></tr>
+<tr><td>Opening stock of each item</td><td>Material Receipt (other side: temporary opening)</td></tr>
+<tr><td>Fleet Manager: parts received on a purchase request / part used on a vehicle</td><td>Material Receipt / Material Issue (other side: repairs)</td></tr></table>
+<p><b>Stock check</b> reads ERPNext's stock levels and lists every item and warehouse where they differ from the app; an admin can set the app to ERPNext's figures (recorded as counts in the app, not posted back). Parts are created in ERPNext as stock items; items already created as non-stock items must be changed in ERPNext. Run <code>erpnext-10.4.sql</code> (it includes the v10.3 update).</p>
 <h2>Security</h2>
 <ul><li>The app talks to ERPNext through the Robotik Fleet Cloud, not from phones: the API secret is stored only in the Fleet Cloud, is never sent to phones and is never shown again.</li>
 <li>Give the API user only the Accounts Manager role. To revoke access, regenerate or remove its keys in ERPNext, or press Disconnect in the app.</li>

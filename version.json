@@ -1,1 +1,1 @@
-{"version": "10.2", "notes": "v10.2: Pricing & Plans set by Robotik HQ; licences and a Subscriptions screen for organisations; Logistics add-on in Fleet Manager (shipments, dispatch safety checks, waybills, proof of delivery, profit per trip)."}
+{"version": "10.4", "notes": "v10.4: Inventory & procurement \u2014 warehouses and transfers, requisitions with approval, requests for quotation with price comparison; stock posted to ERPNext as Stock Entries and checked against ERPNext."}
