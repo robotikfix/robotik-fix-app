@@ -1,1 +1,1 @@
-{"version": "10.4", "notes": "v10.4: Inventory & procurement \u2014 warehouses and transfers, requisitions with approval, requests for quotation with price comparison; stock posted to ERPNext as Stock Entries and checked against ERPNext."}
+{"version": "10.5", "notes": "v10.5: People & payroll (PAYE 2026, pension, leave, attendance, payslips); Executive dashboard with ERPNext figures; AI Fleet Agent \u2014 proposals with evidence, carried out only when approved."}

@@ -2719,7 +2719,7 @@ body.role-technician .price-col,body.role-technician #totalsCard,body.role-techn
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '10.4';
+const RF_VERSION = '10.5';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = 'robotik';      // build script switches this to 'partner' for the partner-garage app
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2821,7 +2821,7 @@ window.rfFitImages = async function(root){
   });
   return () => undo.reverse().forEach(f => f());
 };
-const LOCAL_KINDS = ['preq', 'rfq', 'stockxfer', 'lcust', 'lrate', 'lship', 'ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
+const LOCAL_KINDS = ['hrfile', 'staff', 'att', 'leave', 'payrun', 'agentprop', 'preq', 'rfq', 'stockxfer', 'lcust', 'lrate', 'lship', 'ftrack', 'fijob', 'flabour', 'fmech', 'ftool', 'fpcat', 'fquote', 'fcreq', 'fclead', 'fdatainc', 'fpin', 'fodo', 'fbook', 'fpart', 'fpo', 'fpartuse', 'frecall', 'frepdef', 'fduty', 'freq', 'ftyre', 'fassign', 'fhealth', 'fincident', 'fplan', 'fdown', 'fdriver', 'fservice', 'ffuel', 'ftrip', 'fcheck', 'fcost', 'role', 'staffrole', 'pcredit', 'sale', 'jobupdate', 'letter', 'receipt', 'customer', 'crmtask', 'crmnote', 'deal', 'consent', 'porder', 'income', 'transfer', 'item','stockmove','labour','bundle','po','expense','appt','reminder','truck','tyreevent','timelog','payconfirm','setting','counter','joblink','jobpart','comeback','tow','supplier','supbill','suppay','worker','staffpay','tool','toolmove','corp','jobtrack','assetlog','msglog','diag','vehspec'];
 function loadLocal(){
   LOCAL_KINDS.forEach(k => {
     const b = bucket(k); b.clear();
@@ -15804,7 +15804,7 @@ function erpConnectHtml(s){
       <div class="rf-tools"><button class="rf-btn wa" id="erpAsk">💬 Ask Robotik Fix to set it up</button></div></div>
     ${can('admin') ? `<h3>Connect your ERPNext</h3><div class="field"><label for="erpUrl">ERPNext address</label><input id="erpUrl" placeholder="https://yourcompany.frappe.cloud" value="${esc((s && s.url) || '')}"></div>
     <div class="field"><label for="erpKey">API key</label><input id="erpKey" autocomplete="off"></div><div class="field"><label for="erpSec">API secret</label><input id="erpSec" type="password" autocomplete="new-password" placeholder="${s && s.url ? 'leave empty to keep the saved secret' : ''}"></div>
-    <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager</b> role → open the user → Settings → API Access → Generate Keys. The secret is kept only in the Fleet Cloud and is never shown again. <a href="../docs/erpnext.html" target="_blank" rel="noopener">Step-by-step guide</a></p>
+    <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager, Stock Manager, Item Manager, Sales Manager</b> and <b>Purchase Manager</b> roles → open the user → Settings → API Access → Generate Keys. The secret is kept only in the Fleet Cloud and is never shown again. <a href="../docs/erpnext.html" target="_blank" rel="noopener">Step-by-step guide</a></p>
     <div class="rf-tools"><button class="rf-btn green" id="erpGo">Connect</button>${s && s.url ? '<button class="rf-btn grey" id="erpCancelConn">Cancel</button>' : ''}</div>` : '<p class="rf-note">An admin connects ERPNext.</p>'}`;
 }
 async function erpCard(box, force){
@@ -15862,7 +15862,7 @@ if(EDITION === 'robotik'){
         <details><summary><b>Set up ERPNext for a client</b></summary><ol class="rf-note" style="padding-left:18px">
           <li>On <a href="https://frappe.io/cloud" target="_blank" rel="noopener">Frappe Cloud</a> (Robotik Fix account) create a site with ERPNext for the client, e.g. <i>clientname.frappe.cloud</i>.</li>
           <li>Run the setup wizard: company name as registered, country Nigeria, currency NGN, financial year, standard chart of accounts.</li>
-          <li>Create a user <i>fleet-api@…</i> with the role <b>Accounts Manager</b>; open it → Settings → API Access → Generate Keys.</li>
+          <li>Create a user <i>fleet-api@…</i> with the roles <b>Accounts Manager, Stock Manager, Item Manager, Sales Manager</b> and <b>Purchase Manager</b> roles; open it → Settings → API Access → Generate Keys.</li>
           <li>Enter the client's Fleet Cloud code, the site address and the key and secret below. Then the client's admin maps the accounts in Reports → Accounting export → ERPNext (or press “Create fleet accounts”).</li>
           <li>Invite the client's accountant to the ERPNext site as a normal user.</li></ol>
           <div class="field"><label for="erpHqCode">Company code (Fleet Cloud)</label><input id="erpHqCode" placeholder="ACME01"></div>
@@ -15986,7 +15986,7 @@ if(!FLEET){
         ${EDITION === 'global' ? '' : '<div class="rf-tools"><button class="rf-btn wa" id="ebAsk">💬 Ask Robotik Fix to set it up</button></div>'}</div>`}
       ${can('admin') ? `<div class="field"><label for="ebUrl">ERPNext address</label><input id="ebUrl" placeholder="https://yourcompany.frappe.cloud" value="${esc((s && s.url) || '')}"></div>
       <div class="field"><label for="ebKey">API key</label><input id="ebKey" autocomplete="off"></div><div class="field"><label for="ebSec">API secret</label><input id="ebSec" type="password" autocomplete="new-password" placeholder="${s && s.url ? 'leave empty to keep the saved secret' : ''}"></div>
-      <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager</b> role → open the user → Settings → API Access → Generate Keys. The secret is kept only in your database and is never shown again.</p>
+      <p class="rf-note">In ERPNext: create a user for the app with the <b>Accounts Manager, Stock Manager, Item Manager, Sales Manager</b> and <b>Purchase Manager</b> roles → open the user → Settings → API Access → Generate Keys. The secret is kept only in your database and is never shown again.</p>
       <div class="rf-tools"><button class="rf-btn green" id="ebGo">Connect</button>${s && s.url ? '<button class="rf-btn grey" id="ebCancel">Cancel</button>' : ''}</div>` : '<p class="rf-note">An admin connects ERPNext.</p>'}`;
   }
   const ebState = {};
@@ -16045,7 +16045,7 @@ if(!FLEET){
 if(EDITION === 'robotik'){
   fleetCloudPanel = (orig => async function(box, keys, which){ const r = await orig.apply(this, arguments); try{ if(which !== 'partner') return r; const c = fcHqCfg('partner'); if(!c.url || !c.reg || $('pcErp')) return r;
       const d = document.createElement('div'); d.innerHTML = `<div class="card" id="pcErp"><h2>🧮 ERPNEXT ACCOUNTING — PARTNER GARAGES</h2><div id="pcErpL"><div class="rf-empty">Loading…</div></div>
-        <details><summary><b>Connect a garage's ERPNext site</b></summary><p class="rf-note">Same steps as for fleet clients: Frappe Cloud site → setup wizard → API user with Accounts Manager → Generate Keys.</p>
+        <details><summary><b>Connect a garage's ERPNext site</b></summary><p class="rf-note">Same steps as for fleet clients: Frappe Cloud site → setup wizard → API user with the Accounts, Stock, Item, Sales and Purchase Manager roles → Generate Keys.</p>
           <div class="field"><label for="pcErpCode">Garage code (Partner Cloud)</label><input id="pcErpCode"></div><div class="field"><label for="pcErpUrl">ERPNext site address</label><input id="pcErpUrl" placeholder="https://garage.frappe.cloud"></div>
           <div class="field"><label for="pcErpKey">API key</label><input id="pcErpKey" autocomplete="off"></div><div class="field"><label for="pcErpSec">API secret</label><input id="pcErpSec" type="password" autocomplete="new-password"></div>
           <div class="rf-tools"><button class="rf-btn green" id="pcErpGo">Connect the garage's site</button></div></details></div>`;
@@ -17499,6 +17499,473 @@ async function erpStockCheckWire(host, call, map){
     R.forEach(r => Store.put('stockmove', {itemId:r.it.id, qty:r.erp - r.app, wh:r.w, type:'adjust', date:today(), ref:'Stock count', note:'Matched to ERPNext', erpSync:true})); toast(R.length + ' count(s) recorded.'); erpStockCheckWire(host, call, map); };
 }
 Object.assign(RF, {whList, whStock, whName, editPreq, preqModal, editRfq, rfqModal, rfqTotals, transferStock, erpStockEntries, erpFleetStockEntries, erpStockCheck, erpStockHtml});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== v10.5: PEOPLE, ATTENDANCE, LEAVE AND PAYROLL (HR) =====================
+   One "👥 People & payroll" tab for admins, in every app. The people are the ones the app already knows —
+   Workshop: mechanics and apprentices (worker); Fleet Manager: drivers (fdriver) and mechanics (fmech) — plus office staff (staff).
+   Each person's employment file (job, department, start date, pay, allowances, pension PIN and administrator, tax ID,
+   bank, leave days, next of kin) is a separate record (hrfile) that only admins can read on the cloud — never on the
+   driver or mechanic record that other staff see.
+   • Attendance (att): one register per day — present, absent, half day, on leave, off. Drivers on duty count as present.
+   • Leave (leave): requested → approved / rejected by an admin; balances per year from each person's entitlement.
+   • Payroll (payrun): one run per month — basic + housing + transport + other, overtime, bonus, absence, advances;
+     Nigeria (from Jan 2026, Nigeria Tax Act 2025): PAYE on the annual bands (first ₦800,000 at 0 %, then 15, 18, 21, 23, 25 %),
+     employee pension 8 % and employer 10 % of basic + housing + transport, NHF 2.5 % of basic where it applies, rent relief
+     20 % of annual rent up to ₦500,000, no PAYE at or below the minimum wage. Every rate and band can be changed in Settings;
+     the Global edition starts with no tax bands — enter the country's own.
+     Approve → mark paid from an account → payslips (print / WhatsApp) and the salary cost goes into the books
+     (Workshop: expenses "Salaries & wages"; Fleet Manager: costs "Other") and from there to ERPNext like every expense.
+   Payroll figures are a calculation aid: check them against the tax office's and PenCom's current rules. */
+const HR_NG = {bands:[[800000, 0], [2200000, 15], [9000000, 18], [13000000, 21], [25000000, 23], [null, 25]], minWage:70000, pensionEe:8, pensionEr:10, nhf:2.5, rentPct:20, rentCap:500000, leaveDays:15, workDays:6, nsitf:1};
+const HR_INTL = {bands:[], minWage:0, pensionEe:0, pensionEr:0, nhf:0, rentPct:0, rentCap:0, leaveDays:20, workDays:5, nsitf:0};
+const LEAVE_TYPES = {annual:'Annual leave', sick:'Sick leave', casual:'Casual / compassionate', maternity:'Maternity / paternity', unpaid:'Unpaid leave'};
+const ATT = {P:['Present', 'green'], A:['Absent', 'red'], H:['Half day', 'amber'], L:['On leave', 'blue'], O:['Off / rest day', '']};
+function hrCfg(){ const base = INTL ? HR_INTL : HR_NG, s = (Store.setting() || {}).hrCfg || {}; return Object.assign({}, base, s, {bands:Array.isArray(s.bands) ? s.bands : base.bands}); }
+// everyone the app knows, as one list; key = kind:id
+const hrFileId = key => 'hr_' + String(key).replace(':', '_');
+function hrPeople(all){
+  const files = new Map(Store.list('hrfile').map(f => [f.pk, f.hr || {}]));
+  const out = [], add = (kind, r, role) => { if(!r || !r.name) return; const key = kind + ':' + r.id, hr = files.get(key) || {}; const left = r.active === false || r.status === 'left' || hr.left; if(!all && left) return; out.push({key, kind, id:r.id, rec:r, name:r.name, role:hr.job || role, phone:r.phone || '', hr, left}); };
+  if(FLEET){ Store.list('fdriver').forEach(d => add('fdriver', d, 'Driver')); Store.list('fmech').forEach(m => add('fmech', m, m.role || 'Mechanic')); }
+  else Store.list('worker').forEach(w => add('worker', w, w.role || 'Mechanic'));
+  Store.list('staff').forEach(s => add('staff', s, s.role || 'Staff'));
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+function hrPerson(key){ const [k, id] = String(key).split(':'); return hrPeople(true).find(p => p.kind === k && p.id === id); }
+function hrMonthly(h){ return N(h.basic) + N(h.housing) + N(h.transport) + N(h.other); }
+const ymOf = d => String(d || today()).slice(0, 7);
+function monthDays(ym){ const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(), out = []; for(let i = 1; i <= n; i++) out.push(ym + '-' + String(i).padStart(2, '0')); return out; }
+function isWorkDay(d, wd){ const g = new Date(d + 'T12:00').getDay(); return wd >= 7 || (wd >= 6 ? g !== 0 : g !== 0 && g !== 6); }
+function workDaysBetween(a, b, wd){ let n = 0; for(let d = a; d <= b; d = addDays(d, 1)) if(isWorkDay(d, wd)) n++; return n; }
+// the leave that covers a person on a date (approved)
+function leaveOn(key, d){ return Store.list('leave').find(l => l.pk === key && l.status === 'approved' && l.from <= d && l.to >= d); }
+function attMark(key, d){ const a = Store.get('att', 'att_' + d), m = a && (a.marks || {})[key]; if(m) return m; const l = leaveOn(key, d); if(l) return 'L';
+  if(FLEET && key.startsWith('fdriver:')){ const id = key.slice(8); if(Store.list('fduty').some(x => x.driverId === id && String(x.start || '').slice(0, 10) === d)) return 'P'; } return ''; }
+function leaveTaken(key, year, type){ return Store.list('leave').filter(l => l.pk === key && l.status === 'approved' && (!type || l.type === type) && String(l.from).slice(0, 4) === String(year)).reduce((a, l) => a + N(l.days), 0); }
+function leaveLeft(p, year){ return N(p.hr.leaveDays || hrCfg().leaveDays) - leaveTaken(p.key, year || today().slice(0, 4), 'annual'); }
+function annualTax(taxable, bands){ let left = Math.max(0, taxable), tax = 0; for(const [w, r] of bands){ const slice = w == null ? left : Math.min(left, N(w)); tax += slice * N(r) / 100; left -= slice; if(left <= 0) break; } return tax; }
+const hrR2 = v => Math.round(N(v) * 100) / 100;
+// one payslip line for a person and month
+function payLine(p, ym, x){
+  const c = hrCfg(), h = p.hr, wd = monthDays(ym).filter(d => isWorkDay(d, c.workDays)), x0 = x || {};
+  let absent = 0, present = 0; wd.forEach(d => { const m = attMark(p.key, d), l = m === 'L' ? leaveOn(p.key, d) : null; if(m === 'A' || (l && l.type === 'unpaid')) absent++; else if(m === 'H') { absent += 0.5; present += 0.5; } else if(m === 'P' || m === 'L') present++; });
+  const daily = h.basis === 'daily', monthly = hrMonthly(h);
+  const base = daily ? N(h.dayRate) * (x0.days != null ? N(x0.days) : present) : monthly, absDed = daily ? 0 : hrR2(wd.length ? monthly / wd.length * absent : 0);
+  const gross = hrR2(base - absDed + N(x0.overtime) + N(x0.bonus));
+  const share = daily || !monthly ? 1 : Math.max(0, 1 - absDed / monthly), bht = daily ? base : (N(h.basic) + N(h.housing) + N(h.transport)) * share;
+  const pens = h.pension === false || !c.pensionEe ? 0 : 1, pensionEe = hrR2(bht * c.pensionEe / 100 * pens), pensionEr = hrR2(bht * c.pensionEr / 100 * pens);
+  const nhf = h.nhf && c.nhf ? hrR2((daily ? base : N(h.basic) * share) * c.nhf / 100) : 0;
+  const rent = Math.min(N(c.rentCap) || Infinity, N(h.rent) * N(c.rentPct) / 100);
+  const taxable = Math.max(0, (gross - pensionEe - nhf) * 12 - rent);
+  const paye = !c.bands.length || (c.minWage && gross <= N(c.minWage)) || h.taxExempt ? 0 : hrR2(annualTax(taxable, c.bands) / 12);
+  const ded = hrR2(N(x0.advances) + N(x0.otherDed)), net = hrR2(gross - pensionEe - nhf - paye - ded);
+  return {pk:p.key, name:p.name, role:p.role, basis:daily ? 'daily' : 'monthly', days:daily ? (x0.days != null ? N(x0.days) : present) : null, workDays:wd.length, absent,
+    basic:daily ? 0 : N(h.basic), housing:daily ? 0 : N(h.housing), transport:daily ? 0 : N(h.transport), other:daily ? 0 : N(h.other), dayRate:daily ? N(h.dayRate) : 0,
+    absDed, overtime:N(x0.overtime), bonus:N(x0.bonus), advances:N(x0.advances), otherDed:N(x0.otherDed), gross, pensionEe, pensionEr, nhf, rentRelief:hrR2(rent), paye, net,
+    bank:h.bank || p.rec.bank || '', acctNo:h.acctNo || p.rec.acctNo || '', pfa:h.pfa || '', rsaPin:h.rsaPin || '', daysSet:daily && x0.days != null};
+}
+function payTotals(lines){ const t = {gross:0, pensionEe:0, pensionEr:0, nhf:0, paye:0, net:0, advances:0, otherDed:0}; lines.forEach(l => Object.keys(t).forEach(k => t[k] = hrR2(t[k] + N(l[k])))); t.nsitf = hrR2(t.gross * hrCfg().nsitf / 100); t.cost = hrR2(t.gross + t.pensionEr + t.nsitf); return t; }
+function advancesFor(p, ym){ if(FLEET || p.kind !== 'worker') return 0; return Store.list('staffpay').filter(x => x.workerId === p.id && x.type === 'advance' && String(x.date).slice(0, 7) === ym).reduce((a, x) => a + N(x.amount), 0); }
+
+/* ---------- people ---------- */
+function editHr(key){
+  const p = key ? hrPerson(key) : null, h = p ? p.hr : {basis:'monthly', pension:true, start:today()};
+  const c = hrCfg(), cs = curSym();
+  formModal(p ? 'Employment file — ' + p.name : 'New staff member', [].concat(p ? [] : [{k:'name', label:'Name', req:true}, {k:'phone', label:'Phone / WhatsApp', type:'tel', half:true}]).concat([
+    {k:'job', label:'Job title', half:true, def:p ? p.role : ''}, {k:'dept', label:'Department / division', half:true}, {k:'type', label:'Employment', type:'select', opts:[['full', 'Full-time'], ['contract', 'Contract'], ['casual', 'Casual / daily'], ['intern', 'Apprentice / intern']], half:true},
+    {k:'start', label:'Started', type:'date', half:true}, {k:'basis', label:'Paid', type:'select', opts:[['monthly', 'Monthly salary'], ['daily', 'Daily rate (days worked)']], half:true}, {k:'dayRate', label:'Daily rate (' + cs + ')', type:'number', half:true},
+    {k:'basic', label:'Basic (' + cs + '/month)', type:'number', half:true}, {k:'housing', label:'Housing allowance', type:'number', half:true}, {k:'transport', label:'Transport allowance', type:'number', half:true}, {k:'other', label:'Other allowances', type:'number', half:true},
+    {k:'pension', label:'Contributory pension (' + c.pensionEe + '% + ' + c.pensionEr + '%)', type:'check'}, {k:'nhf', label:'NHF (' + c.nhf + '% of basic)', type:'check'}, {k:'taxExempt', label:'Exempt from PAYE', type:'check'},
+    {k:'rent', label:'Annual rent paid (for rent relief, with proof)', type:'number', half:true}, {k:'leaveDays', label:'Annual leave days', type:'number', half:true, def:h.leaveDays || c.leaveDays},
+    {k:'pfa', label:'Pension administrator (PFA)', half:true}, {k:'rsaPin', label:'Pension PIN (RSA)', half:true}, {k:'taxId', label:'Tax ID (TIN)', half:true}, {k:'nin', label:'NIN', half:true},
+    {k:'bank', label:'Bank', half:true}, {k:'acctNo', label:'Account number', half:true}, {k:'nok', label:'Next of kin (name and phone)'}, {k:'left', label:'Has left (date)', type:'date', half:true}]), Object.assign({}, h, {bank:h.bank || (p && p.rec.bank) || '', acctNo:h.acctNo || (p && p.rec.acctNo) || ''}),
+    v => { const hr = {}; ['job', 'dept', 'type', 'start', 'basis', 'dayRate', 'basic', 'housing', 'transport', 'other', 'pension', 'nhf', 'taxExempt', 'rent', 'leaveDays', 'pfa', 'rsaPin', 'taxId', 'nin', 'bank', 'acctNo', 'nok', 'left'].forEach(k => { if(v[k] !== undefined) hr[k] = ['dayRate', 'basic', 'housing', 'transport', 'other', 'rent', 'leaveDays'].includes(k) ? N(v[k]) : v[k]; });
+      if(hr.basis === 'monthly' && !hrMonthly(hr)) throw new Error('Enter the monthly pay (at least the basic).');
+      if(hr.basis === 'daily' && !(N(hr.dayRate) > 0)) throw new Error('Enter the daily rate.');
+      const who = p ? p : (() => { const r = Store.put('staff', {name:v.name, phone:v.phone || '', role:hr.job || 'Staff'}); return {key:'staff:' + r.id}; })();
+      Store.put('hrfile', {id:hrFileId(who.key), pk:who.key, hr});
+      toast('Saved.'); renderView(curTab); });
+}
+function hrPeopleHtml(){
+  const P = hrPeople(), y = today().slice(0, 4), c = hrCfg();
+  const rows = P.map(p => { const m = p.hr.basis === 'daily' ? money(p.hr.dayRate) + '/day' : hrMonthly(p.hr) ? money(hrMonthly(p.hr)) + '/month' : '<span style="color:#B45309">pay not set</span>';
+    return `<div class="rf-row" data-hrp="${esc(p.key)}" style="cursor:pointer"><div class="t"><span>${esc(p.name)} <span class="rf-note">${esc(p.role || '')}${p.hr.dept ? ' · ' + esc(p.hr.dept) : ''}</span></span><span>${m}</span></div><div class="m">${p.hr.start ? 'since ' + esc(fmtDate(p.hr.start)) + ' · ' : ''}leave left ${nf(leaveLeft(p, y))} of ${nf(p.hr.leaveDays || c.leaveDays)} day(s)${p.hr.rsaPin ? ' · pension ✓' : ''}${p.hr.acctNo ? ' · bank ✓' : ''}</div></div>`; }).join('');
+  return `<p class="rf-note">Everyone the app already knows${FLEET ? ' (drivers and mechanics)' : ' (mechanics and apprentices)'}, plus office staff. Tap a name to complete the employment file.</p>
+    <div class="rf-tools"><button class="rf-btn green" id="hrNew">＋ Office staff</button></div>${rows || '<p class="rf-note">Nobody yet.</p>'}`;
+}
+
+/* ---------- attendance ---------- */
+let hrAttDay = null;
+function hrAttHtml(){
+  const d = hrAttDay || today(), P = hrPeople(), wd = isWorkDay(d, hrCfg().workDays);
+  return `<div class="rf-tools"><button class="rf-btn grey sm" id="hrAttPrev">◀</button><input type="date" id="hrAttD" value="${esc(d)}"><button class="rf-btn grey sm" id="hrAttNext">▶</button>${wd ? '<button class="rf-btn sm" id="hrAttAll">Mark everyone present</button>' : '<span class="rf-note">Rest day</span>'}</div>
+    ${P.map(p => { const m = attMark(p.key, d); return `<div class="rf-row"><div class="t"><span>${esc(p.name)}</span><span class="rf-badge ${(ATT[m] || [])[1] || ''}">${esc((ATT[m] || ['—'])[0])}</span></div>
+      <div class="rf-seg">${Object.entries(ATT).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" data-att="${esc(p.key)}" data-m="${k}">${k === 'L' ? 'Leave' : l.split(' ')[0]}</button>`).join('')}</div></div>`; }).join('') || '<p class="rf-note">Nobody yet.</p>'}
+    <p class="rf-note">Drivers who started a duty that day show as present. Approved leave shows as leave. Absent and unpaid-leave days reduce monthly pay.</p>`;
+}
+function hrSetAtt(key, d, m){ const a = Store.get('att', 'att_' + d) || {id:'att_' + d, date:d, marks:{}}; const marks = Object.assign({}, a.marks || {}); if(m) marks[key] = m; else delete marks[key]; Store.put('att', Object.assign({}, a, {marks, by:myName() || ''})); }
+
+/* ---------- leave ---------- */
+function editLeave(id, key){
+  const l = id ? Store.get('leave', id) : {pk:key || '', type:'annual', from:today(), to:today()}, P = hrPeople();
+  formModal(id ? 'Leave — ' + l.name : 'Leave request', [{k:'pk', label:'Who', type:'select', opts:P.map(p => [p.key, p.name + ' (' + nf(leaveLeft(p)) + ' days left)'])}, {k:'type', label:'Type', type:'select', opts:Object.entries(LEAVE_TYPES), half:true},
+    {k:'from', label:'From', type:'date', half:true, req:true}, {k:'to', label:'To (last day)', type:'date', half:true, req:true}, {k:'reason', label:'Reason / note'}], l,
+    v => { if(v.to < v.from) throw new Error('The last day is before the first.'); const p = hrPerson(v.pk); if(!p) throw new Error('Choose the person.');
+      const days = workDaysBetween(v.from, v.to, hrCfg().workDays); if(!days) throw new Error('No working days in that period.');
+      if(v.type === 'annual' && !id && days > leaveLeft(p, v.from.slice(0, 4))) throw new Error(`${p.name} has only ${nf(leaveLeft(p, v.from.slice(0, 4)))} annual leave day(s) left this year.`);
+      const clash = Store.list('leave').find(x => x.id !== l.id && x.pk === v.pk && ['requested', 'approved'].includes(x.status) && x.from <= v.to && x.to >= v.from); if(clash) throw new Error('Overlaps leave from ' + fmtDate(clash.from) + '.');
+      Store.put('leave', Object.assign({}, l, v, {name:p.name, days, status:l.status || 'requested', requestedBy:l.requestedBy || myName() || '', requestedAt:l.requestedAt || nowIso()})); toast('Leave request saved — ' + days + ' working day(s).'); renderView(curTab); });
+}
+function hrLeaveHtml(){
+  const L = Store.list('leave').sort((a, b) => String(b.from).localeCompare(String(a.from))), adm = can('admin'), wait = L.filter(l => l.status === 'requested');
+  const row = l => `<div class="rf-row"><div class="t"><span>${esc(l.name)} · ${esc(LEAVE_TYPES[l.type] || l.type)}</span><span class="rf-badge ${l.status === 'approved' ? 'green' : l.status === 'requested' ? 'amber' : l.status === 'rejected' ? 'red' : ''}">${esc(l.status)}</span></div>
+    <div class="m">${esc(fmtDate(l.from))} – ${esc(fmtDate(l.to))} · ${nf(l.days)} working day(s)${l.reason ? ' · ' + esc(l.reason) : ''}${l.decisionNote ? ' · ' + esc(l.decidedBy || '') + ': ' + esc(l.decisionNote) : ''}</div>
+    ${adm && l.status === 'requested' ? `<div class="rf-tools"><button class="rf-btn green sm" data-lva="${esc(l.id)}">Approve</button><button class="rf-btn grey sm" data-lvr="${esc(l.id)}">Reject</button></div>` : ''}${l.status === 'requested' ? `<div class="rf-tools"><button class="rf-btn grey sm" data-lve="${esc(l.id)}">Edit</button></div>` : ''}</div>`;
+  return `<div class="rf-tools"><button class="rf-btn green" id="hrLvNew">＋ Leave request</button></div>${wait.length ? `<h3 class="fl-h3">Waiting for approval (${wait.length})</h3>${wait.map(row).join('')}` : ''}
+    <h3 class="fl-h3">All leave</h3>${L.filter(l => l.status !== 'requested').slice(0, 60).map(row).join('') || '<p class="rf-note">None yet.</p>'}
+    <h3 class="fl-h3">Who is on leave today</h3>${hrPeople().filter(p => leaveOn(p.key, today())).map(p => `<div class="m">${esc(p.name)} · back ${esc(fmtDate(addDays(leaveOn(p.key, today()).to, 1)))}</div>`).join('') || '<p class="rf-note">Nobody.</p>'}`;
+}
+
+/* ---------- payroll ---------- */
+let hrMonth = null;
+function payrunGet(ym){ return Store.get('payrun', 'pr_' + ym); }
+function payrunBuild(ym){ const old = payrunGet(ym), extra = new Map(((old && old.lines) || []).map(l => [l.pk, l]));
+  return hrPeople().filter(p => p.hr.basis === 'daily' ? N(p.hr.dayRate) : hrMonthly(p.hr)).map(p => { const e = extra.get(p.key) || {};
+    return payLine(p, ym, {overtime:e.overtime, bonus:e.bonus, otherDed:e.otherDed, advances:e.advances != null ? e.advances : advancesFor(p, ym), days:e.daysSet ? e.days : null}); }); }
+function payslipHtml(run, l){ const b = typeof brandVals === 'function' ? brandVals() : {}, c = hrCfg(), row = (k, v, bold) => v ? `<tr><td>${k}</td><td style="text-align:right">${bold ? '<b>' : ''}${money(v)}${bold ? '</b>' : ''}</td></tr>` : '';
+  return `<div style="font-family:Arial,sans-serif;font-size:13px;max-width:560px"><h2 style="margin:0">${esc(b.bizFull || (Store.setting().brand || {}).short || '')}</h2><h3 style="margin:4px 0 10px">PAYSLIP — ${esc(new Date(run.month + '-15').toLocaleString('en-GB', {month:'long', year:'numeric'}))}</h3>
+    <p><b>${esc(l.name)}</b>${l.role ? ' · ' + esc(l.role) : ''}${l.rsaPin ? '<br>Pension PIN ' + esc(l.rsaPin) + (l.pfa ? ' (' + esc(l.pfa) + ')' : '') : ''}${l.acctNo ? '<br>' + esc(l.bank) + ' ' + esc(String(l.acctNo).replace(/^(\d{0,6})/, m => '•'.repeat(m.length))) : ''}</p>
+    <table style="width:100%;border-collapse:collapse" border="1" cellpadding="5"><tr><th colspan="2" style="text-align:left">Earnings</th></tr>
+    ${l.basis === 'daily' ? row(nf(l.days) + ' day(s) × ' + money(l.dayRate), l.days * l.dayRate) : row('Basic', l.basic) + row('Housing', l.housing) + row('Transport', l.transport) + row('Other allowances', l.other) + (l.absDed ? `<tr><td>Absence (${nf(l.absent)} day(s))</td><td style="text-align:right">−${money(l.absDed)}</td></tr>` : '')}
+    ${row('Overtime', l.overtime)}${row('Bonus', l.bonus)}${row('Gross pay', l.gross, true)}
+    <tr><th colspan="2" style="text-align:left">Deductions</th></tr>${row((INTL ? 'Income tax' : 'PAYE tax'), l.paye)}${row('Pension (' + c.pensionEe + '%)', l.pensionEe)}${row('NHF', l.nhf)}${row('Advances', l.advances)}${row('Other deductions', l.otherDed)}
+    ${row('NET PAY', l.net, true)}</table>${l.pensionEr ? `<p style="font-size:11px">Employer pension contribution (not deducted from you): ${money(l.pensionEr)}.</p>` : ''}${l.rentRelief ? `<p style="font-size:11px">Rent relief applied: ${money(l.rentRelief)} a year.</p>` : ''}
+    <p style="font-size:11px">${run.paidAt ? 'Paid ' + esc(fmtDate(String(run.paidAt).slice(0, 10))) : 'Not paid yet'}.</p></div>`; }
+function hrPayHtml(){
+  const ym = hrMonth || ymOf(today()), run = payrunGet(ym), adm = can('admin'), c = hrCfg();
+  const lines = run && run.status !== 'draft' ? run.lines : payrunBuild(ym), T = payTotals(lines), st = run ? run.status : 'not started';
+  return `<div class="rf-tools"><input type="month" id="hrPm" value="${esc(ym)}"><span class="rf-badge ${st === 'paid' ? 'green' : st === 'approved' ? 'blue' : 'amber'}">${esc(st)}</span></div>
+    ${!c.bands.length ? '<p class="rf-note" style="color:#B45309">No income-tax bands are set — enter your country’s bands in Settings, or tax will be 0.</p>' : ''}
+    ${fleetKpis([['Staff paid', lines.length], ['Gross', money(T.gross)], [INTL ? 'Income tax' : 'PAYE', money(T.paye)], ['Pension', money(T.pensionEe + T.pensionEr)], ['Net pay', money(T.net)], ['Total cost', money(T.cost)]])}
+    <div style="overflow-x:auto"><table class="rf-table"><tr><th>Name</th><th class="n">Gross</th><th class="n">${INTL ? 'Tax' : 'PAYE'}</th><th class="n">Pension</th><th class="n">Other</th><th class="n">Net</th><th></th></tr>
+    ${lines.map(l => `<tr><td>${esc(l.name)}${l.absent ? `<br><span class="rf-note">${nf(l.absent)} day(s) absent</span>` : ''}</td><td class="n">${money(l.gross)}</td><td class="n">${money(l.paye)}</td><td class="n">${money(l.pensionEe)}</td><td class="n">${money(l.nhf + l.advances + l.otherDed)}</td><td class="n"><b>${money(l.net)}</b></td>
+      <td>${!run || run.status === 'draft' ? `<button class="rf-btn grey sm" data-pyx="${esc(l.pk)}">Adjust</button>` : `<button class="rf-btn grey sm" data-pys="${esc(l.pk)}">Payslip</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="rf-note">Set people’s pay in their employment files first.</td></tr>'}</table></div>
+    <div class="rf-tools">${(!run || run.status === 'draft') && lines.length ? '<button class="rf-btn" id="hrPySave">Save draft</button>' + (adm ? '<button class="rf-btn green" id="hrPyOk">✓ Approve payroll</button>' : '') : ''}
+      ${run && run.status === 'approved' && can('cashier') ? '<button class="rf-btn green" id="hrPyPaid">Mark paid</button>' : ''}${run && run.status === 'approved' && adm ? '<button class="rf-btn grey" id="hrPyBack">Back to draft</button>' : ''}
+      ${run && run.status !== 'draft' ? '<button class="rf-btn grey" id="hrPyAll">Print all payslips</button><button class="rf-btn grey" id="hrPySched">Bank & remittance schedule</button>' : ''}</div>
+    <p class="rf-note">Calculated with the ${INTL ? 'rates in Settings' : 'Nigeria Tax Act 2025 bands (from January 2026), pension 8% + 10% and the minimum wage of ' + money(c.minWage)}. ${INTL ? '' : 'Check against FIRS / State IRS and PenCom rules.'} Employer cost includes employer pension${c.nsitf ? ' and NSITF ' + c.nsitf + '%' : ''}.</p>`;
+}
+function adjustPayLine(ym, pk){
+  const run = payrunGet(ym) || {id:'pr_' + ym, month:ym, status:'draft', lines:[]}, cur = payrunBuild(ym).find(l => l.pk === pk) || {};
+  formModal('Adjust — ' + cur.name, [].concat(cur.basis === 'daily' ? [{k:'days', label:'Days worked (from attendance: ' + nf(cur.days) + ')', type:'number', half:true}] : [])
+    .concat([{k:'overtime', label:'Overtime', type:'number', half:true}, {k:'bonus', label:'Bonus', type:'number', half:true}, {k:'advances', label:'Advances to recover', type:'number', half:true}, {k:'otherDed', label:'Other deductions (loan, damage…)', type:'number', half:true}]), cur,
+    v => { const lines = (run.lines || []).filter(l => l.pk !== pk).concat([Object.assign({pk, basis:cur.basis}, v, cur.basis === 'daily' ? {daysSet:true} : {})]);
+      Store.put('payrun', Object.assign({}, run, {lines, status:'draft'})); renderView(curTab); });
+}
+function payrunSave(ym, status){ const lines = payrunBuild(ym), T = payTotals(lines), old = payrunGet(ym) || {};
+  return Store.put('payrun', Object.assign({}, old, {id:'pr_' + ym, month:ym, lines, totals:T, amount:T.cost, status}, status === 'approved' ? {approvedBy:myName() || '', approvedAt:nowIso()} : {})); }
+function payrunPay(ym){
+  const run = payrunGet(ym); if(!run || run.status !== 'approved') return;
+  const accs = FLEET ? [] : bookAccounts();
+  formModal('Mark payroll paid — ' + ym, [{k:'date', label:'Paid on', type:'date', req:true, half:true}].concat(FLEET ? [] : [{k:'account', label:'Paid from', type:'select', opts:accs.map(a => [a.id, a.name]), half:true}]), {date:today(), account:(accs[0] || {}).id},
+    v => { const T = run.totals || payTotals(run.lines), when = v.date, mon = new Date(ym + '-15').toLocaleString('en-GB', {month:'short', year:'numeric'});
+      // the salary cost goes into the books like any other cost (and from there to ERPNext)
+      if(FLEET){ const cat = FC_CATS.find(x => /other/i.test(x)) || FC_CATS[FC_CATS.length - 1];
+        Store.put('fcost', {id:'fc_pr_' + ym, date:when, category:cat, amount:T.cost, note:'Salaries ' + mon + ' — gross ' + money(T.gross) + (T.pensionEr ? ', employer pension ' + money(T.pensionEr) : '') + (T.nsitf ? ', NSITF ' + money(T.nsitf) : '')}); }
+      else { const a = accs.find(x => x.id === v.account) || {};
+        Store.put('expense', {id:'exp_pr_' + ym, date:when, cat:'Salaries & wages', desc:'Payroll ' + mon + ' — net pay to ' + run.lines.length + ' staff', payee:'Staff', amount:T.net, method:a.type === 'cash' ? 'Cash' : 'Transfer', account:v.account || '', ref:'PAYROLL-' + ym, by:myName() || ''});
+        const dues = hrR2(T.paye + T.pensionEe + T.pensionEr + T.nhf + T.nsitf);
+        if(dues) Store.put('expense', {id:'exp_prd_' + ym, date:when, cat:'Salaries & wages', desc:'Payroll ' + mon + ' — PAYE, pension' + (T.nhf ? ', NHF' : '') + (T.nsitf ? ', NSITF' : '') + ' to remit', payee:'FIRS / State IRS / PFAs', amount:dues, method:a.type === 'cash' ? 'Cash' : 'Transfer', account:v.account || '', ref:'PAYROLL-' + ym + '-DUES', by:myName() || ''}); }
+      Store.put('payrun', Object.assign({}, run, {status:'paid', paidAt:when, paidBy:myName() || '', paidFrom:v.account || ''})); toast('Payroll marked paid and the cost recorded.'); renderView(curTab); });
+}
+function hrSettings(){ const c = hrCfg();
+  formModal('Payroll & leave settings', [{k:'bands', label:'Income-tax bands per year: one per line "width = rate%", last line "rest = rate" (e.g. 800000=0, 2200000=15 … rest=25)', type:'textarea', rows:7, def:c.bands.map(([w, r]) => (w == null ? 'rest' : w) + '=' + r).join('\n')},
+    {k:'minWage', label:'No tax at or below (monthly)', type:'number', half:true}, {k:'pensionEe', label:'Employee pension %', type:'number', half:true}, {k:'pensionEr', label:'Employer pension %', type:'number', half:true}, {k:'nhf', label:'NHF % of basic', type:'number', half:true},
+    {k:'rentPct', label:'Rent relief % of rent', type:'number', half:true}, {k:'rentCap', label:'Rent relief cap (year)', type:'number', half:true}, {k:'nsitf', label:'NSITF % (employer)', type:'number', half:true}, {k:'leaveDays', label:'Default annual leave days', type:'number', half:true},
+    {k:'workDays', label:'Working days a week', type:'select', opts:[['5', 'Monday–Friday'], ['6', 'Monday–Saturday'], ['7', 'Every day']], half:true}], Object.assign({}, c, {workDays:String(c.workDays)}),
+    v => { const bands = String(v.bands || '').split('\n').map(l => l.split('=').map(s => s.trim())).filter(x => x.length === 2 && x[1] !== '').map(([w, r]) => [/rest/i.test(w) ? null : N(w), N(r)]);
+      if(bands.some((b, i) => b[0] == null && i < bands.length - 1)) throw new Error('Only the last band can be “rest”.');
+      Store.saveSetting({hrCfg:{bands, minWage:N(v.minWage), pensionEe:N(v.pensionEe), pensionEr:N(v.pensionEr), nhf:N(v.nhf), rentPct:N(v.rentPct), rentCap:N(v.rentCap), nsitf:N(v.nsitf), leaveDays:N(v.leaveDays), workDays:N(v.workDays)}}); renderView(curTab); });
+}
+function renderHr(){
+  const v = $('view-hr'); if(!v) return; if(!can('admin')) { v.innerHTML = '<div class="card"><p>Admins only.</p></div>'; return; }
+  const sg = segState.hr || 'people', bar = seg('hr', [['people', 'People'], ['att', 'Attendance'], ['leave', 'Leave'], ['pay', 'Payroll']], sg);
+  const wait = Store.list('leave').filter(l => l.status === 'requested').length;
+  v.innerHTML = `<div class="card"><h2 class="red">👥 PEOPLE &amp; PAYROLL</h2>${bar}${wait && sg !== 'leave' ? `<p><b>${wait}</b> leave request(s) waiting.</p>` : ''}${sg === 'people' ? hrPeopleHtml() : sg === 'att' ? hrAttHtml() : sg === 'leave' ? hrLeaveHtml() : hrPayHtml()}
+    <div class="rf-tools"><button class="rf-btn grey sm" id="hrCfgB">⚙ Payroll &amp; leave settings</button></div></div>`;
+  const on = (id, f) => { if($(id)) $(id).onclick = f; };
+  on('hrNew', () => editHr()); bind(v, '[data-hrp]', 'click', el => editHr(el.dataset.hrp)); on('hrCfgB', hrSettings);
+  if($('hrAttD')) $('hrAttD').onchange = e => { hrAttDay = e.target.value; renderHr(); }; on('hrAttPrev', () => { hrAttDay = addDays(hrAttDay || today(), -1); renderHr(); }); on('hrAttNext', () => { hrAttDay = addDays(hrAttDay || today(), 1); renderHr(); });
+  on('hrAttAll', () => { const d = hrAttDay || today(); hrPeople().forEach(p => { if(!attMark(p.key, d)) hrSetAtt(p.key, d, 'P'); }); renderHr(); });
+  bind(v, '[data-att]', 'click', el => { const d = hrAttDay || today(); hrSetAtt(el.dataset.att, d, attMark(el.dataset.att, d) === el.dataset.m ? '' : el.dataset.m); renderHr(); });
+  on('hrLvNew', () => editLeave()); bind(v, '[data-lve]', 'click', el => editLeave(el.dataset.lve));
+  const decide = async (id, st) => { const note = await promptText(st === 'approved' ? 'Note (optional)' : 'Reason', ''); if(note === null || (st === 'rejected' && !note)) return; Store.put('leave', Object.assign({}, Store.get('leave', id), {status:st, decidedBy:myName() || '', decidedAt:nowIso(), decisionNote:note || ''})); renderHr(); };
+  bind(v, '[data-lva]', 'click', el => decide(el.dataset.lva, 'approved')); bind(v, '[data-lvr]', 'click', el => decide(el.dataset.lvr, 'rejected'));
+  const ym = hrMonth || ymOf(today());
+  if($('hrPm')) $('hrPm').onchange = e => { hrMonth = e.target.value; renderHr(); };
+  bind(v, '[data-pyx]', 'click', el => adjustPayLine(ym, el.dataset.pyx));
+  on('hrPySave', () => { payrunSave(ym, 'draft'); toast('Draft saved.'); renderHr(); });
+  on('hrPyOk', async () => { if(!(await askConfirm('Approve the payroll for ' + ym + '? The figures are then fixed.'))) return; payrunSave(ym, 'approved'); renderHr(); });
+  on('hrPyBack', () => { const r = payrunGet(ym); Store.put('payrun', Object.assign({}, r, {status:'draft'})); renderHr(); }); on('hrPyPaid', () => payrunPay(ym));
+  bind(v, '[data-pys]', 'click', el => { const r = payrunGet(ym), l = r.lines.find(x => x.pk === el.dataset.pys), p = hrPerson(el.dataset.pys);
+    const box = modal(payslipHtml(r, l) + `<div class="rf-tools"><button class="rf-btn" id="psPr">Print</button>${p && p.phone ? '<button class="rf-btn wa" id="psWa">💬 WhatsApp</button>' : ''}<button class="rf-btn grey" id="psX">Close</button></div>`);
+    box.querySelector('#psX').onclick = closeModal; box.querySelector('#psPr').onclick = () => printHtmlDoc(payslipHtml(r, l), 'Payslip ' + l.name + ' ' + ym);
+    if(box.querySelector('#psWa')) box.querySelector('#psWa').onclick = () => openWhatsApp(p.phone, `Payslip ${ym}: gross ${money(l.gross)}, ${INTL ? 'tax' : 'PAYE'} ${money(l.paye)}, pension ${money(l.pensionEe)}${l.advances ? ', advances ' + money(l.advances) : ''} — net pay ${money(l.net)}.`); });
+  on('hrPyAll', () => { const r = payrunGet(ym); printHtmlDoc(r.lines.map(l => payslipHtml(r, l)).join('<div style="page-break-after:always"></div>'), 'Payslips ' + ym); });
+  on('hrPySched', () => { const r = payrunGet(ym), T = r.totals || payTotals(r.lines);
+    printHtmlDoc(`<h2>Payroll ${esc(ym)} — payment schedule</h2><table border="1" cellpadding="5" style="border-collapse:collapse;width:100%"><tr><th>Name</th><th>Bank</th><th>Account</th><th>Net pay</th></tr>${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.bank)}</td><td>${esc(l.acctNo)}</td><td style="text-align:right">${money(l.net)}</td></tr>`).join('')}<tr><td colspan="3"><b>Total</b></td><td style="text-align:right"><b>${money(T.net)}</b></td></tr></table>
+      <h3>Pension remittance</h3><table border="1" cellpadding="5" style="border-collapse:collapse;width:100%"><tr><th>Name</th><th>PFA</th><th>RSA PIN</th><th>Employee</th><th>Employer</th><th>Total</th></tr>${r.lines.filter(l => l.pensionEe || l.pensionEr).map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.pfa)}</td><td>${esc(l.rsaPin)}</td><td style="text-align:right">${money(l.pensionEe)}</td><td style="text-align:right">${money(l.pensionEr)}</td><td style="text-align:right">${money(l.pensionEe + l.pensionEr)}</td></tr>`).join('')}</table>
+      <h3>${INTL ? 'Income tax' : 'PAYE'} remittance: ${money(T.paye)}${T.nhf ? ' · NHF: ' + money(T.nhf) : ''}${T.nsitf ? ' · NSITF: ' + money(T.nsitf) : ''}</h3>`, 'Payroll schedule ' + ym); });
+}
+
+TABS.push(['hr', '👥 People & payroll']); NEW_VIEWS.push('hr'); segState.hr = 'people';
+renderView = (orig => function(v){ if(v === 'hr'){ ensureLists(); return renderHr(); } return orig.apply(this, arguments); })(renderView);
+tabAllowed = (orig => function(k){ if(k === 'hr' && !can('admin')) return false; return orig.apply(this, arguments); })(tabAllowed);
+Object.assign(window.RF = window.RF || {}, {hrCfg, hrPeople, hrPerson, payLine, payTotals, annualTax, payrunBuild, payrunSave, payrunPay, attMark, hrSetAtt, leaveLeft, workDaysBetween, editHr, editLeave, renderHr});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== v10.5: EXECUTIVE DASHBOARD =====================
+   "📈 Executive" tab for admins: the month at a glance from this app's own records, a six-month trend, people and payroll,
+   and — when ERPNext is connected — the company's books from ERPNext itself (income and expenses this year, profit,
+   cash and bank, what customers owe and what is owed to suppliers). ERPNext holds every app's postings, so its block is
+   the group-wide figure; the rest is this app's operations. Figures from ERPNext are read on request (fc_erp_kpi_pull). */
+const XM = ym => { const [y, m] = ym.split('-').map(Number); return {from:ym + '-01', to:ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0')}; };
+function lastMonths(n){ const out = [], d = new Date(today() + 'T12:00'); d.setDate(15); for(let i = n - 1; i >= 0; i--){ const x = new Date(d); x.setMonth(d.getMonth() - i); out.push(x.toISOString().slice(0, 7)); } return out; }
+const inM = (d, ym) => String(d || '').slice(0, 7) === ym;
+const exPct = (a, b) => b ? Math.round((a - b) / Math.abs(b) * 100) : null;
+// this app's month: [revenue, costs] and the cards
+function exMonth(ym){
+  if(FLEET){
+    const fuel = Store.list('ffuel').filter(f => inM(f.cardDate || f.date, ym)).reduce((a, f) => a + N(f.amount || f.cost), 0), svc = Store.list('fservice').filter(x => inM(x.date, ym)).reduce((a, x) => a + N(x.cost), 0);
+    const tyre = Store.list('tyreevent').filter(x => inM(x.date, ym)).reduce((a, x) => a + N(x.cost), 0), other = Store.list('fcost').filter(x => inM(x.date, ym)).reduce((a, x) => a + N(x.amount), 0);
+    const ships = Store.list('lship').filter(s => ['delivered', 'invoiced'].includes(s.status) && inM((s.pod || {}).at || s.invoicedAt, ym)), rev = ships.reduce((a, s) => a + N(s.revenue), 0);
+    return {rev, cost:fuel + svc + tyre + other, parts:{Fuel:fuel, 'Repairs & service':svc, Tyres:tyre, 'Other costs':other}, ships:ships.length};
+  }
+  const inv = Store.list('doc').filter(d => /INVOICE/.test(d.type || '') && !/cancel|void/i.test(d.status || '') && inM(d.date, ym)), sales = Store.list('sale').filter(s => inM(s.date, ym));
+  const rev = inv.reduce((a, d) => a + N(d.grand), 0) + sales.reduce((a, s) => a + N(salTotals(s).grand), 0);
+  const ex = Store.list('expense').filter(e => inM(e.date, ym)), byCat = {}; ex.forEach(e => byCat[e.cat || 'Other'] = (byCat[e.cat || 'Other'] || 0) + N(e.amount));
+  return {rev, cost:ex.reduce((a, e) => a + N(e.amount), 0), parts:byCat, invoices:inv.length, sales:sales.length};
+}
+function exCards(){
+  const ym = today().slice(0, 7), prev = lastMonths(2)[0], m = exMonth(ym), p = exMonth(prev), out = [];
+  const delta = (a, b) => { const d = exPct(a, b); return d == null ? '' : ` <span style="font-size:12px;color:${d >= 0 ? '#047857' : '#B91C1C'}">${d >= 0 ? '▲' : '▼'}${Math.abs(d)}%</span>`; };
+  if(FLEET){
+    const V = fvList(), down = V.filter(t => openDowns(t.id).length || t.status === 'grounded').length, due = V.filter(t => { const s = serviceDue(t); return s && s.state === 'overdue'; }).length;
+    const papers = V.reduce((a, t) => a + paperAlerts(t).filter(x => x.left < 0).length, 0);
+    out.push(['Fleet costs this month', money(m.cost) + delta(m.cost, p.cost)], ['Cost per vehicle', V.length ? money(m.cost / V.length) : '—'], ['Vehicles available', V.length ? Math.round((V.length - down) / V.length * 100) + '% (' + (V.length - down) + '/' + V.length + ')' : '—'],
+      ['Service overdue', due, due ? 'neg' : ''], ['Expired papers', papers, papers ? 'neg' : '']);
+    if(typeof lsOn === 'function' && lsOn()){ const R = lsReport(30); out.push(['Freight charges (30 days)', money(R.rev)], ['Freight profit', money(R.profit), R.profit < 0 ? 'neg' : ''], ['On-time deliveries', nf(R.onTimePct, 0) + '%']); }
+  } else {
+    const owed = receivables(), overdue = owed.filter(x => (Date.now() - new Date((x.d.dueDate || x.d.date || today()) + 'T12:00')) / 864e5 > 30);
+    const sm = stockMap(), items = Store.list('item'), sv = items.reduce((a, i) => a + Math.max(0, sm.get(i.id) || 0) * N(i.costPrice), 0), low = items.filter(i => (sm.get(i.id) || 0) <= N(i.reorderLevel)).length;
+    const open = Store.list('doc').filter(d => /JOB CARD/.test(d.type || '') && !/closed|done|invoiced|cancel/i.test(d.status || '')).length;
+    out.push(['Sales this month', money(m.rev) + delta(m.rev, p.rev)], ['Costs this month', money(m.cost) + delta(m.cost, p.cost)], ['Profit this month', money(m.rev - m.cost), m.rev - m.cost < 0 ? 'neg' : ''],
+      ['Customers owe', money(owed.reduce((a, x) => a + x.bal, 0))], ['Over 30 days', money(overdue.reduce((a, x) => a + x.bal, 0)), overdue.length ? 'neg' : ''], ['Open job cards', open], ['Stock value', money(sv)], ['Low-stock items', low, low ? 'neg' : '']);
+  }
+  const P = typeof hrPeople === 'function' ? hrPeople() : [], pr = Store.list('payrun').filter(r => r.status !== 'draft').sort((a, b) => String(b.month).localeCompare(String(a.month)))[0];
+  const onLeave = P.filter(x => leaveOn(x.key, today())).length, absent = P.filter(x => attMark(x.key, today()) === 'A').length;
+  out.push(['Staff', P.length], ['On leave / absent today', onLeave + ' / ' + absent], ['Last payroll', pr ? money((pr.totals || {}).cost) + ' (' + pr.month + ')' : '—']);
+  if(typeof rfHas === 'function' && rfHas('ai_agent')){ const n = (typeof agentOpenCount === 'function') ? agentOpenCount() : 0; out.push(['AI agent proposals waiting', n, n ? 'neg' : '']); }
+  return out;
+}
+function exTrendSvg(){
+  const M = lastMonths(6), D = M.map(m => exMonth(m)), max = Math.max(1, ...D.map(d => Math.max(d.rev, d.cost))), W = 340, H = 140, bw = 18, gap = W / M.length;
+  const lab = FLEET ? ['Freight', 'Costs'] : ['Sales', 'Costs'];
+  return `<svg viewBox="0 0 ${W} ${H + 34}" style="width:100%;max-width:520px" role="img" aria-label="${lab[0]} and ${lab[1].toLowerCase()} over six months">
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#CBD5E1"/>${D.map((d, i) => { const x = i * gap + gap / 2 - bw - 1, h1 = d.rev / max * (H - 10), h2 = d.cost / max * (H - 10);
+      return `<rect x="${x}" y="${H - h1}" width="${bw}" height="${h1}" rx="4" fill="#2563EB"><title>${M[i]} ${lab[0]}: ${money(d.rev)}</title></rect><rect x="${x + bw + 2}" y="${H - h2}" width="${bw}" height="${h2}" rx="4" fill="#F59E0B"><title>${M[i]} ${lab[1]}: ${money(d.cost)}</title></rect>
+        <text x="${i * gap + gap / 2}" y="${H + 14}" text-anchor="middle" font-size="10" fill="#475569">${new Date(M[i] + '-15').toLocaleString('en-GB', {month:'short'})}</text>`; }).join('')}
+    <rect x="4" y="${H + 22}" width="10" height="10" rx="2" fill="#2563EB"/><text x="18" y="${H + 31}" font-size="10" fill="#334155">${lab[0]}</text><rect x="74" y="${H + 22}" width="10" height="10" rx="2" fill="#F59E0B"/><text x="88" y="${H + 31}" font-size="10" fill="#334155">${lab[1]}</text></svg>`;
+}
+// ERPNext: balances by account (all time) and movements this year / this month, classified with the company's chart
+function exErpFigures(lists, accounts){
+  const A = new Map((accounts || []).map(a => [a.name, a])), sumBy = (rows, pred, sign) => (rows || []).reduce((t, r) => { const a = A.get(r.account) || {}; return pred(a) ? t + (sign === 'cr' ? N(r.credit) - N(r.debit) : N(r.debit) - N(r.credit)) : t; }, 0);
+  const all = (lists.glall || {}).rows, ytd = (lists.glytd || {}).rows, mtd = (lists.glmtd || {}).rows;
+  if(!all && !ytd) return null;
+  const inc = a => a.root_type === 'Income', exp = a => a.root_type === 'Expense';
+  return {at:(lists.glytd || lists.glall || {}).at, incYtd:sumBy(ytd, inc, 'cr'), expYtd:sumBy(ytd, exp), incMtd:sumBy(mtd, inc, 'cr'), expMtd:sumBy(mtd, exp),
+    cash:sumBy(all, a => ['Bank', 'Cash'].includes(a.account_type)), recv:sumBy(all, a => a.account_type === 'Receivable'), pay:sumBy(all, a => a.account_type === 'Payable', 'cr'), stock:sumBy(all, a => a.account_type === 'Stock')};
+}
+async function exErpHtml(){
+  if(!(mode === 'cloud' && Cloud.sess)) return '';
+  let s, m; try{ s = await Cloud.rest('POST', 'rpc/fc_erp_status', {p_book:0}); if(!s || !s.connected || s.status !== 'ok') return ''; m = await Cloud.rest('POST', 'rpc/fc_erp_masters', {p_book:0}); }catch(e){ return ''; }
+  const F = exErpFigures(m.lists || {}, (s.meta || {}).accounts);
+  return `<div class="card" id="exErp"><h2>📒 FROM ERPNEXT — ${esc(s.company || '')}</h2>${F ? fleetKpis([['Income this year', money(F.incYtd)], ['Expenses this year', money(F.expYtd)], ['Profit this year', money(F.incYtd - F.expYtd), F.incYtd - F.expYtd < 0 ? 'neg' : ''],
+      ['Profit this month', money(F.incMtd - F.expMtd), F.incMtd - F.expMtd < 0 ? 'neg' : ''], ['Cash & bank', money(F.cash)], ['Customers owe', money(F.recv)], ['Owed to suppliers', money(F.pay)]].concat(F.stock ? [['Stock value', money(F.stock)]] : [])) + `<p class="rf-note">Read from ERPNext ${esc(new Date(F.at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))} — includes everything posted from every app and anything entered in ERPNext directly.</p>`
+      : '<p class="rf-note">Not read yet.</p>'}${can('admin') || can('cashier') ? '<div class="rf-tools"><button class="rf-btn grey sm" id="exErpGo">↻ Read the books from ERPNext</button></div>' : ''}</div>`;
+}
+async function renderExec(){
+  const v = $('view-exec'); if(!v) return; if(!can('admin')){ v.innerHTML = '<div class="card"><p>Admins only.</p></div>'; return; }
+  const ym = today().slice(0, 7), m = exMonth(ym), parts = Object.entries(m.parts).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 8), tot = parts.reduce((a, x) => a + x[1], 0) || 1;
+  v.innerHTML = `<div class="card"><h2 class="red">📈 EXECUTIVE DASHBOARD</h2><p class="rf-note">${esc(new Date().toLocaleString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}))} · ${esc((Store.setting().brand || {}).short || '')}</p>${fleetKpis(exCards())}</div>
+    <div class="card"><h2>LAST SIX MONTHS</h2>${exTrendSvg()}</div>
+    <div class="card"><h2>${FLEET ? 'WHERE THE MONEY WENT' : 'COSTS'} THIS MONTH</h2>${parts.map(([k, x]) => `<div class="m" style="display:flex;gap:8px;align-items:center"><span style="flex:0 0 42%">${esc(k)}</span><span style="flex:1;background:#E2E8F0;border-radius:4px;height:10px"><span style="display:block;height:10px;border-radius:4px;background:#F59E0B;width:${Math.round(x / tot * 100)}%"></span></span><span style="flex:0 0 26%;text-align:right">${money(x)}</span></div>`).join('') || '<p class="rf-note">No costs recorded this month.</p>'}</div>
+    <div id="exErpBox"></div>`;
+  const box = $('exErpBox'); box.innerHTML = await exErpHtml();
+  if($('exErpGo')) $('exErpGo').onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_erp_kpi_pull', {p_book:0}); toast('Reading the books from ERPNext — about a minute…'); setTimeout(() => { if(curTab === 'exec') renderExec(); }, 65000); }catch(e){ toast(/fc_erp_kpi_pull|function/i.test(e.message) ? 'Run the 10.5 database update first.' : e.message, true); } };
+}
+TABS.splice(1, 0, ['exec', '📈 Executive']); NEW_VIEWS.push('exec');
+renderView = (orig => function(v){ if(v === 'exec'){ ensureLists(); return renderExec(); } return orig.apply(this, arguments); })(renderView);
+tabAllowed = (orig => function(k){ if(k === 'exec' && !can('admin')) return false; return orig.apply(this, arguments); })(tabAllowed);
+Object.assign(window.RF = window.RF || {}, {exMonth, exCards, exErpFigures, renderExec});
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== v10.5: AI FLEET AGENT (subscription add-on, Fleet Manager) =====================
+   The agent reads the fleet's own records, finds what needs a decision and writes a PROPOSAL with its evidence.
+   It never changes anything by itself: a fleet manager or admin approves or rejects each proposal, and only an
+   approved proposal is carried out (a repair request raised, a query put on an invoice, a WhatsApp message prepared).
+   Skills: service_plan (service due/overdue → raise a repair request), reminder_message (papers or driver licence expiring),
+   fuel_check (fills larger than the tank, consumption far above the vehicle's normal), quote_review (estimate well above
+   what similar work cost before → negotiate), invoice_audit (invoice above the approved estimate, VAT above the legal rate,
+   possible duplicate → query before paying), overcharge_claim (paid more than approved → claim it back), daily_briefing.
+   Needs the AI Fleet Agent licence (Robotik HQ). On the Fleet Cloud proposals, decisions and an unchangeable activity log are
+   kept in the database (fc_agent_*), with the monthly limit from the subscription; on a phone without the cloud they are
+   kept as records (agentprop). The agent runs once a day when a manager opens the app, or on "Run now". */
+const AG_SKILLS = {service_plan:'Service planning', reminder_message:'Expiry reminders', fuel_check:'Fuel checks', quote_review:'Repair estimate review', invoice_audit:'Invoice audit', overcharge_claim:'Overcharge claims', daily_briefing:'Daily briefing'};
+function agCfg(){ return Object.assign({on:false, skills:Object.keys(AG_SKILLS), monthlyLimit:300, workshop:'', adminPhone:''}, (Store.setting() || {}).agent || {}); }
+function agLicensed(){ return typeof rfHas === 'function' && rfHas('ai_agent'); }
+function agCloud(){ return fcOn() && mode === 'cloud' && Cloud.sess; }
+function agMgr(){ return can('admin') || can('cashier'); }
+const agMedian = a => { const s = a.filter(x => x > 0).sort((x, y) => x - y); if(!s.length) return 0; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const words = t => new Set(String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3 && !['with', 'from', 'that', 'this', 'have', 'needs', 'need', 'replace', 'change', 'check'].includes(w)));
+
+/* ---------- skills: each returns proposals {kind, subject_kind, subject_id, summary, proposal, evidence} ---------- */
+const AG_RUN = {
+  service_plan(){ return fvList().map(t => { const s = serviceDue(t); if(!s || s.state === 'ok') return null;
+    if(Store.list('freq').some(r => r.vehicleId === t.id && !['released', 'rejected'].includes(r.stage))) return null;
+    const why = [s.kmLeft != null ? (s.kmLeft <= 0 ? nf(-s.kmLeft) + ' km past the service' : nf(s.kmLeft) + ' km to the service') : '', s.dLeft != null ? (s.dLeft < 0 ? nf(-s.dLeft) + ' day(s) overdue' : 'due in ' + nf(s.dLeft) + ' day(s)') : ''].filter(Boolean).join(', ');
+    return {kind:'service_plan', subject_kind:'truck', subject_id:t.id, summary:`${fvShort(t)}: service ${s.state === 'overdue' ? 'overdue' : 'due soon'} (${why}) — raise a service request${agCfg().workshop ? ' with ' + agCfg().workshop : ''}.`,
+      proposal:{action:'raise_request', vehicleId:t.id, fault:'Scheduled service ' + (s.state === 'overdue' ? 'overdue' : 'due') + ' — ' + why, priority:s.state === 'overdue' ? 'High — fix this week' : 'Normal', workshop:agCfg().workshop},
+      evidence:[`Odometer ${nf(curKm(t.id))} km`, s.last ? `Last service ${fmtDate(s.last.date)} at ${nf(s.last.km)} km` : 'No service recorded', s.dueKm ? `Due at ${nf(s.dueKm)} km` : '', s.dueDate ? `Due by ${fmtDate(s.dueDate)}` : ''].filter(Boolean)}; }).filter(Boolean); },
+  reminder_message(){ const out = [], c = agCfg();
+    fvList().forEach(t => { const P = paperAlerts(t).filter(p => p.left <= 14); if(!P.length) return; const d = fd(t.driverId);
+      out.push({kind:'reminder_message', subject_kind:'truck', subject_id:t.id + ':' + P.map(p => p.k + p.d).join(','), summary:`${fvShort(t)}: ${P.map(p => p.l + (p.left < 0 ? ' expired ' : ' expires ') + fmtDate(p.d)).join('; ')} — send a reminder to renew.`,
+        proposal:{action:'whatsapp', phone:c.adminPhone || (d && d.phone) || '', text:`Reminder: ${fvShort(t)} — ${P.map(p => p.l + (p.left < 0 ? ' expired on ' : ' expires on ') + fmtDate(p.d)).join('; ')}. Please renew and send the new papers.`}, evidence:P.map(p => p.l + ': ' + fmtDate(p.d) + ' (' + (p.left < 0 ? nf(-p.left) + ' day(s) ago' : 'in ' + nf(p.left) + ' day(s)') + ')')}); });
+    fdList().forEach(d => { if(!d.licExp || daysTo(d.licExp) > 30) return; const left = daysTo(d.licExp);
+      out.push({kind:'reminder_message', subject_kind:'fdriver', subject_id:d.id + ':lic' + d.licExp, summary:`Driver ${d.name}: licence ${left < 0 ? 'expired' : 'expires'} ${fmtDate(d.licExp)} — remind them to renew${left < 0 ? ' and keep them off the road' : ''}.`,
+        proposal:{action:'whatsapp', phone:d.phone || '', text:`Hello ${d.name}, your driver's licence ${left < 0 ? 'expired on' : 'expires on'} ${fmtDate(d.licExp)}. Please renew it and send a photo of the new licence.`}, evidence:['Licence expiry ' + fmtDate(d.licExp)]}); });
+    return out; },
+  fuel_check(){ const out = [], since = addDays(today(), -30), F = Store.list('ffuel').filter(f => !f.agentFlag);
+    fvList().forEach(t => { const fs = F.filter(f => f.vehicleId === t.id && N(f.litres) > 0).sort((a, b) => String(a.date).localeCompare(String(b.date)) || N(a.km) - N(b.km));
+      const rates = []; for(let i = 1; i < fs.length; i++){ const dist = N(fs[i].km) - N(fs[i - 1].km); if(dist > 20 && dist < 5000) rates.push({f:fs[i], r:N(fs[i].litres) / dist * 100}); }
+      const med = agMedian(rates.map(x => x.r));
+      fs.filter(f => f.date >= since).forEach(f => { const why = [];
+        if(N(t.tankL) && N(f.litres) > N(t.tankL) * 1.05) why.push(`${nf(f.litres)} L put in a ${nf(t.tankL)} L tank`);
+        const r = rates.find(x => x.f === f); if(r && med && rates.length >= 4 && r.r > med * 1.35) why.push(`${nf(r.r, 1)} L/100 km against this vehicle's usual ${nf(med, 1)}`);
+        if(why.length) out.push({kind:'fuel_check', subject_kind:'ffuel', subject_id:f.id, summary:`${fvShort(t)} fuel on ${fmtDate(f.date)}: ${why.join('; ')} — check the receipt and the card statement.`,
+          proposal:{action:'flag_fuel', fuelId:f.id, reason:why.join('; ')}, evidence:[`${nf(f.litres)} L · ${money(f.cost || f.amount)} · odometer ${nf(f.km)} km`].concat(why)}); }); });
+    return out; },
+  quote_review(){ const out = [], S = Store.list('fservice').filter(x => N(x.cost) > 0);
+    Store.list('freq').filter(r => r.stage === 'estimated' && N(r.estimate) > 0).forEach(r => { const t = fv(r.vehicleId) || {}, w = words(r.fault + ' ' + (r.work || ''));
+      const comp = S.filter(x => x.vehicleId !== undefined && [...words((x.type || '') + ' ' + (x.desc || ''))].some(k => w.has(k)) && (!t.model || (fv(x.vehicleId) || {}).model === t.model));
+      const med = agMedian(comp.map(x => N(x.cost))); if(comp.length < 3 || !med || N(r.estimate) <= med * 1.25) return;
+      out.push({kind:'quote_review', subject_kind:'freq', subject_id:r.id + ':' + r.estimate, summary:`${r.no || 'Request'} (${fvShort(t)}): estimate ${money(r.estimate)} is ${Math.round((N(r.estimate) / med - 1) * 100)}% above what similar work cost before (${money(med)}) — negotiate before approving.`,
+        proposal:{action:'negotiate', reqId:r.id, target:Math.round(med), text:`Hello ${r.workshop || ''}, about ${r.no || 'our repair request'} for ${fvShort(t)} (${r.fault || ''}): your estimate is ${money(r.estimate)}. Similar work on our vehicles has cost about ${money(med)}. Can you review the price?`},
+        evidence:comp.slice(-5).map(x => `${fmtDate(x.date)} · ${fvShort(fv(x.vehicleId) || {})} · ${x.type || ''} ${x.desc ? '· ' + String(x.desc).slice(0, 40) : ''} · ${money(x.cost)}`)}); });
+    return out; },
+  invoice_audit(){ const out = [], vat = INTL ? 0 : 7.5, S = Store.list('fservice');
+    S.filter(x => x.payStatus === 'awaiting' && N(x.cost) > 0).forEach(x => { const why = [], r = Store.list('freq').find(q => q.serviceId === x.id);
+      if(r && N(r.estimate) && N(x.cost) > N(r.estimate) * 1.1) why.push(`invoice ${money(x.cost)} is above the approved estimate ${money(r.estimate)} (+${Math.round((N(x.cost) / N(r.estimate) - 1) * 100)}%)`);
+      if(vat && N(x.vat) > N(x.cost) * vat / (100 + vat) + 1) why.push(`VAT ${money(x.vat)} is more than ${vat}% of the total`);
+      const dup = S.find(y => y.id !== x.id && y.vehicleId === x.vehicleId && Math.abs(daysTo(y.date) - daysTo(x.date)) <= 3 && Math.abs(N(y.cost) - N(x.cost)) <= Math.max(1, N(x.cost) * 0.01));
+      if(dup) why.push(`looks like a duplicate of the ${fmtDate(dup.date)} invoice ${dup.ref || ''} for the same amount`);
+      if(why.length) out.push({kind:'invoice_audit', subject_kind:'fservice', subject_id:x.id, summary:`${x.vendor || 'Workshop'} invoice ${x.ref || ''} (${fvShort(fv(x.vehicleId) || {})}, ${money(x.cost)}): ${why.join('; ')} — query it before paying.`,
+        proposal:{action:'query_invoice', serviceId:x.id, note:why.join('; ')}, evidence:why}); });
+    return out; },
+  overcharge_claim(){ const out = [];
+    Store.list('fservice').filter(x => x.payStatus === 'paid' && !x.claim).forEach(x => { const r = Store.list('freq').find(q => q.serviceId === x.id); if(!r || !(N(r.variance) > 0) || !N(r.estimate)) return;
+      out.push({kind:'overcharge_claim', subject_kind:'fservice', subject_id:x.id, summary:`${x.vendor || 'Workshop'} was paid ${money(x.cost)} for ${r.no || 'a repair'} approved at ${money(r.estimate)} — claim back ${money(r.variance)}.`,
+        proposal:{action:'claim', serviceId:x.id, amount:N(r.variance), text:`Hello ${x.vendor || ''}, invoice ${x.ref || r.invoiceNo || ''} for ${fvShort(fv(x.vehicleId) || {})} was ${money(x.cost)}, but the approved estimate was ${money(r.estimate)}. Please refund or credit ${money(r.variance)}.`},
+        evidence:[`Approved estimate ${money(r.estimate)} (${r.quoteRef || 'no ref'})`, `Invoice ${money(x.cost)}`, `Difference ${money(r.variance)}`]}); });
+    return out; },
+  daily_briefing(){ const V = fvList(), down = V.filter(t => openDowns(t.id).length).length, due = V.filter(t => { const s = serviceDue(t); return s && s.state !== 'ok'; }).length;
+    const wait = Store.list('freq').filter(r => r.stage === 'estimated').length, unpaid = Store.list('fservice').filter(x => x.payStatus === 'awaiting').length;
+    const fuel = Store.list('ffuel').filter(f => f.date === addDays(today(), -1)).reduce((a, f) => a + N(f.cost || f.amount), 0);
+    return [{kind:'daily_briefing', subject_kind:'day', subject_id:today(), summary:`Today: ${V.length - down}/${V.length} vehicles available, ${due} service(s) due, ${wait} estimate(s) waiting for approval, ${unpaid} invoice(s) to approve, fuel yesterday ${money(fuel)}.`,
+      proposal:{action:'none'}, evidence:[`Off the road: ${down}`, `Service due or overdue: ${due}`, `Estimates waiting: ${wait}`, `Invoices awaiting approval: ${unpaid}`]}]; }
+};
+
+/* ---------- storage: Fleet Cloud tables, or local records ---------- */
+let agCache = [];
+async function agList(){
+  if(agCloud()){ try{ agCache = (await Cloud.rest('POST', 'rpc/fc_agent_list', {p_status:null, p_limit:150})) || []; }catch(e){ agCache = []; throw e; } return agCache; }
+  agCache = Store.list('agentprop').map(a => Object.assign({}, a, {kind:a.skill})).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); return agCache;
+}
+function agentOpenCount(){ return agCache.filter(a => a.status === 'proposed').length; }
+async function agPropose(p){
+  if(agCloud()) return Cloud.rest('POST', 'rpc/fc_agent_propose_app', {p_kind:p.kind, p_subject_kind:p.subject_kind, p_subject_id:String(p.subject_id), p_summary:p.summary.slice(0, 500), p_proposal:p.proposal, p_evidence:p.evidence});
+  const L = Store.list('agentprop'); if(L.some(a => a.skill === p.kind && a.subject_id === String(p.subject_id) && ['proposed', 'approved', 'done', 'rejected'].includes(a.status))) return {ok:true, skipped:'duplicate'};
+  const month = today().slice(0, 7); if(L.filter(a => String(a.created_at).slice(0, 7) === month).length >= N(agCfg().monthlyLimit)) return {ok:false, reason:'monthly limit reached'};
+  const q = Object.assign({}, p, {skill:p.kind}); delete q.kind;
+  Store.put('agentprop', Object.assign(q, {subject_id:String(p.subject_id), status:'proposed', created_at:nowIso(), model:'rules', log:[{at:nowIso(), who:'agent', what:'proposed'}]})); return {ok:true};
+}
+async function agDecide(a, decision, note){
+  if(agCloud()) return Cloud.rest('POST', 'rpc/fc_agent_decide', {p_id:a.id, p_decision:decision, p_note:note || ''});
+  const x = Object.assign({}, Store.get('agentprop', a.id)); Store.put('agentprop', Object.assign(x, {status:decision === 'approve' ? 'approved' : 'rejected', decided_by_name:myName() || '', decided_at:nowIso(), decision_note:note || '', log:(x.log || []).concat([{at:nowIso(), who:myName() || '', what:decision + 'd'}])}));
+}
+async function agDone(a, note){ if(agCloud()) return Cloud.rest('POST', 'rpc/fc_agent_done', {p_id:a.id, p_note:note || ''});
+  const x = Store.get('agentprop', a.id); Store.put('agentprop', Object.assign({}, x, {status:'done', log:(x.log || []).concat([{at:nowIso(), who:myName() || '', what:'done ' + (note || '')}])})); }
+async function agentRun(manual){
+  if(!agLicensed()){ if(manual) toast('The AI Fleet Agent is a subscription add-on — see Setup → Subscriptions & licences.', true); return null; }
+  const c = agCfg(); if(!c.on){ if(manual) toast('Switch the agent on first (⚙ Agent settings).', true); return null; }
+  let made = 0, skipped = 0, stop = '';
+  for(const k of c.skills){ if(!AG_RUN[k]) continue; let P = []; try{ P = AG_RUN[k](); }catch(e){ console.error(e); }
+    for(const p of P){ try{ const r = await agPropose(p); if(r && r.ok === false){ stop = r.reason; break; } if(r && r.skipped) skipped++; else made++; }catch(e){ stop = e.message; break; } }
+    if(stop) break; }
+  try{ localStorage.setItem('rf3_agent_last', today()); }catch(e){}
+  if(manual) toast(stop ? 'Agent stopped: ' + stop : made ? made + ' new proposal(s).' : 'Nothing new needs a decision.' , !!stop);
+  return {made, skipped, stop};
+}
+// carrying out an approved proposal
+async function agExecute(a){
+  const p = a.proposal || {};
+  if(p.action === 'raise_request'){ const t = fv(p.vehicleId); if(!t) return 'vehicle not found';
+    const r = Store.put('freq', {vehicleId:t.id, driverId:t.driverId || '', priority:p.priority || 'Normal', fault:p.fault, workshop:p.workshop || '', auto:true, no:reqNo(), stage:'reported', reportedAt:nowIso(), reportedBy:'AI agent (approved by ' + (myName() || 'manager') + ')', history:[]}); return 'request ' + r.no + ' raised'; }
+  if(p.action === 'whatsapp' || p.action === 'negotiate' || p.action === 'claim'){
+    if(p.action === 'negotiate'){ const r = Store.get('freq', p.reqId); if(r) Store.put('freq', Object.assign({}, r, {agentNote:'Negotiate — similar work about ' + money(p.target)})); }
+    if(p.action === 'claim'){ const x = Store.get('fservice', p.serviceId); if(x) Store.put('fservice', Object.assign({}, x, {claim:{amount:p.amount, at:nowIso(), by:myName() || ''}})); }
+    if(p.phone) openWhatsApp(p.phone, p.text); else { try{ await navigator.clipboard.writeText(p.text); }catch(e){} toast('Message copied — paste it into WhatsApp or email.'); } return 'message prepared'; }
+  if(p.action === 'flag_fuel'){ const f = Store.get('ffuel', p.fuelId); if(f) Store.put('ffuel', Object.assign({}, f, {agentFlag:{reason:p.reason, at:nowIso(), by:myName() || ''}})); return 'fuel record flagged'; }
+  if(p.action === 'query_invoice'){ const x = Store.get('fservice', p.serviceId); if(x) Store.put('fservice', Object.assign({}, x, {payStatus:'query', queryNote:'AI agent: ' + p.note})); return 'invoice put on query'; }
+  return 'noted';
+}
+
+/* ---------- the tab ---------- */
+let agFilter = 'proposed';
+async function renderAgent(){
+  const v = $('view-fagent'); if(!v) return;
+  if(!agLicensed()){ v.innerHTML = `<div class="card"><h2 class="red">🤖 AI FLEET AGENT</h2><p>The agent checks your fleet every day — services due, expiring papers, unusual fuel, repair estimates above normal prices, invoices above the approved estimate — and proposes what to do, with the evidence. Nothing happens until you approve.</p><p class="rf-note">It is a monthly subscription from Robotik Fix: Setup → Subscriptions &amp; licences, or WhatsApp 0803 251 6258.</p></div>`; return; }
+  const c = agCfg(); let L = [], err = ''; try{ L = await agList(); }catch(e){ err = e.message; }
+  const show = L.filter(a => agFilter === 'all' || a.status === agFilter), month = today().slice(0, 7), used = L.filter(a => String(a.created_at).slice(0, 7) === month).length;
+  v.innerHTML = `<div class="card"><h2 class="red">🤖 AI FLEET AGENT</h2>${err ? `<p style="color:#B91C1C">${esc(/fc_agent/.test(err) ? 'Run the 10.5 agent update on the Fleet Cloud first.' : err)}</p>` : ''}
+    <p class="rf-note">${c.on ? 'On' : '<b>Off</b>'} · ${nf(used)} proposal(s) this month${c.monthlyLimit ? ' of ' + nf(c.monthlyLimit) : ''} · ${agCloud() ? 'kept on the Fleet Cloud with an activity log' : 'kept on this phone'}. The agent proposes; people decide.</p>
+    <div class="rf-tools">${agMgr() ? '<button class="rf-btn green" id="agRun">▶ Run now</button>' : ''}${can('admin') ? '<button class="rf-btn grey" id="agSet">⚙ Agent settings</button>' : ''}</div>
+    <div class="rf-seg">${[['proposed', 'Waiting'], ['approved', 'Approved'], ['done', 'Done'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => `<button class="${agFilter === k ? 'on' : ''}" data-agf="${k}">${l}${k === 'proposed' ? ' (' + L.filter(a => a.status === 'proposed').length + ')' : ''}</button>`).join('')}</div>
+    ${show.map(a => `<div class="rf-row"><div class="t"><span>${esc(AG_SKILLS[a.kind] || a.kind)}</span><span class="rf-badge ${a.status === 'proposed' ? 'amber' : a.status === 'rejected' ? 'red' : 'green'}">${esc(a.status)}</span></div>
+      <div>${esc(a.summary)}</div><details><summary class="m">Evidence</summary>${(a.evidence || []).map(e => `<div class="m">• ${esc(typeof e === 'string' ? e : JSON.stringify(e))}</div>`).join('')}</details>
+      <div class="m">${esc(new Date(a.created_at).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}${a.decided_by_name ? ' · ' + esc(a.decided_by_name) + (a.decision_note ? ': ' + esc(a.decision_note) : '') : ''}</div>
+      ${agMgr() && a.status === 'proposed' ? `<div class="rf-tools"><button class="rf-btn green sm" data-aga="${esc(a.id)}">✓ Approve${(a.proposal || {}).action && a.proposal.action !== 'none' ? ' &amp; do it' : ''}</button><button class="rf-btn grey sm" data-agr="${esc(a.id)}">Reject</button></div>` : ''}
+      ${agMgr() && a.status === 'approved' ? `<div class="rf-tools"><button class="rf-btn sm" data-agd="${esc(a.id)}">Do it now</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing here.</p>'}</div>`;
+  const find = id => L.find(a => String(a.id) === String(id));
+  if($('agRun')) $('agRun').onclick = async () => { $('agRun').disabled = true; await agentRun(true); renderAgent(); };
+  if($('agSet')) $('agSet').onclick = agSettings;
+  bind(v, '[data-agf]', 'click', el => { agFilter = el.dataset.agf; renderAgent(); });
+  const doIt = async a => { const res = await agExecute(a); await agDone(a, res); toast('Done — ' + res + '.'); };
+  bind(v, '[data-aga]', 'click', async el => { const a = find(el.dataset.aga); try{ await agDecide(a, 'approve', ''); if((a.proposal || {}).action && a.proposal.action !== 'none') await doIt(Object.assign({}, a, {status:'approved'})); else await agDone(a, 'read'); }catch(e){ return toast(e.message, true); } renderAgent(); });
+  bind(v, '[data-agr]', 'click', async el => { const note = await promptText('Why reject it? (helps the agent’s owner tune it)', ''); if(note === null) return; try{ await agDecide(find(el.dataset.agr), 'reject', note); }catch(e){ return toast(e.message, true); } renderAgent(); });
+  bind(v, '[data-agd]', 'click', async el => { try{ await doIt(find(el.dataset.agd)); }catch(e){ return toast(e.message, true); } renderAgent(); });
+}
+function agSettings(){ const c = agCfg();
+  formModal('AI agent settings', [{k:'on', label:'Agent on', type:'check'}, {k:'sx', label:'Skills', type:'html', html:`<div class="field"><label>What it checks</label><div id="agSk">${Object.entries(AG_SKILLS).map(([k, l]) => `<label class="chk" style="display:flex;gap:6px;margin:0 0 6px"><input type="checkbox" value="${k}"${c.skills.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`},
+    {k:'monthlyLimit', label:'Most proposals a month', type:'number', half:true}, {k:'workshop', label:'Workshop for service requests', half:true, ph:'e.g. Robotik Fix'}, {k:'adminPhone', label:'WhatsApp for reminders (fleet office)', type:'tel'}], c,
+    v => { Store.saveSetting({agent:{on:!!v.on, skills:[...document.querySelectorAll('#agSk input:checked')].map(x => x.value), monthlyLimit:Math.max(1, N(v.monthlyLimit) || 300), workshop:v.workshop || '', adminPhone:v.adminPhone || ''}}); renderAgent(); });
+}
+if(FLEET){
+  TABS.splice(Math.max(1, TABS.findIndex(t => t[0] === 'fvehicles')), 0, ['fagent', '🤖 AI agent']); NEW_VIEWS.push('fagent');
+  renderView = (orig => function(v){ if(v === 'fagent'){ ensureLists(); return renderAgent(); } return orig.apply(this, arguments); })(renderView);
+  tabAllowed = (orig => function(k){ if(k === 'fagent' && (!agMgr() || !agLicensed())) return false; return orig.apply(this, arguments); })(tabAllowed);
+  // once a day, when a manager opens the app
+  setTimeout(async () => { try{ if(!agMgr() || !agLicensed() || !agCfg().on) return; if(localStorage.getItem('rf3_agent_last') === today()) return; await agentRun(false); await agList(); }catch(e){} }, 8000);
+}
+Object.assign(window.RF = window.RF || {}, {AG_RUN, agCfg, agentRun, agList, agExecute, agDecide, renderAgent, agentOpenCount});
 
 })();
 </script>

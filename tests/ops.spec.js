@@ -54,7 +54,7 @@ const { chromium } = require('playwright');
     const n1 = await page.evaluate(() => getDocsLocal().filter(d => d.custName === 'Double Tap').length); if(n1 !== 1) throw new Error('docs ' + n1);
   });
   await step('update banner from version.json', async () => {
-    await page.route('**/version.json*', r => r.fulfill({status:200, contentType:'application/json', body:'{"version":"10.5","notes":"test"}'}));
+    await page.route('**/version.json*', r => r.fulfill({status:200, contentType:'application/json', body:'{"version":"10.6","notes":"test"}'}));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(800);
     if(!(await page.isVisible('.rf-update'))) throw new Error('no banner');
   });

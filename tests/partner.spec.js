@@ -41,7 +41,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   // ---- Partner garage
   const P = await mk('http://localhost:8080/partner/index.html', 'PARTNER');
   await step('partner first run → My Business; simple tabs; no Robotik data', async () => {
-    const tabs = await P.$$eval('.tabs button', b => b.filter(x => x.offsetParent).map(x => x.textContent).join('|')); if(tabs.replace(/[🏠📦] /g, '') !== 'Home|Document|Quick Invoice|Records|Stock|Workshop|Money|Send to Robotik Fix|Setup') throw new Error(tabs);
+    const tabs = await P.$$eval('.tabs button', b => b.filter(x => x.offsetParent).map(x => x.textContent).join('|')); if(tabs.replace(/[🏠📦📈👥] /g, '') !== 'Home|Executive|Document|Quick Invoice|Records|Stock|Workshop|Money|Send to Robotik Fix|Setup|People & payroll') throw new Error(tabs);
     if(!(await P.isVisible('#rfBSave'))) throw new Error('my business not shown');
     const st = await P.evaluate(() => [RF.mode, RF.Store.list('doc').length, Object.keys(localStorage).filter(k => k.startsWith('partner:')).length]); if(st[0] !== 'local' || st[1] !== 0 || st[2] < 1) throw new Error(JSON.stringify(st));
   });

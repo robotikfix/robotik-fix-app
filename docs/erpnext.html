@@ -18,7 +18,7 @@
 <h2>No accounting software yet?</h2>
 <p>Robotik Fix can set up ERPNext for the company and look after it: hosting on Frappe Cloud costs about $5–$50 a month depending on size. Robotik Fix creates the site, sets up the company and chart of accounts, connects it to the fleet app and invites the company's accountant. Ask on WhatsApp <b>0803 251 6258</b> or press <i>Ask Robotik Fix to set it up</i> in the app.</p>
 <h2>Connect your own ERPNext</h2>
-<ol><li>In ERPNext, create a user for the app (for example <i>fleet-api@yourcompany.com</i>) with the role <b>Accounts Manager</b>.</li>
+<ol><li>In ERPNext, create a user for the app (for example <i>fleet-api@yourcompany.com</i>) with the roles <b>Accounts Manager, Stock Manager, Item Manager, Sales Manager</b> and <b>Purchase Manager</b> (stock, items, sales and purchase records need the last four).</li>
 <li>Open that user → <b>Settings → API Access → Generate Keys</b>. Copy the API key and the API secret (the secret is shown once).</li>
 <li>In the fleet app, as admin: Reports → Accounting export → <b>ERPNext</b>. Enter the ERPNext address (https://…), the key and the secret, and press Connect.</li>
 <li>Choose the company (if ERPNext has more than one), then choose an ERPNext account for each fleet cost — or press <b>Create fleet accounts in ERPNext</b> to add them under Indirect Expenses.</li>
@@ -63,7 +63,7 @@
 <p><b>Stock check</b> reads ERPNext's stock levels and lists every item and warehouse where they differ from the app; an admin can set the app to ERPNext's figures (recorded as counts in the app, not posted back). Parts are created in ERPNext as stock items; items already created as non-stock items must be changed in ERPNext. Run <code>erpnext-10.4.sql</code> (it includes the v10.3 update).</p>
 <h2>Security</h2>
 <ul><li>The app talks to ERPNext through the Robotik Fleet Cloud, not from phones: the API secret is stored only in the Fleet Cloud, is never sent to phones and is never shown again.</li>
-<li>Give the API user only the Accounts Manager role. To revoke access, regenerate or remove its keys in ERPNext, or press Disconnect in the app.</li>
+<li>Give the API user only these five roles — not System Manager. To revoke access, regenerate or remove its keys in ERPNext, or press Disconnect in the app.</li>
 <li>Only the company admin can connect and change settings; admins and cashiers can post. Drivers and technicians have no access.</li></ul>
 <p class="v">Requires pg_net and pg_cron in the database, and the update for that database: fleet-cloud-9.4.sql (Fleet Cloud), partner-cloud-erpnext.sql (Partner Cloud) or garage-db-erpnext.sql (team database). ERPNext version 14 or later.</p>
 <p class="v" style="margin-top:36px">Robotik Fix Automobile Services Ltd · robotikfix@gmail.com · WhatsApp 0803 251 6258 · <a href="../legal/privacy.html">Privacy policy</a></p></body></html>
