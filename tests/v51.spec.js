@@ -104,5 +104,5 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
     await A.evaluate(() => { RF.setConsent('0803 111 2222', 'opted-out'); }); const c = await A.evaluate(() => RF.consentOf('08031112222')); if(c !== 'opted-out') throw new Error(c);
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

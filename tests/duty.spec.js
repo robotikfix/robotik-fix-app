@@ -81,5 +81,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const r = await F.evaluate(id => RF.validateOdo ? RF.validateOdo(id, 10200, new Date().toISOString().slice(0, 10)) : 'n/a', ids.v); if(r !== 'n/a' && !(r.error && /clock-off/.test(r.error))) throw new Error(JSON.stringify(r));
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

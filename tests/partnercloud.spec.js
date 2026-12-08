@@ -90,5 +90,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     if(!(await R.isVisible('#fcPanel'))) throw new Error('no fleet panel'); if(await R.inputValue('#fcU')) throw new Error('fleet panel shows the partner cloud address');
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  try{ fcProc.kill(); }catch(e){} await browser.close(); process.exit(0);
+  try{ fcProc.kill(); }catch(e){} await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

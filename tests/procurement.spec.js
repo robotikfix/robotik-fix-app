@@ -113,5 +113,5 @@ const DB = 'http://localhost:54321', BASE = process.env.RF_BASE || 'http://local
     if(!us || us.doc.purpose !== 'Material Issue' || us.doc.items[0].qty !== 2) throw new Error(JSON.stringify(us));
   });
   await browser.close();
-  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(0);
+  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(errors.length ? 1 : 0);
 })();

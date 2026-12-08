@@ -78,5 +78,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     await P.evaluate(() => RF.fetchAds()); await P.waitForTimeout(300); if(await P.isVisible('#rfAd')) throw new Error('paused advert still showing');
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

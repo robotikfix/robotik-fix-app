@@ -51,5 +51,5 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
     if(!t.includes('rf-payment-check') || !t.includes('*/15 * * * *') || !t.includes('rf-daily-reminders') || !t.includes('reconcile-payments') || (t.match(/x-cron-secret', '([^']+)'/g) || []).length !== 2) throw new Error(t);
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

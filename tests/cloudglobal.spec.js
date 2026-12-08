@@ -124,5 +124,5 @@ const DB = 'http://localhost:54321';
   await click(A, '#rfTab_team'); await click(A, '[data-seg=team][data-k=users]'); await A.waitForTimeout(500); await A.screenshot({path:__dirname + '/shots/c2-users.png'});
   await click(B, '#tabDocBtn'); await B.screenshot({path:__dirname + '/shots/c3-tech.png'});
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
-  await browser.close(); mock.srv.close(); process.exit(0);
+  await browser.close(); mock.srv.close(); process.exit(errors.length ? 1 : 0);
 })();

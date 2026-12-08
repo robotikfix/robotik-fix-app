@@ -102,5 +102,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const cls = await R.$eval('[data-pcr]', b => b.className); if(!/need-admin/.test(cls)) throw new Error(cls);
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

@@ -284,5 +284,5 @@ const { chromium } = require('playwright');
     if(JSON.stringify(r) !== JSON.stringify([true, 100000, 2, '30000,70000'])) throw new Error(JSON.stringify(r));
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

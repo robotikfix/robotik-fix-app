@@ -122,5 +122,5 @@ const DB = 'http://localhost:54321';
     await openUsers(P); if(!await P.isVisible('#rfNewUser')) throw new Error('no Create user in partner app');
   });
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

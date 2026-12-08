@@ -131,5 +131,5 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   });
   await ctx.close(); await browser.close();
   if(errors.length){ console.log('\nFAILED:\n' + errors.join('\n')); process.exit(1); }
-  console.log('\nAll logistics & licence checks passed.');
+  console.log('All logistics & licence checks passed.'); console.log('NO ERRORS');
 })();

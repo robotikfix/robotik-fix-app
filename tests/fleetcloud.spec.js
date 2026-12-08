@@ -104,5 +104,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     if(!t.includes('in use') || !/2 user\(s\)/.test(t)) throw new Error(t.slice(0, 400));
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  fcProc.kill(); await browser.close(); process.exit(0);
+  fcProc.kill(); await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

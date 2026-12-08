@@ -75,6 +75,6 @@ const { chromium } = require('playwright');
     });
     await ctx.close();
   }
-  console.log(errors.length ? 'FAIL ' + errors.join(' | ') : 'ALL OK');
-  await browser.close();
+  console.log(errors.length ? 'FAIL ' + errors.join(' | ') : 'NO ERRORS');
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

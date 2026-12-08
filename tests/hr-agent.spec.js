@@ -106,5 +106,5 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     if(!/Fleet costs this month/.test(t) || !/Vehicles available/.test(t) || !/AI agent proposals waiting/.test(t)) throw new Error(t.slice(0, 400));
   });
   await browser.close();
-  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(0);
+  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(errors.length ? 1 : 0);
 })();

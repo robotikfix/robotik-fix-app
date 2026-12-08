@@ -193,28 +193,31 @@ const srv = http.createServer((req, res) => {
     if(/^\/rest\/v1\/rpc\/fc_vr_(me|request|act)$/.test(p)){
       const H = t => require('crypto').createHash('sha256').update(String(t || '')).digest('hex'), live = k => [...records.values()].filter(r => r.kind === k && !r.deleted);
       const tok = String(body.p_token || ''), me = tok.length >= 24 && live('fstaff').find(r => r.data.tokenHash === H(tok) && r.data.active !== false);
-      if(!me) return send(res, 400, {message:'This link is not valid any more. Ask your fleet manager for a new one.'});
+      if(me && me.data.tokenExp && me.data.tokenExp < ts()) return send(res, 200, {ok:false, error:'This link has expired. Ask your fleet manager for a new one.'});
+      if(!me) return send(res, 200, {ok:false, error:'This link is not valid any more. Ask your fleet manager for a new one.'});
       const lm = live('fstaff').find(r => r.id === me.data.lineMgrId && r.data.active !== false && r.id !== me.id), put = (id, data) => { const o = records.get(id); records.set(id, {id, kind:'fbook', data:Object.assign(o ? o.data : {}, data, {_rev:(o ? o.rev : 0) + 1}), deleted:false, rev:(o ? o.rev : 0) + 1, updated_at:ts(), updated_by:'link'}); };
       if(p.endsWith('_me')){ const tv = id => { const t = records.get(id); return t ? ((t.data.plate || '') + ' ' + (t.data.model || '')).trim() : null; }, dv = id => { const d = records.get(id); return d ? d.data : {}; };
-        return send(res, 200, {company:fc.fleetName || 'Test fleet', name:me.data.name, dept:me.data.dept || null, canRequest:me.data.canRequest !== false, lineManager:lm ? {name:lm.data.name, phone:lm.data.phone || null} : null,
+        return send(res, 200, {ok:true, company:fc.fleetName || 'Test fleet', tz:fc.tz || 'Africa/Lagos', linkExpires:me.data.tokenExp || null, name:me.data.name, dept:me.data.dept || null, canRequest:me.data.canRequest !== false, lineManager:lm ? {name:lm.data.name, phone:lm.data.phone || null} : null,
           mine:live('fbook').filter(b => b.data.staffId === me.id).sort((a, b) => String(b.data.from).localeCompare(String(a.data.from))).slice(0, 20).map(b => ({id:b.id, no:b.data.no, from:b.data.from, to:b.data.to, status:b.data.status, purpose:b.data.purpose, destination:b.data.destination, note:b.data.note || null, vehicle:tv(b.data.vehicleId), driver:dv(b.data.driverId).name || null, driverPhone:dv(b.data.driverId).phone || null})),
           toApprove:live('fbook').filter(b => b.data.status === 'line' && b.data.lineMgrId === me.id).map(b => ({id:b.id, no:b.data.no, requester:b.data.requester, dept:b.data.dept, from:b.data.from, to:b.data.to, purpose:b.data.purpose, destination:b.data.destination, passengers:b.data.passengers}))}); }
-      if(p.endsWith('_request')){ if(me.data.canRequest === false) return send(res, 400, {message:'Your link is for approving requests only.'});
-        const re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/; if(!re.test(body.p_from || '') || !re.test(body.p_to || '')) return send(res, 400, {message:'Enter the start and end date and time.'});
+      if(p.endsWith('_request')){ if(me.data.canRequest === false) return send(res, 200, {ok:false, error:'Your link is for approving requests only.'});
+        const re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/; if(!re.test(body.p_from || '') || !re.test(body.p_to || '')) return send(res, 200, {ok:false, error:'Enter the start and end date and time.'});
         const f = new Date(body.p_from + ':00Z').getTime() + (body.p_tz || 0) * 6e4, t = new Date(body.p_to + ':00Z').getTime() + (body.p_tz || 0) * 6e4;
-        if(t <= f) return send(res, 400, {message:'The end must be after the start.'}); if(f < Date.now() - 36e5) return send(res, 400, {message:'The start is in the past.'});
-        if(String(body.p_purpose || '').trim().length < 3) return send(res, 400, {message:'Say what the vehicle is for.'});
-        if(live('fbook').filter(b => b.data.staffId === me.id && ['line', 'requested', 'approved'].includes(b.data.status)).length >= 5) return send(res, 400, {message:'You already have 5 open requests.'});
+        if(t <= f) return send(res, 200, {ok:false, error:'The end must be after the start.'}); if(f < Date.now() - 36e5) return send(res, 200, {ok:false, error:'The start is in the past.'});
+        if(String(body.p_purpose || '').trim().length < 3) return send(res, 200, {ok:false, error:'Say what the vehicle is for.'});
+        const dup = live('fbook').find(b => b.data.staffId === me.id && b.data.from === body.p_from && b.data.to === body.p_to && String(b.data.purpose).toLowerCase() === String(body.p_purpose).trim().toLowerCase() && ['line', 'requested', 'approved'].includes(b.data.status));
+        if(dup) return send(res, 200, {ok:true, id:dup.id, status:dup.data.status, duplicate:true});
+        if(live('fbook').filter(b => b.data.staffId === me.id && ['line', 'requested', 'approved'].includes(b.data.status)).length >= 5) return send(res, 200, {ok:false, error:'You already have 5 open requests.'});
         const id = 'vr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), st = lm ? 'line' : 'requested';
         put(id, {no:'BK-' + id.slice(-6).toUpperCase(), status:st, source:'link', staffId:me.id, requester:me.data.name, dept:me.data.dept || null, lineMgrId:lm ? lm.id : null, lineMgr:lm ? lm.data.name : null, from:body.p_from, to:body.p_to, purpose:String(body.p_purpose).trim(), destination:body.p_destination || '', passengers:body.p_passengers || 0, requestedAt:ts(), by:me.data.name});
         return send(res, 200, {ok:true, id, status:st}); }
-      const b = records.get(body.p_id); if(!b || b.kind !== 'fbook' || b.deleted) return send(res, 400, {message:'Request not found.'});
-      if(body.p_action === 'cancel'){ if(b.data.staffId !== me.id) return send(res, 400, {message:'You can only cancel your own requests.'}); if(!['line', 'requested', 'approved'].includes(b.data.status)) return send(res, 400, {message:'This request can no longer be cancelled.'});
+      const b = records.get(body.p_id); if(!b || b.kind !== 'fbook' || b.deleted) return send(res, 200, {ok:false, error:'Request not found.'});
+      if(body.p_action === 'cancel'){ if(b.data.staffId !== me.id) return send(res, 200, {ok:false, error:'You can only cancel your own requests.'}); if(!['line', 'requested', 'approved'].includes(b.data.status)) return send(res, 200, {ok:false, error:'This request can no longer be cancelled.'});
         put(b.id, {status:'cancelled', cancelledAt:ts(), cancelledBy:me.data.name}); return send(res, 200, {ok:true, status:'cancelled'}); }
-      if(['approve', 'decline'].includes(body.p_action)){ if(b.data.lineMgrId !== me.id) return send(res, 400, {message:'Only the line manager can decide on this request.'}); if(b.data.status !== 'line') return send(res, 400, {message:'This request has already been decided.'});
-        if(body.p_action === 'decline' && String(body.p_note || '').trim().length < 2) return send(res, 400, {message:'Give a reason for declining.'});
+      if(['approve', 'decline'].includes(body.p_action)){ if(b.data.lineMgrId !== me.id) return send(res, 200, {ok:false, error:'Only the line manager can decide on this request.'}); if(b.data.status !== 'line') return send(res, 200, {ok:false, error:'This request has already been decided.'});
+        if(body.p_action === 'decline' && String(body.p_note || '').trim().length < 2) return send(res, 200, {ok:false, error:'Give a reason for declining.'});
         const st = body.p_action === 'approve' ? 'requested' : 'declined'; put(b.id, Object.assign({status:st, lineBy:me.data.name, lineAt:ts(), lineDecision:body.p_action, lineNote:body.p_note || ''}, st === 'declined' ? {note:'Line manager: ' + body.p_note} : {})); return send(res, 200, {ok:true, status:st}); }
-      return send(res, 400, {message:'Unknown action.'});
+      return send(res, 200, {ok:false, error:'Unknown action.'});
     }
     if(p === '/rest/v1/rpc/rf_adverts_live'){ const t = new Date().toISOString().slice(0, 10); return send(res, 200, adverts.filter(a => a.active && a.starts <= t && (!a.ends || a.ends >= t) && (a.audience === 'all' || body.p_code)).sort((a, b) => b.priority - a.priority).map(a => ({id:a.id, title:a.title, body:a.body, image:a.image, cta:a.cta, link:a.link, price:a.price, ends:a.ends, updated_at:a.updated_at}))); }
     if(p === '/rest/v1/rpc/rf_advert_hit'){ const a = adverts.find(x => x.id === body.p_id); if(a && a.active){ if(body.p_kind === 'view') a.views++; if(body.p_kind === 'click') a.clicks++; } return send(res, 204); }

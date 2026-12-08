@@ -121,5 +121,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const st = await fcHttp('/__fc'); if(!st.closed || st.records !== 0 || st.users !== 0) throw new Error(JSON.stringify(st));
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); fcProc.kill(); process.exit(0);
+  await browser.close(); fcProc.kill(); process.exit(errors.length ? 1 : 0);
 })();

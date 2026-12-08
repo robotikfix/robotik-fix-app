@@ -169,5 +169,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const k = await F.evaluate(() => [Object.keys(localStorage).includes('fleet:rf3_partner_code'), Object.keys(localStorage).includes('rf3_partner_code')]); if(!k[0] || k[1]) throw new Error(k);
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

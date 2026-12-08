@@ -55,5 +55,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
       if(r[0].length || !r[1]) throw new Error(JSON.stringify(r)); await P.close(); });
   }
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

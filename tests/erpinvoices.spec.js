@@ -89,5 +89,5 @@ const DB = 'http://localhost:54321';
     if(fr.length !== 1 || fr[0].party !== 'Dangote Depot' || fr[0].doc.items[0].rate !== 250000 || fr[0].lines[0].code !== 'AR' || fr[0].ref !== 'FI-77' || fr[0].doc.due_date !== new Date(Date.parse(fr[0].date) + 14 * 864e5).toISOString().slice(0, 10)) throw new Error(JSON.stringify(fr));
   });
   await browser.close();
-  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(0);
+  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); process.exit(errors.length ? 1 : 0);
 })();

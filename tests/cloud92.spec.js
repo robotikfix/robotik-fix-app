@@ -109,5 +109,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     if(!/Sandbox — Acme Fuel/.test(await R.textContent('#fcSbx'))) throw new Error('not listed');
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); fcProc.kill(); process.exit(0);
+  await browser.close(); fcProc.kill(); process.exit(errors.length ? 1 : 0);
 })();

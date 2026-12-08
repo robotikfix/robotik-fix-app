@@ -119,5 +119,5 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
   });
 
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
-  await browser.close(); mock.srv.close(); process.exit(0);
+  await browser.close(); mock.srv.close(); process.exit(errors.length ? 1 : 0);
 })();

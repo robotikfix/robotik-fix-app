@@ -104,6 +104,18 @@ const DB = 'http://localhost:54321';
     if(!(await S.evaluate(() => window.__wa.some(u => /wa\.me\/2348030000001/.test(u))))) throw new Error('line manager not offered on WhatsApp');
     if(!/Waiting for line manager/.test(await S.textContent('#mine'))) throw new Error(await S.textContent('#mine'));
   });
+  await step('request page: tapping send twice keeps one request', async () => {
+    const before = [...mock.records.values()].filter(r => r.kind === 'fbook' && r.data.staffId === 'st_staff').length;
+    await S.evaluate(() => { const d = new Date(Date.now() + 2 * 864e5); d.setHours(9, 0, 0, 0); const z = x => new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+      document.getElementById('from').value = z(d); document.getElementById('to').value = z(new Date(d.getTime() + 8 * 36e5)); });
+    await S.fill('#purpose', 'Client visit at Ikeja'); await S.click('#send'); await S.waitForTimeout(500);
+    const after = [...mock.records.values()].filter(r => r.kind === 'fbook' && r.data.staffId === 'st_staff').length;
+    if(after !== before) throw new Error('duplicate created'); if(!/already sent/.test(await S.textContent('#msg'))) throw new Error(await S.textContent('#msg'));
+  });
+  await step('request page: an expired link says so', async () => {
+    const tkX = 'X'.repeat(30) + 'expired'; mock.records.set('st_x', {id:'st_x', kind:'fstaff', data:{name:'Old', tokenHash:H(tkX), tokenExp:'2020-01-01T00:00:00Z'}, deleted:false, rev:1});
+    const X = await page(tkX, 'EXP'); if(!/expired/.test(await X.textContent('#msg'))) throw new Error(await X.textContent('#msg')); await X.close();
+  });
   await step('request page: an approver-only manager sees no request form and cannot approve someone else\'s staff', async () => {
     const A = await page(tkA, 'APPR'); if(await A.isVisible('#reqCard')) throw new Error('approver-only can request');
     if((await A.textContent('#approve')).trim()) throw new Error('sees another manager\'s approvals'); await A.close();
@@ -148,6 +160,16 @@ const DB = 'http://localhost:54321';
     const c = [...mock.records.values()].filter(r => r.kind === 'fbook' && r.data.status === 'cancelled').length; if(c !== 1) throw new Error('cancelled ' + c);
     await M.reload(); await M.waitForTimeout(500); if((await M.textContent('#approve')).trim()) throw new Error('cancelled request still to approve');
   });
+  await step('links get a 12-month expiry; the admin can set the company time zone', async () => {
+    const r = await F.evaluate(async () => { RF.Cloud.cfg = {url:'http://localhost:54321', key:'x'}; return 1; });
+    await F.evaluate(() => window.showTab('fpool')); await F.waitForTimeout(200); await F.click('[data-seg=va][data-k=staff]'); await F.waitForTimeout(200);
+    if(!/Company time zone: Africa\/Lagos/.test(await view())) throw new Error('no time zone line');
+    await F.click('#vaTz'); await F.waitForTimeout(200); await F.selectOption('#rfF_0', 'Europe/London'); await F.click('#rfMs'); await F.waitForTimeout(300);
+    if(!/Company time zone: Europe\/London/.test(await view())) throw new Error('time zone not saved');
+    await F.evaluate(() => { RF.Cloud.cfg = null; });
+    const s1 = await F.evaluate(() => { const s = RF.Store.list('fstaff').find(x => x.name === 'Ngozi Okafor'); RF.Store.put('fstaff', Object.assign({}, s, {tokenHash:'abc', tokenAt:'2025-01-01T00:00:00Z'})); return 1; });
+    await F.evaluate(() => RF.renderPool()); await F.waitForTimeout(200); if(!/Link expired/.test(await view())) throw new Error('old link not shown as expired');
+  });
   await step('ending an assignment returns the vehicle to operations and keeps the history', async () => {
     await F.evaluate(() => window.showTab('fpool')); await F.waitForTimeout(200); await F.click('[data-seg=va][data-k=asg]'); await F.waitForTimeout(200);
     await F.click('[data-vaasg="' + ids.v3 + '"]'); await F.waitForTimeout(200); await F.click('#rfMx'); await F.waitForTimeout(300);
@@ -156,5 +178,5 @@ const DB = 'http://localhost:54321';
   });
   await S.screenshot({path:__dirname + '/shots/va-request.png', fullPage:true});
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
-  await browser.close(); mock.srv.close(); process.exit(0);
+  await browser.close(); mock.srv.close(); process.exit(errors.length ? 1 : 0);
 })();

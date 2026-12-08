@@ -113,5 +113,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     await R.evaluate(() => document.querySelector('#fcErp details').open = true); await R.fill('#erpHqCode', 'ACME'); await R.fill('#erpHqUrl', 'https://acme2.frappe.cloud'); await R.fill('#erpHqKey', 'k'); await R.fill('#erpHqSec', 's'); await hc(R, '#erpHqGo'); await R.waitForTimeout(800);
     const hq = (await fcHttp('/__fc92')).erpHq; if(!hq || hq.p_code !== 'ACME' || hq.p_key !== REG) throw new Error(JSON.stringify(hq));
   });
-  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); await browser.close(); fcProc.kill(); process.exit(0);
+  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); await browser.close(); fcProc.kill(); process.exit(errors.length ? 1 : 0);
 })();

@@ -122,5 +122,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   });
   await R.screenshot({path:__dirname + '/shots/p-hq-orders.png', fullPage:true});
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
-  await browser.close(); mock.srv.close(); process.exit(0);
+  await browser.close(); mock.srv.close(); process.exit(errors.length ? 1 : 0);
 })();

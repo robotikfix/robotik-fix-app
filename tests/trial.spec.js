@@ -53,5 +53,5 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const r = await F.evaluate(() => [RF.Store.list('truck').map(t => t.plate).join(), RF.Store.list('ffuel').length, RF.Store.list('fincident').length]); if(JSON.stringify(r) !== JSON.stringify(['MY 1', 0, 0])) throw new Error(JSON.stringify(r));
   });
   console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS');
-  await browser.close(); process.exit(0);
+  await browser.close(); process.exit(errors.length ? 1 : 0);
 })();

@@ -54,5 +54,5 @@ const DB = 'http://localhost:54321';
     await click('[data-eben="erpnext"]'); await A.waitForTimeout(700); if(!(await A.$('#ebUrl'))) throw new Error('company 2 should ask for its own connection');
     const n = await A.evaluate(() => RF.erpBookEntries(1).map(e => e.desc).join('|')); if(!/INV-T-002/.test(n) || /INV-T-001/.test(n)) throw new Error(n);
   });
-  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); await browser.close(); process.exit(0);
+  console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'NO ERRORS'); await browser.close(); process.exit(errors.length ? 1 : 0);
 })();
