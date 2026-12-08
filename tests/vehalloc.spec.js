@@ -176,6 +176,40 @@ const DB = 'http://localhost:54321';
     const t = await view(); if(!/No assigned vehicles/.test(t) || !/Earlier assignments[\s\S]*Mr\. Bello/.test(t)) throw new Error(t.slice(0, 400));
     const v = await F.evaluate(id => RF.Store.get('truck', id), ids.v3); if(v.alloc !== 'ops' || v.assignedTo) throw new Error(JSON.stringify(v));
   });
+  // ---------- 10.6.3: company approval rules ----------
+  await step('approval rules: the admin sets two levels and admin-only final approval; the staff list shows the chain', async () => {
+    await F.evaluate(() => { const S0 = RF.Store, ceo = S0.put('fstaff', {name:'Chief Executive', canRequest:true, active:true}), n = S0.list('fstaff').find(x => x.name === 'Ngozi Okafor'); S0.put('fstaff', Object.assign({}, n, {lineMgrId:ceo.id})); });
+    await F.evaluate(() => window.showTab('fpool')); await F.waitForTimeout(200); await F.click('[data-seg=va][data-k=staff]'); await F.waitForTimeout(200);
+    if(!/Approval rules: Line manager first, for staff who have one · final approval by anyone who may approve/.test(await view())) throw new Error('default rules not shown');
+    await F.click('#vaPol'); await F.waitForTimeout(200); await F.selectOption('#rfF_1', '2'); await F.selectOption('#rfF_2', 'admin'); await F.click('#rfMs'); await F.waitForTimeout(300);
+    const t = await view(); if(!/\(2 levels up\) · final approval by admins only/.test(t) || !/Tayo Adeyemi[\s\S]*Approved by: Ngozi Okafor → Chief Executive/.test(t)) throw new Error(t.slice(0, 500));
+    if((await F.evaluate(() => RF.chainOf(RF.Store.list('fstaff').find(x => x.name === 'Tayo Adeyemi')).map(x => x.name).join('>'))) !== 'Ngozi Okafor>Chief Executive') throw new Error('chain');
+  });
+  await step('approval rules: "every request needs a line manager" blocks a request in the app for someone without one', async () => {
+    await F.evaluate(() => RF.Store.saveSetting({fleetVrPolicy:{line:'always', levels:1, final:'approve'}})); await F.evaluate(() => RF.renderPool()); await F.waitForTimeout(200);
+    if(!/Chief Executive[\s\S]*No line manager — cannot request \(company rule\)/.test(await view())) throw new Error((await view()).slice(0, 400));
+    await F.click('[data-seg=va][data-k=req]'); await F.waitForTimeout(200); await F.click('#bkNew'); await F.waitForTimeout(200);
+    const ceo = await F.evaluate(() => RF.Store.list('fstaff').find(x => x.name === 'Chief Executive').id); await F.selectOption('#rfF_0', ceo); await F.fill('#rfF_8', 'Board meeting'); await F.click('#rfMs'); await F.waitForTimeout(300);
+    const tt = await F.evaluate(() => [...document.querySelectorAll('.rf-toast,#rfToast,.toast')].map(e => e.textContent).join(' | '));
+    if(!/every request needs a line manager/.test(tt)) throw new Error('not blocked: ' + tt);
+    if(await F.evaluate(() => RF.Store.list('fbook').some(b => b.purpose === 'Board meeting'))) throw new Error('request saved');
+    await closeM(); await F.evaluate(() => RF.Store.saveSetting({fleetVrPolicy:{line:'staff', levels:1, final:'approve'}}));
+  });
+  await step('request page: with two levels the request goes to the line manager, then to theirs, then the fleet manager', async () => {
+    const tkC = 'C'.repeat(30) + 'ceo0001'; mock.records.set('st_ceo', {id:'st_ceo', kind:'fstaff', data:{name:'Chief Executive', tokenHash:H(tkC)}, deleted:false, rev:1});
+    mock.records.get('st_mgr').data.lineMgrId = 'st_ceo'; mock.fc.vrPolicy = {line:'staff', levels:2, final:'approve'};
+    await S.reload(); await S.waitForTimeout(600); if(!/Ngozi Okafor, then Chief Executive \(line managers, in turn\)/.test(await S.textContent('#flow'))) throw new Error(await S.textContent('#flow'));
+    await S.fill('#purpose', 'Two-level trip'); await S.click('#send'); await S.waitForTimeout(500);
+    await M.reload(); await M.waitForTimeout(600); const a = M.locator('#approve .row', {hasText:'Two-level trip'});
+    if(!/Step 1 of 2/.test(await a.textContent())) throw new Error(await a.textContent()); await a.locator('[data-ok]').click(); await M.waitForTimeout(500);
+    if(!/now goes to Chief Executive/.test(await M.textContent('#msg'))) throw new Error(await M.textContent('#msg'));
+    await S.reload(); await S.waitForTimeout(600);
+    const sm = await S.locator('#mine .row', {hasText:'Two-level trip'}).textContent(); if(!/Waiting for Chief Executive/.test(sm)) throw new Error('staff does not see who it waits for: ' + sm);
+    const C = await page(tkC, 'CEO'); const c = C.locator('#approve .row', {hasText:'Two-level trip'}); if(!/Step 2 of 2/.test(await c.textContent())) throw new Error(await c.textContent());
+    await c.locator('[data-ok]').click(); await C.waitForTimeout(500); if(!/goes to the fleet manager/.test(await C.textContent('#msg'))) throw new Error(await C.textContent('#msg'));
+    const b = [...mock.records.values()].find(r => r.kind === 'fbook' && r.data.purpose === 'Two-level trip'); if(b.data.status !== 'requested' || b.data.lineLog.length !== 2 || b.data.lineDecision !== 'approve') throw new Error(JSON.stringify(b.data));
+    await C.close(); mock.fc.vrPolicy = null; mock.records.get('st_mgr').data.lineMgrId = '';
+  });
   await S.screenshot({path:__dirname + '/shots/va-request.png', fullPage:true});
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'NO ERRORS');
   await browser.close(); mock.srv.close(); process.exit(errors.length ? 1 : 0);

@@ -189,17 +189,19 @@ const srv = http.createServer((req, res) => {
       if(req.method === 'GET') return send(res, 200, porders);
       if(req.method === 'PATCH'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); const id = url.searchParams.get('id').replace('eq.', ''); Object.assign(porders.find(o => o.id === id), body); return send(res, 204); }
     }
-    // v10.6 vehicle request links (mirrors 14-fleet-cloud-vehicle-requests-10.6.sql)
+    // v10.6 vehicle request links (mirrors 14-… and 16-fleet-cloud-hardening-10.6.3.sql: company approval rules, chains of line managers)
     if(/^\/rest\/v1\/rpc\/fc_vr_(me|request|act)$/.test(p)){
       const H = t => require('crypto').createHash('sha256').update(String(t || '')).digest('hex'), live = k => [...records.values()].filter(r => r.kind === k && !r.deleted);
       const tok = String(body.p_token || ''), me = tok.length >= 24 && live('fstaff').find(r => r.data.tokenHash === H(tok) && r.data.active !== false);
       if(me && me.data.tokenExp && me.data.tokenExp < ts()) return send(res, 200, {ok:false, error:'This link has expired. Ask your fleet manager for a new one.'});
       if(!me) return send(res, 200, {ok:false, error:'This link is not valid any more. Ask your fleet manager for a new one.'});
-      const lm = live('fstaff').find(r => r.id === me.data.lineMgrId && r.data.active !== false && r.id !== me.id), put = (id, data) => { const o = records.get(id); records.set(id, {id, kind:'fbook', data:Object.assign(o ? o.data : {}, data, {_rev:(o ? o.rev : 0) + 1}), deleted:false, rev:(o ? o.rev : 0) + 1, updated_at:ts(), updated_by:'link'}); };
+      const pol = Object.assign({line:'staff', levels:1, final:'approve'}, fc.vrPolicy || {});
+      const chainOf = s0 => { const out = []; if(pol.line === 'off') return out; let cur = s0; while(out.length < pol.levels){ const n = live('fstaff').find(r => r.id === cur.data.lineMgrId && r.data.active !== false); if(!n || n.id === s0.id || out.includes(n)) break; out.push(n); cur = n; } return out; };
+      const chain = chainOf(me), lm = chain[0], put = (id, data) => { const o = records.get(id); records.set(id, {id, kind:'fbook', data:Object.assign(o ? o.data : {}, data, {_rev:(o ? o.rev : 0) + 1}), deleted:false, rev:(o ? o.rev : 0) + 1, updated_at:ts(), updated_by:'link'}); };
       if(p.endsWith('_me')){ const tv = id => { const t = records.get(id); return t ? ((t.data.plate || '') + ' ' + (t.data.model || '')).trim() : null; }, dv = id => { const d = records.get(id); return d ? d.data : {}; };
-        return send(res, 200, {ok:true, company:fc.fleetName || 'Test fleet', tz:fc.tz || 'Africa/Lagos', linkExpires:me.data.tokenExp || null, name:me.data.name, dept:me.data.dept || null, canRequest:me.data.canRequest !== false, lineManager:lm ? {name:lm.data.name, phone:lm.data.phone || null} : null,
-          mine:live('fbook').filter(b => b.data.staffId === me.id).sort((a, b) => String(b.data.from).localeCompare(String(a.data.from))).slice(0, 20).map(b => ({id:b.id, no:b.data.no, from:b.data.from, to:b.data.to, status:b.data.status, purpose:b.data.purpose, destination:b.data.destination, note:b.data.note || null, vehicle:tv(b.data.vehicleId), driver:dv(b.data.driverId).name || null, driverPhone:dv(b.data.driverId).phone || null})),
-          toApprove:live('fbook').filter(b => b.data.status === 'line' && b.data.lineMgrId === me.id).map(b => ({id:b.id, no:b.data.no, requester:b.data.requester, dept:b.data.dept, from:b.data.from, to:b.data.to, purpose:b.data.purpose, destination:b.data.destination, passengers:b.data.passengers}))}); }
+        return send(res, 200, {ok:true, company:fc.fleetName || 'Test fleet', tz:fc.tz || 'Africa/Lagos', linkExpires:me.data.tokenExp || null, policy:pol, approvers:chain.map(x => x.data.name), name:me.data.name, dept:me.data.dept || null, canRequest:me.data.canRequest !== false, lineManager:lm ? {name:lm.data.name, phone:lm.data.phone || null} : null,
+          mine:live('fbook').filter(b => b.data.staffId === me.id).sort((a, b) => String(b.data.from).localeCompare(String(a.data.from))).slice(0, 20).map(b => ({id:b.id, no:b.data.no, from:b.data.from, to:b.data.to, status:b.data.status, purpose:b.data.purpose, destination:b.data.destination, note:b.data.note || null, waitingFor:b.data.status === 'line' ? b.data.lineMgr || null : null, vehicle:tv(b.data.vehicleId), driver:dv(b.data.driverId).name || null, driverPhone:dv(b.data.driverId).phone || null})),
+          toApprove:live('fbook').filter(b => b.data.status === 'line' && b.data.lineMgrId === me.id).map(b => ({id:b.id, no:b.data.no, requester:b.data.requester, dept:b.data.dept, from:b.data.from, to:b.data.to, purpose:b.data.purpose, destination:b.data.destination, passengers:b.data.passengers, step:(b.data.lineStep || 0) + 1, steps:Math.max((b.data.approvers || []).length, 1)}))}); }
       if(p.endsWith('_request')){ if(me.data.canRequest === false) return send(res, 200, {ok:false, error:'Your link is for approving requests only.'});
         const re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/; if(!re.test(body.p_from || '') || !re.test(body.p_to || '')) return send(res, 200, {ok:false, error:'Enter the start and end date and time.'});
         const f = new Date(body.p_from + ':00Z').getTime() + (body.p_tz || 0) * 6e4, t = new Date(body.p_to + ':00Z').getTime() + (body.p_tz || 0) * 6e4;
@@ -208,15 +210,18 @@ const srv = http.createServer((req, res) => {
         const dup = live('fbook').find(b => b.data.staffId === me.id && b.data.from === body.p_from && b.data.to === body.p_to && String(b.data.purpose).toLowerCase() === String(body.p_purpose).trim().toLowerCase() && ['line', 'requested', 'approved'].includes(b.data.status));
         if(dup) return send(res, 200, {ok:true, id:dup.id, status:dup.data.status, duplicate:true});
         if(live('fbook').filter(b => b.data.staffId === me.id && ['line', 'requested', 'approved'].includes(b.data.status)).length >= 5) return send(res, 200, {ok:false, error:'You already have 5 open requests.'});
+        if(pol.line === 'always' && !lm) return send(res, 200, {ok:false, error:'Your company needs a line manager to approve every request, and none is set for you. Ask your fleet manager.'});
         const id = 'vr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), st = lm ? 'line' : 'requested';
-        put(id, {no:'BK-' + id.slice(-6).toUpperCase(), status:st, source:'link', staffId:me.id, requester:me.data.name, dept:me.data.dept || null, lineMgrId:lm ? lm.id : null, lineMgr:lm ? lm.data.name : null, from:body.p_from, to:body.p_to, purpose:String(body.p_purpose).trim(), destination:body.p_destination || '', passengers:body.p_passengers || 0, requestedAt:ts(), by:me.data.name});
+        put(id, {no:'BK-' + id.slice(-6).toUpperCase(), status:st, source:'link', staffId:me.id, requester:me.data.name, dept:me.data.dept || null, lineMgrId:lm ? lm.id : null, lineMgr:lm ? lm.data.name : null, approvers:chain.map(x => x.id), lineStep:0, from:body.p_from, to:body.p_to, purpose:String(body.p_purpose).trim(), destination:body.p_destination || '', passengers:body.p_passengers || 0, requestedAt:ts(), by:me.data.name});
         return send(res, 200, {ok:true, id, status:st}); }
       const b = records.get(body.p_id); if(!b || b.kind !== 'fbook' || b.deleted) return send(res, 200, {ok:false, error:'Request not found.'});
       if(body.p_action === 'cancel'){ if(b.data.staffId !== me.id) return send(res, 200, {ok:false, error:'You can only cancel your own requests.'}); if(!['line', 'requested', 'approved'].includes(b.data.status)) return send(res, 200, {ok:false, error:'This request can no longer be cancelled.'});
         put(b.id, {status:'cancelled', cancelledAt:ts(), cancelledBy:me.data.name}); return send(res, 200, {ok:true, status:'cancelled'}); }
       if(['approve', 'decline'].includes(body.p_action)){ if(b.data.lineMgrId !== me.id) return send(res, 200, {ok:false, error:'Only the line manager can decide on this request.'}); if(b.data.status !== 'line') return send(res, 200, {ok:false, error:'This request has already been decided.'});
         if(body.p_action === 'decline' && String(body.p_note || '').trim().length < 2) return send(res, 200, {ok:false, error:'Give a reason for declining.'});
-        const st = body.p_action === 'approve' ? 'requested' : 'declined'; put(b.id, Object.assign({status:st, lineBy:me.data.name, lineAt:ts(), lineDecision:body.p_action, lineNote:body.p_note || ''}, st === 'declined' ? {note:'Line manager: ' + body.p_note} : {})); return send(res, 200, {ok:true, status:st}); }
+        const ap = b.data.approvers || [b.data.lineMgrId], step = b.data.lineStep || 0, entry = {step:step + 1, by:me.data.name, byId:me.id, at:ts(), decision:body.p_action, note:body.p_note || ''}, log = (b.data.lineLog || []).concat([entry]);
+        if(body.p_action === 'approve' && step + 1 < ap.length){ const nx = records.get(ap[step + 1]); put(b.id, {status:'line', lineStep:step + 1, lineMgrId:ap[step + 1], lineMgr:nx ? nx.data.name : '', lineLog:log}); return send(res, 200, {ok:true, status:'line', next:nx ? nx.data.name : ''}); }
+        const st = body.p_action === 'approve' ? 'requested' : 'declined'; put(b.id, Object.assign({status:st, lineBy:me.data.name, lineAt:ts(), lineDecision:body.p_action, lineNote:body.p_note || '', lineLog:log}, st === 'declined' ? {note:'Line manager: ' + body.p_note} : {})); return send(res, 200, {ok:true, status:st}); }
       return send(res, 200, {ok:false, error:'Unknown action.'});
     }
     if(p === '/rest/v1/rpc/rf_adverts_live'){ const t = new Date().toISOString().slice(0, 10); return send(res, 200, adverts.filter(a => a.active && a.starts <= t && (!a.ends || a.ends >= t) && (a.audience === 'all' || body.p_code)).sort((a, b) => b.priority - a.priority).map(a => ({id:a.id, title:a.title, body:a.body, image:a.image, cta:a.cta, link:a.link, price:a.price, ends:a.ends, updated_at:a.updated_at}))); }
@@ -240,6 +245,11 @@ const srv = http.createServer((req, res) => {
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); body.forEach(r => pub.set(r.key, r)); return send(res, 201); }
     }
     if(p.startsWith('/rest/') && !u) return send(res, 401, {message:'JWT invalid'});
+    if(p === '/rest/v1/rpc/fc_vr_policy') return send(res, 200, Object.assign({line:'staff', levels:1, final:'approve'}, fc.vrPolicy || {}, {tz:fc.tz || 'Africa/Lagos'}));
+    if(p === '/rest/v1/rpc/fc_vr_policy_set'){ if(role(u) !== 'admin') return send(res, 400, {message:'Only an admin can change the approval rules.', code:'P0001'});
+      const v = {line:(body.p || {}).line || 'staff', levels:Number((body.p || {}).levels) || 1, final:(body.p || {}).final || 'approve'};
+      if(!['staff', 'always', 'off'].includes(v.line) || !(v.levels >= 1 && v.levels <= 3) || !['approve', 'admin'].includes(v.final)) return send(res, 400, {message:'Approval rules not valid', code:'P0001'});
+      fc.vrPolicy = v; return send(res, 200, v); }
     if(p === '/rest/v1/rpc/rf_next_number'){ if(!role(u)) return send(res, 400, {message:'Not an approved staff member'});
       const cur = counters.get(body.p_key); const v = Math.max(cur || 0, body.p_min || 1); counters.set(body.p_key, v + 1); return send(res, 200, v); }
     if(p === '/rest/v1/rf_adverts'){ if(!['admin','cashier'].includes(role(u))) return send(res, 403, {message:'denied'}); const idq = (url.searchParams.get('id') || '').replace('eq.', '');
@@ -286,4 +296,4 @@ const srv = http.createServer((req, res) => {
 });
 srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
 const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
-module.exports = {pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
+module.exports = {fc, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};

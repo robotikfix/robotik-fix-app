@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '10.6';
+const RF_VERSION = '10.6.3';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -15261,7 +15261,7 @@ if(FLEET){
 Object.assign(window.RF = window.RF || {}, {AG_RUN, agCfg, agentRun, agList, agExecute, agDecide, renderAgent, agentOpenCount});
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
-/* ===================== FLEET MANAGER v10.6: vehicle allocation =====================
+/* ===================== FLEET MANAGER v10.6: vehicle allocation (10.6.3: company approval rules) =====================
    The Bookings tab becomes "Vehicle allocation", in four parts:
    • Requests — as before, plus requests waiting for a line manager. Requests come from the app or from an
      entitled staff member's personal request link (fleet/request.html): line manager first, then fleet manager.
@@ -15304,18 +15304,59 @@ if(FLEET){
     const s = fsGet(id); if(!s) return;
     if(!linkOk()){ toast('Request links work once the app is connected to the Fleet Cloud (Setup → Sync).', true); return; }
     if(s.tokenHash && !(await askConfirm('Make a new link for ' + s.name + '? The old link stops working.'))) return;
-    const tok = vrToken(); Store.put('fstaff', Object.assign({}, s, {tokenHash:await sha256Hex(tok), tokenAt:nowIso(), tokenBy:myName() || ''}));
+    const tok = vrToken(), exp = new Date(Date.now() + 365 * 864e5).toISOString();
+    Store.put('fstaff', Object.assign({}, s, {tokenHash:await sha256Hex(tok), tokenAt:nowIso(), tokenExp:exp, tokenBy:myName() || ''}));
     try{ await Cloud.flush(); }catch(e){}
     const link = vrLink(tok), msg = `Hello ${s.name}, this is your personal link for requesting a vehicle from ${brandVals().biz || 'the fleet'}. Keep it private:\n${link}`;
     const box = modal(`<h3>🔗 Request link for ${esc(s.name)}</h3>
-      <p class="rf-note">Send it only to ${esc(s.name)}. Anyone with this link can request vehicles in their name${fsList().some(x => x.lineMgrId === s.id) ? ' and decide on the requests of the staff who report to them' : ''}. It is shown only now — if it is lost, make a new one.</p>
+      <p class="rf-note">Send it only to ${esc(s.name)}. Anyone with this link can request vehicles in their name${fsList().some(x => x.lineMgrId === s.id) ? ' and decide on the requests of the staff who report to them' : ''}. It works for 12 months (until ${esc(fmtDate(exp.slice(0, 10)))}) and is shown only now — if it is lost, make a new one.</p>
       <textarea id="vrL" rows="4" readonly style="width:100%;font-size:12px">${esc(link)}</textarea>
       <div class="rf-tools"><button class="rf-btn green" id="vrWa">Send on WhatsApp</button><button class="rf-btn grey" id="vrCp">Copy</button><button class="rf-btn grey" id="vrX">Close</button></div>`);
     box.querySelector('#vrWa').onclick = () => openWhatsApp(s.phone || '', msg);
     box.querySelector('#vrCp').onclick = async () => { try{ await navigator.clipboard.writeText(link); toast('Link copied.'); }catch(e){ box.querySelector('#vrL').select(); document.execCommand('copy'); toast('Link copied.'); } };
     box.querySelector('#vrX').onclick = closeModal;
   }
-  function stopLink(id){ const s = fsGet(id); if(!s) return; Store.put('fstaff', Object.assign({}, s, {tokenHash:'', tokenAt:''})); toast('Link switched off.'); renderPool(); }
+  function stopLink(id){ const s = fsGet(id); if(!s) return; Store.put('fstaff', Object.assign({}, s, {tokenHash:'', tokenAt:'', tokenExp:''})); toast('Link switched off.'); renderPool(); }
+  const linkExp = s => s.tokenExp || (s.tokenAt ? new Date(new Date(s.tokenAt).getTime() + 365 * 864e5).toISOString() : '');
+  const linkState = s => !fsActive(s) ? ['Inactive', 'grey'] : !s.tokenHash ? ['No link yet', 'amber'] : linkExp(s) && linkExp(s) < nowIso() ? ['Link expired', 'red'] : ['Link sent', 'green'];
+  const orgTz = () => Store.setting().fleetTz || 'Africa/Lagos';
+  async function editTz(){
+    if(!can('admin')){ toast('Only an admin can change the time zone.', true); return; }
+    let zones = []; try{ zones = Intl.supportedValuesOf('timeZone'); }catch(e){ zones = ['Africa/Lagos', 'Africa/Accra', 'Africa/Nairobi', 'Africa/Johannesburg', 'Europe/London', 'UTC']; }
+    formModal('Company time zone', [{k:'tz', label:'Time zone for bookings and request links', type:'select', opts:zones.map(z => [z, z.replace(/_/g, ' ')])}], {tz:orgTz()},
+      async v => { if(linkOk()){ try{ await Cloud.rest('POST', 'rpc/fc_tz_set', {p_tz:v.tz}); }catch(e){ throw new Error('Not saved in the Fleet Cloud: ' + e.message); } }
+        Store.saveSetting({fleetTz:v.tz}); toast('Time zone: ' + v.tz + '.'); renderPool(); });
+  }
+
+  /* ---------- 10.6.3: company approval rules (the Fleet Cloud enforces them; the app mirrors them) ---------- */
+  const POL_D = {line:'staff', levels:1, final:'approve'};
+  const orgPolicy = () => Object.assign({}, POL_D, Store.setting().fleetVrPolicy || {});
+  const POL_LINE = {staff:'Line manager first, for staff who have one', always:'Every request needs a line manager', off:'No line manager step'};
+  const polText = p => POL_LINE[p.line] + (p.line !== 'off' && p.levels > 1 ? ' (' + p.levels + ' levels up)' : '') + ' · final approval by ' + (p.final === 'admin' ? 'admins only' : 'anyone who may approve');
+  function chainOf(s, pol){   // the same chain the Fleet Cloud works out: line managers up to the number of levels, active only, no loops
+    const p = pol || orgPolicy(), out = []; if(!s || p.line === 'off') return out; let cur = s;
+    while(out.length < p.levels){ const lm = fsGet(cur.lineMgrId); if(!lm || !fsActive(lm) || lm.id === s.id || out.some(x => x.id === lm.id)) break; out.push(lm); cur = lm; }
+    return out;
+  }
+  let polFetched = 0;
+  async function refreshPolicy(){
+    if(!linkOk() || Date.now() - polFetched < 6e4) return; polFetched = Date.now();
+    try{ const p = await Cloud.rest('POST', 'rpc/fc_vr_policy', {}); if(p && p.line){ const cur = Store.setting();
+      const np = {line:p.line, levels:Number(p.levels) || 1, final:p.final};
+      if(JSON.stringify(cur.fleetVrPolicy || {}) !== JSON.stringify(np) || (p.tz && p.tz !== cur.fleetTz)){ Store.saveSetting(Object.assign({fleetVrPolicy:np}, p.tz ? {fleetTz:p.tz} : {})); if(vaSeg === 'staff') renderPool(); } } }catch(e){}
+  }
+  function editPolicy(){
+    if(!can('admin')){ toast('Only an admin can change the approval rules.', true); return; }
+    const p = orgPolicy();
+    formModal('Approval rules for vehicle requests', [
+      {k:'line', label:'Line manager step', type:'select', opts:Object.keys(POL_LINE).map(k => [k, POL_LINE[k]])},
+      {k:'levels', label:'Line managers who approve in turn', type:'select', opts:[['1', '1 — the line manager'], ['2', '2 — the line manager, then theirs'], ['3', '3 levels']], half:true},
+      {k:'final', label:'Final approval by', type:'select', opts:[['approve', 'Anyone whose role may approve'], ['admin', 'Admins only']], half:true}],
+      {line:p.line, levels:String(p.levels), final:p.final},
+      async v => { const np = {line:v.line, levels:Number(v.levels) || 1, final:v.final};
+        if(linkOk()){ try{ await Cloud.rest('POST', 'rpc/fc_vr_policy_set', {p:np}); }catch(e){ throw new Error('Not saved in the Fleet Cloud: ' + e.message); } }
+        Store.saveSetting({fleetVrPolicy:np}); toast('Approval rules saved.'); vaSeg = 'staff'; renderPool(); });
+  }
 
   /* ---------- entitled staff ---------- */
   function editStaff(id){
@@ -15328,6 +15369,7 @@ if(FLEET){
       {k:'canRequest', label:'May request vehicles (untick for a manager who only approves)', type:'check'},
       {k:'active', label:'Active (untick when the person leaves — the link stops working)', type:'check'}], s,
       v => { if(v.phone && !/^[+0-9 ()-]{7,20}$/.test(v.phone)) throw new Error('Check the phone number.');
+        if(id && v.lineMgrId){ let c = fsGet(v.lineMgrId), i = 0; while(c && i++ < 50){ if(c.id === id) throw new Error('That would make a loop of line managers.'); c = fsGet(c.lineMgrId); } }
         const r = Store.put('fstaff', Object.assign({}, s, v)); toast(id ? 'Saved.' : 'Added. Tap “Send link” to give ' + v.name + ' their request link.'); vaSeg = 'staff'; renderPool(); return r; },
       id && can('admin') ? {label:'Delete', fn:async () => { if(!(await askConfirm('Delete ' + s.name + '? Their link stops working.'))) return false; Store.remove('fstaff', id); renderPool(); }} : null);
   }
@@ -15335,9 +15377,12 @@ if(FLEET){
     const L = fsList();
     return `<p class="rf-note">The people who may request a vehicle. Each gets a private request link (no app or password needed): their line manager approves first, then the fleet manager allocates a vehicle and driver.${linkOk() ? '' : ' <b>Connect the app to the Fleet Cloud to send links.</b>'}</p>
       <div class="rf-tools"><button class="rf-btn green" id="vaStNew">＋ Add staff member</button></div>
-      ${L.map(s => { const lm = fsGet(s.lineMgrId);
-        return `<div class="rf-row"><div class="t"><span><b>${esc(s.name)}</b>${s.grade ? ' · ' + esc(s.grade) : ''}${s.dept ? ' · ' + esc(s.dept) : ''}</span><span class="rf-badge ${!fsActive(s) ? 'grey' : s.tokenHash ? 'green' : 'amber'}">${!fsActive(s) ? 'Inactive' : s.tokenHash ? 'Link sent' : 'No link yet'}</span></div>
-          <div class="m">${lm ? 'Line manager: ' + esc(lm.name) : 'No line manager'}${s.canRequest === false ? ' · approves only' : ''}${s.phone ? ' · ' + esc(s.phone) : ''}</div>
+      <p class="rf-note">Company time zone: <b>${esc(orgTz())}</b>${can('admin') ? ' · <a href="#" id="vaTz">Change</a>' : ''}</p>
+      <p class="rf-note">Approval rules: <b>${esc(polText(orgPolicy()))}</b>${can('admin') ? ' · <a href="#" id="vaPol">Change</a>' : ''}</p>
+      ${L.map(s => { const lm = fsGet(s.lineMgrId), ls = linkState(s);
+        const ch = chainOf(s);
+        return `<div class="rf-row"><div class="t"><span><b>${esc(s.name)}</b>${s.grade ? ' · ' + esc(s.grade) : ''}${s.dept ? ' · ' + esc(s.dept) : ''}</span><span class="rf-badge ${ls[1]}">${ls[0]}</span></div>
+          <div class="m">${ch.length > 1 ? 'Approved by: ' + ch.map(x => esc(x.name)).join(' → ') : lm ? 'Line manager: ' + esc(lm.name) + (orgPolicy().line === 'off' ? ' (not asked — rule)' : '') : orgPolicy().line === 'always' && s.canRequest !== false ? '<span style="color:#b00">No line manager — cannot request (company rule)</span>' : 'No line manager'}${s.canRequest === false ? ' · approves only' : ''}${s.phone ? ' · ' + esc(s.phone) : ''}${s.tokenHash && linkExp(s) ? ' · link until ' + esc(fmtDate(linkExp(s).slice(0, 10))) : ''}</div>
           <div class="acts"><button class="rf-btn grey" data-vast="${esc(s.id)}">Edit</button>${fsActive(s) ? `<button class="rf-btn green" data-valink="${esc(s.id)}">${s.tokenHash ? 'New link' : 'Send link'}</button>` : ''}${s.tokenHash ? `<button class="rf-btn grey" data-vaoff="${esc(s.id)}">Switch link off</button>` : ''}</div></div>`; }).join('') || '<p class="rf-note">No one yet.</p>'}`;
   }
 
@@ -15396,7 +15441,8 @@ if(FLEET){
           if(new Date(v.to) <= new Date(v.from)) throw new Error('The end must be after the start.'); if(new Date(v.from) < new Date(Date.now() - 36e5)) throw new Error('The start is in the past.');
           if(v.vehicleId){ const c = bookOverlap(v, v.vehicleId); if(c.length) throw new Error(fvShort(fv(v.vehicleId)) + ' is already booked then (' + c.map(x => x.requester).join(', ') + ').'); if(isGrounded(v.vehicleId)) throw new Error('That vehicle is grounded.'); }
           if(v.vehicleId && v.driverId){ const a = driverAccess(v.driverId, v.vehicleId); if(a.block.length) throw new Error(a.block[0] + '.'); }
-          const lm = s && fsGet(s.lineMgrId), line = !!(lm && fsActive(lm));
+          const ch = s ? chainOf(s) : [], lm = ch[0], line = !!lm;
+          if(s && !line && orgPolicy().line === 'always') throw new Error('Company rule: every request needs a line manager. Set one for ' + s.name + ' first (Staff).');
           Store.put('fbook', Object.assign({}, v, {requester:name, staffId:s ? s.id : '', dept:s ? s.dept || '' : '', lineMgrId:line ? lm.id : '', lineMgr:line ? lm.name : '',
             no:'BK-' + Date.now().toString(36).toUpperCase().slice(-6), status:line ? 'line' : 'requested', requestedAt:nowIso(), by:myName() || ''}));
           toast(line ? 'Request sent to ' + lm.name + ' (line manager) first.' : 'Request sent for approval.'); vaSeg = 'req'; renderPool(); });
@@ -15404,7 +15450,11 @@ if(FLEET){
     const r = orig.apply(this, arguments); const b = id && Store.get('fbook', id); const box = document.querySelector('#rfModal .box');
     if(b && box){
       const info = [];
-      if(b.status === 'line') info.push(`Waiting for <b>${esc(b.lineMgr || 'the line manager')}</b> to approve with their request link. The fleet manager decides after that.`);
+      const steps = Array.isArray(b.approvers) ? b.approvers.length : 0;
+      if(b.status === 'line') info.push(`Waiting for <b>${esc(b.lineMgr || 'the line manager')}</b>${steps > 1 ? ' (step ' + ((Number(b.lineStep) || 0) + 1) + ' of ' + steps + ')' : ''} to approve with their request link. The fleet manager decides after that.`);
+      (b.lineLog || []).filter(x => x && x.step && (b.lineLog.length > 1 || b.status === 'line')).forEach(x => info.push(`Step ${esc(x.step)}: <b>${esc(x.by || '')}</b> ${x.decision === 'decline' ? 'declined' : 'approved'} on ${esc(fmtDate(String(x.at || '').slice(0, 10)))}${x.note ? ' — ' + esc(x.note) : ''}.`));
+      if(b.status === 'requested' && orgPolicy().final === 'admin' && !can('admin')){ const ab = box.querySelector('#bkApp'); if(ab){ ab.remove(); info.push('Company rule: only an admin gives the final approval.'); } }
+      if(b.approvedBy && ['approved', 'out', 'returned', 'declined'].includes(b.status)) info.push(`${b.status === 'declined' ? 'Declined' : 'Approved'} by <b>${esc(b.approvedBy)}</b>${b.approvedAt ? ' on ' + esc(fmtDate(String(b.approvedAt).slice(0, 10))) : ''}.`);
       if(b.lineBy) info.push(`Line manager <b>${esc(b.lineBy)}</b> ${b.lineDecision === 'decline' ? 'declined' : 'approved'} on ${esc(fmtDate(String(b.lineAt || '').slice(0, 10)))}${b.lineNote ? ' — ' + esc(b.lineNote) : ''}.`);
       if(b.source === 'link') info.push('Requested with the personal request link.');
       const tools = box.querySelector('.rf-tools');
@@ -15440,6 +15490,9 @@ if(FLEET){
     const card = v.querySelector('.card'); if(card) card.querySelector('h2').insertAdjacentHTML('afterend', seg('va', segs, vaSeg));
     bind(v, '[data-seg=va]', 'click', el => { vaSeg = el.dataset.k; renderPool(); });
     if($('vaStNew')) $('vaStNew').onclick = () => editStaff();
+    if($('vaTz')) $('vaTz').onclick = e => { e.preventDefault(); editTz(); };
+    if($('vaPol')) $('vaPol').onclick = e => { e.preventDefault(); editPolicy(); };
+    refreshPolicy();
     bind(v, '[data-vast]', 'click', el => editStaff(el.dataset.vast));
     bind(v, '[data-valink]', 'click', el => sendLink(el.dataset.valink));
     bind(v, '[data-vaoff]', 'click', el => stopLink(el.dataset.vaoff));
@@ -15464,7 +15517,7 @@ if(FLEET){
       if(old.length && can('cashier')) out.push({sev:3, icon:'🚗', text:`${old.length} vehicle request(s) waiting more than a day for a line manager (${[...new Set(old.map(b => b.lineMgr))].join(', ')})`, act:'pool'});
     }catch(e){} return out; })(fleetAlerts);
 
-  Object.assign(window.RF = window.RF || {}, {editStaff, sendLink, assignVehicle, setAlloc, vrLink, allocOf, editBooking, renderPool, poolVehicles});
+  Object.assign(window.RF = window.RF || {}, {editTz, editPolicy, orgPolicy, chainOf, editStaff, sendLink, assignVehicle, setAlloc, vrLink, allocOf, editBooking, renderPool, poolVehicles});
 }
 
 })();

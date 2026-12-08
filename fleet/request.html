@@ -71,13 +71,17 @@
     $('who').textContent = me.name + (me.dept ? ' · ' + me.dept : '');
     var A = me.toApprove || [];
     $('approve').innerHTML = A.length ? '<div class="card"><h2>WAITING FOR YOUR APPROVAL (' + A.length + ')</h2>' + A.map(function(b){
-      return '<div class="row"><div class="t"><span><b>' + esc(b.requester) + '</b>' + (b.dept ? ' · ' + esc(b.dept) : '') + '</span></div>' +
+      return '<div class="row"><div class="t"><span><b>' + esc(b.requester) + '</b>' + (b.dept ? ' · ' + esc(b.dept) : '') + '</span>' + (b.steps > 1 ? '<span class="b line">Step ' + esc(b.step) + ' of ' + esc(b.steps) + '</span>' : '') + '</div>' +
         '<div class="m">' + esc(when(b.from)) + ' – ' + esc(when(b.to)) + '</div><div class="m">' + esc(b.purpose || '') + (b.destination ? ' · to ' + esc(b.destination) : '') + (b.passengers ? ' · ' + esc(b.passengers) + ' passenger(s)' : '') + '</div>' +
         '<div class="acts"><button class="go" style="width:auto;margin:0" data-ok="' + esc(b.id) + '">✓ Approve</button><button class="no" data-no="' + esc(b.id) + '">Decline</button></div></div>'; }).join('') + '</div>' : '';
     $('reqCard').hidden = !me.canRequest;
     var tzNote = '';
     try{ var mine = Intl.DateTimeFormat().resolvedOptions().timeZone; if(me.tz && mine && mine !== me.tz) tzNote = ' Times are ' + me.tz.split('/').pop().replace(/_/g, ' ') + ' time (' + me.tz + '), the company\'s time zone.'; }catch(e){}
-    $('flow').textContent = (me.lineManager ? 'Your line manager, ' + me.lineManager.name + ', approves first; then the fleet manager allocates a vehicle and driver.' : 'The fleet manager approves and allocates a vehicle and driver.') + tzNote;
+    var ap = me.approvers || (me.lineManager ? [me.lineManager.name] : []), fin = me.policy && me.policy.final === 'admin' ? 'an admin' : 'the fleet manager';
+    $('flow').textContent = (me.policy && me.policy.line === 'always' && !ap.length ? 'Your company needs a line manager to approve every request, and none is set for you yet — ask your fleet manager. '
+      : ap.length > 1 ? 'Your request goes to ' + ap.join(', then ') + ' (line managers, in turn); then ' + fin + ' allocates a vehicle and driver. '
+      : ap.length ? 'Your line manager, ' + ap[0] + ', approves first; then ' + fin + ' allocates a vehicle and driver. '
+      : 'The fleet manager approves and allocates a vehicle and driver. ') + tzNote;
     var ex = me.linkExpires ? new Date(me.linkExpires) : null;
     $('exp').textContent = ex && !isNaN(ex) ? 'This link works until ' + ex.toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}) + '.' : '';
     var M = me.mine || [];
@@ -88,14 +92,15 @@
         '<div class="m">until ' + esc(when(b.to)) + ' · ' + esc(b.purpose || '') + (b.destination ? ' · to ' + esc(b.destination) : '') + '</div>' +
         (b.vehicle && ['approved', 'out', 'returned'].indexOf(b.status) >= 0 ? '<div class="m">🚗 <b>' + esc(b.vehicle) + '</b>' + (b.driver ? ' · driver ' + esc(b.driver) + (b.driverPhone ? ' (<a href="tel:' + esc(b.driverPhone) + '">' + esc(b.driverPhone) + '</a>)' : '') : '') + '</div>' : '') +
         (b.note && b.status === 'declined' ? '<div class="m">' + esc(b.note) + '</div>' : '') +
-        (open ? '<div class="acts">' + (b.status === 'line' && me.lineManager && me.lineManager.phone ? '<button data-remind="1">Remind ' + esc(me.lineManager.name.split(' ')[0]) + ' on WhatsApp</button>' : '') + '<button class="no" data-cancel="' + esc(b.id) + '">Cancel</button></div>' : '') + '</div>'; }).join('') || '<p class="m">No requests yet.</p>';
+        (b.status === 'line' && b.waitingFor ? '<div class="m">Waiting for ' + esc(b.waitingFor) + '</div>' : '') +
+        (open ? '<div class="acts">' + (b.status === 'line' && me.lineManager && me.lineManager.phone && (!b.waitingFor || b.waitingFor === me.lineManager.name) ? '<button data-remind="1">Remind ' + esc(me.lineManager.name.split(' ')[0]) + ' on WhatsApp</button>' : '') + '<button class="no" data-cancel="' + esc(b.id) + '">Cancel</button></div>' : '') + '</div>'; }).join('') || '<p class="m">No requests yet.</p>';
   }
   function load(){ return rpc('fc_vr_me').then(function(j){ me = j; render(); }, function(e){ $('who').textContent = ''; show(e.message); }); }
   function busy(btn, p){ btn.disabled = true; return p.then(function(x){ btn.disabled = false; return x; }, function(e){ btn.disabled = false; show(e.message); }); }
 
   document.addEventListener('click', function(e){
     var el = e.target.closest('button'); if(!el) return;
-    if(el.dataset.ok) busy(el, rpc('fc_vr_act', {p_id:el.dataset.ok, p_action:'approve'}).then(function(){ show('Approved — it now goes to the fleet manager.', true); return load(); }));
+    if(el.dataset.ok) busy(el, rpc('fc_vr_act', {p_id:el.dataset.ok, p_action:'approve'}).then(function(r){ show(r && r.status === 'line' && r.next ? 'Approved — it now goes to ' + r.next + ' (the next line manager).' : 'Approved — it now goes to the fleet manager.', true); return load(); }));
     if(el.dataset.no){ var why = prompt('Reason for declining (the requester sees it):', ''); if(why === null) return;
       busy(el, rpc('fc_vr_act', {p_id:el.dataset.no, p_action:'decline', p_note:why}).then(function(){ show('Declined.', true); return load(); })); }
     if(el.dataset.cancel){ if(!confirm('Cancel this request?')) return; busy(el, rpc('fc_vr_act', {p_id:el.dataset.cancel, p_action:'cancel'}).then(function(){ show('Request cancelled.', true); return load(); })); }
@@ -108,9 +113,9 @@
     if(pu.length < 3){ show('Say what the vehicle is for.'); return; }
     busy($('send'), rpc('fc_vr_request', {p_from:f, p_to:t, p_purpose:pu, p_destination:$('dest').value.trim() || null, p_passengers:parseInt($('pax').value, 10) || null, p_tz:new Date(f).getTimezoneOffset()})
       .then(function(r){ $('purpose').value = ''; $('dest').value = ''; $('pax').value = '';
-        show(r.duplicate ? 'This request was already sent — it is in My requests.' : r.status === 'line' ? 'Request sent. ' + me.lineManager.name + ' (your line manager) approves first.' : 'Request sent to the fleet manager.', true);
+        show(r.duplicate ? 'This request was already sent — it is in My requests.' : r.status === 'line' ? 'Request sent. ' + (me.lineManager ? me.lineManager.name : 'Your line manager') + ' (your line manager) approves first.' : 'Request sent to the fleet manager.', true);
         if(r.duplicate) return load();
-        if(r.status === 'line' && me.lineManager.phone && confirm('Let ' + me.lineManager.name + ' know on WhatsApp?')) wa(me.lineManager.phone, 'Hello ' + me.lineManager.name + ', I have requested a vehicle for ' + when(f) + ' (' + pu + '). Please approve it in your vehicle request link. Thank you — ' + me.name);
+        if(r.status === 'line' && me.lineManager && me.lineManager.phone && confirm('Let ' + me.lineManager.name + ' know on WhatsApp?')) wa(me.lineManager.phone, 'Hello ' + me.lineManager.name + ', I have requested a vehicle for ' + when(f) + ' (' + pu + '). Please approve it in your vehicle request link. Thank you — ' + me.name);
         return load(); }));
   };
   var now = new Date(Date.now() + 36e5); now.setMinutes(0, 0, 0); $('from').value = local(now); $('to').value = local(new Date(now.getTime() + 4 * 36e5));

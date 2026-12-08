@@ -33,4 +33,12 @@
 <li><b>Time zone:</b> each company has its own time zone (Vehicle allocation → Staff); booking times are kept in that zone and in UTC.</li>
 <li>Database scripts: each checks it is on the right database and runs as one transaction; a complete install script for the team database; new tests for payments and ERPNext postings; a 1,500-user load test.</li>
 <li>Automatic tests: a test passes only if it finishes cleanly and reports no errors.</li></ul>
+<h2>7. 10.6.3 (8 December 2026) — stabilisation</h2>
+<ul><li><b>Company approval rules</b> (Vehicle allocation → Staff → Approval rules, admins): line manager first for staff who have one, for every request, or never; up to 3 line managers in turn; final approval by anyone who may approve, or admins only. Each company keeps its own rules.</li>
+<li><b>Approvals recorded by the Fleet Cloud:</b> who approved and when, the line managers and the link source are written by the database, not the phone; a booking only moves along the allowed steps (requested → approved → out → returned). Fixed: approving in the app after the line manager had approved was refused.</li>
+<li><b>Booking times</b> keep their UTC time when the company time zone changes later.</li>
+<li><b>Every request link ends</b> (12 months at most); old links without a date get 30 days.</li>
+<li><b>Limits</b> on request links hold even when many attempts arrive at once.</li>
+<li><b>Databases:</b> each knows what it is (team database, Fleet Cloud or Partner Cloud) and on which server — scripts stop on the wrong one; new functions start closed to visitors; a privilege check shows what visitors could reach; request links 40× faster on large Fleet Clouds.</li>
+<li>Tested: simultaneous allocations over real database connections, 3.9 million records, a 30-minute load run, crash recovery and restore, and all browser tests.</li></ul>
 </body></html>

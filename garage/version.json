@@ -1,1 +1,1 @@
-{"version": "10.6.2", "notes": "v10.6.2: vehicle allocation made safe \u2014 no double bookings, approval order enforced, no duplicate requests, link expiry and limits, company time zone; stricter automatic tests. v10.6: Vehicle allocation, faster start-up and database reading."}
+{"version": "10.6.3", "notes": "v10.6.3: company approval rules for vehicle requests (line managers in turn, admins-only final approval), approvals recorded by the Fleet Cloud, booking times kept in UTC, every request link ends, faster at scale."}
