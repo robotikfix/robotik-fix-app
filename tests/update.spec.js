@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     await page.goto(base); await page.waitForTimeout(1500);
     await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(300);
     const openSetup = async () => { if(await page.$('#rfLanding.on .lc')) await page.click('#rfLanding.on .lc'); await page.evaluate(() => window.showTab('sync')); await page.waitForTimeout(500); };
-    await step('button shows version', async () => { await openSetup(); const t = await page.textContent('#rfHardUpd + span'); if(!/10\.6/.test(t)) throw new Error(t); });
+    await step('button shows version', async () => { await openSetup(); const t = await page.textContent('#rfHardUpd + span'); if(!/10\.6\.1/.test(t)) throw new Error(t); });
     await step('same version → says newest, no reload', async () => {
       await page.evaluate(() => window.__mark = 1); await page.click('#rfHardUpd'); await page.waitForTimeout(1500);
       if(!(await page.evaluate(() => window.__mark))) throw new Error('reloaded');
