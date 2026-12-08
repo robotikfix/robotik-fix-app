@@ -87,7 +87,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
   });
   await step('own offline copy and install name', async () => {
     const m = await (await G.request.get('http://localhost:8080/fleet-global/manifest.webmanifest')).json(); if(m.name !== 'Robotik Fleet Manager' || /Robotik Fix/.test(m.description)) throw new Error(JSON.stringify(m));
-    const sw = await (await G.request.get('http://localhost:8080/fleet-global/sw.js')).text(); if(!/robotik-fleetg-v10-5/.test(sw)) throw new Error('cache name');
+    const sw = await (await G.request.get('http://localhost:8080/fleet-global/sw.js')).text(); if(!/robotik-fleetg-v10-6/.test(sw)) throw new Error('cache name');
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
   await browser.close(); process.exit(errors.length ? 1 : 0);

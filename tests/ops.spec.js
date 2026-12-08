@@ -54,7 +54,7 @@ const { chromium } = require('playwright');
     const n1 = await page.evaluate(() => getDocsLocal().filter(d => d.custName === 'Double Tap').length); if(n1 !== 1) throw new Error('docs ' + n1);
   });
   await step('update banner from version.json', async () => {
-    await page.route('**/version.json*', r => r.fulfill({status:200, contentType:'application/json', body:'{"version":"10.6","notes":"test"}'}));
+    await page.route('**/version.json*', r => r.fulfill({status:200, contentType:'application/json', body:'{"version":"10.7","notes":"test"}'}));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(800);
     if(!(await page.isVisible('.rf-update'))) throw new Error('no banner');
   });
@@ -63,8 +63,12 @@ const { chromium } = require('playwright');
   await step('partner code from invite link', async () => {
     await pp.goto('http://localhost:8080/partner/index.html?k=RF-ABCD2345'); await pp.waitForTimeout(900);
     if(pp.url().includes('?k=')) throw new Error('url not cleaned');
-    await pp.evaluate(() => showTab('send')); await pp.waitForTimeout(500);
-    const t = await pp.textContent('#view-send'); if(!t.includes('RF-ABCD2345')) throw new Error(t.slice(0, 300));
+    // slow network: hold the trade-price download back; the code banner must not wait for it
+    await pp.route(/rf_public\?select=value,updated_at&key=eq\.trade_prices/, async r => { await new Promise(z => setTimeout(z, 6000)); r.abort().catch(() => {}); });
+    await pp.evaluate(() => showTab('send'));
+    await pp.waitForFunction(() => /RF-ABCD2345/.test((document.getElementById('view-send') || {}).textContent || ''), null, {timeout:1500})
+      .catch(async () => { throw new Error('code banner missing: ' + (await pp.textContent('#view-send')).slice(0, 300)); });
+    await pp.unroute(/trade_prices/);
   });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
   await browser.close();

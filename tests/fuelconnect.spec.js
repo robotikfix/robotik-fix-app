@@ -61,7 +61,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   });
   await step('drivers do not see Fuel Connect', async () => {
     const has = await F.evaluate(() => { const orig = window.RF.can; return null; }); // role check is in the segment builder (can('cashier'))
-    const src = fs.readFileSync(require('path').resolve(__dirname, '..') + '/fleet/index.html', 'utf8'); if(!/concat\(mgr \? \[\['connect'/.test(src)) throw new Error('manager gate missing');
+    const root = require('path').resolve(__dirname, '..'), page = fs.readFileSync(root + '/fleet/index.html', 'utf8'), src = fs.readFileSync(root + '/fleet/' + page.match(/src="([^"]*app\/rf-ops\.[0-9a-f]+\.js)"/)[1], 'utf8'); if(!/concat\(mgr \? \[\['connect'/.test(src)) throw new Error('manager gate missing');
   });
   await F.screenshot({path:'/tmp/fc_fleet.png', fullPage:false});
 

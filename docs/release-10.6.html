@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 10.6 — Enterprise stabilisation and vehicle allocation</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Release 10.6 — Enterprise stabilisation and vehicle allocation</h1><p class="v">All apps · December 2026 · for owners and admins</p>
+<p>A stabilisation release: faster, safer and better tested, with one new Fleet Manager feature, vehicle allocation.</p>
+<h2>1. 🚗 Vehicle allocation (Fleet Manager)</h2>
+<p>The Bookings tab is now <b>Vehicle allocation</b>, in four parts:</p>
+<table><tr><th>Part</th><th>What it does</th></tr>
+<tr><td>Requests</td><td>Vehicle requests from the app or from a staff member's personal request link. The line manager approves first, then the fleet manager allocates a vehicle and driver (with the usual clash, grounding and driver checks), checks it out and back in. One tap tells the staff member on WhatsApp.</td></tr>
+<tr><td>Pool</td><td>Shared vehicles, with who has each one now and the next booking.</td></tr>
+<tr><td>Assigned</td><td>Vehicles given to a manager for their own use, with their own driver or self-drive, with the history of earlier assignments. Assigned vehicles are never offered for pool requests.</td></tr>
+<tr><td>Staff</td><td>The named list of staff entitled to request a vehicle, each with a line manager (or marked as approver only). “Send link” gives each person a private request link on WhatsApp.</td></tr></table>
+<p><b>The request link</b> needs no app and no password. Staff request a vehicle, see the vehicle and driver once approved, and can cancel. Line managers approve or decline the requests of the staff who report to them. Only a fingerprint of each link is kept; a new link switches the old one off, and a link stops working when the person is marked inactive. Request links need the Robotik Fleet Cloud.</p>
+<h2>2. ⚡ Faster</h2>
+<ul><li>All five apps share one code file, downloaded once and kept offline: opening a second Robotik app on the same phone fell from about 12.6 to 2 seconds on a slow 4G connection.</li>
+<li>The team database and the Fleet Cloud check who may read each record much faster: with 50,000 records, a phone checking for changes went from about 4.2 to 0.14 seconds, and a new phone's first download from about 15 to 1 second per page. Who may read what has not changed.</li></ul>
+<h2>3. 🛡 Safer and more reliable</h2>
+<ul><li>Security hardening of both databases: internal functions closed to visitors, tighter table rights, fixed search paths.</li>
+<li>Partner adverts switched on (the database part had never been installed).</li>
+<li>Partner app: the partner-code banner no longer waits for the price list on a slow network.</li>
+<li>New tests: several phones working offline at once (nothing lost, nothing doubled, clashing edits kept for review), vehicle request links (24 database checks), adverts (13 checks). A live backup restore drill of the Fleet Cloud passed.</li>
+<li>The automatic tests now run in four parallel jobs.</li></ul>
+<h2>4. Database updates</h2>
+<ul><li>Team database (HQ / workshops): <code>16-team-db-security-10.6.sql</code>, <code>17-adverts-10.6.sql</code>, <code>18-team-db-speed-10.6.sql</code>.</li>
+<li>Robotik Fleet Cloud: <code>12-fleet-cloud-security-10.6.sql</code>, <code>13-fleet-cloud-speed-10.6.sql</code>, <code>14-fleet-cloud-vehicle-requests-10.6.sql</code>.</li>
+<li>All are already applied to the Robotik HQ database and the Robotik Fleet Cloud. A garage running its own team database runs 16–18 itself.</li></ul>
+</body></html>

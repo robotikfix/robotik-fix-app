@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Vehicle request</title>
+<style>
+  :root{--ink:#1d2433;--mute:#5b6475;--line:#dfe3ea;--brand:#c0392b;--ok:#1e8449;--warn:#b9770e;--bg:#f5f6f8}
+  *{box-sizing:border-box} body{margin:0;font:16px/1.45 Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:var(--brand);color:#fff;padding:14px 16px} header b{display:block;font-size:19px} header span{opacity:.9;font-size:14px}
+  main{max-width:560px;margin:0 auto;padding:12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px}
+  h2{font-size:16px;margin:0 0 10px;letter-spacing:.02em}
+  label{display:block;font-size:14px;color:var(--mute);margin:8px 0 3px}
+  input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #c9ced8;border-radius:8px;background:#fff}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px} .two>div,input{min-width:0}
+  button{font:inherit;font-weight:bold;border:0;border-radius:8px;padding:11px 14px;cursor:pointer;background:#e8eaef;color:var(--ink)}
+  button.go{background:var(--ok);color:#fff;width:100%;margin-top:12px} button.no{background:#fbeaea;color:var(--brand)} button:disabled{opacity:.6}
+  .row{border-top:1px solid var(--line);padding:10px 0} .row:first-of-type{border-top:0}
+  .t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start} .m{color:var(--mute);font-size:14px;margin-top:2px}
+  .b{font-size:12px;font-weight:bold;padding:3px 8px;border-radius:12px;white-space:nowrap;background:#eceff3}
+  .b.line,.b.requested{background:#fdf2e2;color:var(--warn)} .b.approved,.b.out{background:#e6f4ec;color:var(--ok)} .b.declined{background:#fbeaea;color:var(--brand)}
+  .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .msg{padding:10px 12px;border-radius:8px;margin:0 0 12px;font-size:15px} .msg.err{background:#fbeaea;color:#8e2a20} .msg.ok{background:#e6f4ec;color:#145a32}
+  footer{text-align:center;color:var(--mute);font-size:12px;padding:8px 0 24px}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header><b id="co">Vehicle request</b><span id="who">Opening your link…</span></header>
+<main>
+  <div id="msg"></div>
+  <div id="approve"></div>
+  <div class="card" id="reqCard" hidden>
+    <h2>REQUEST A VEHICLE</h2>
+    <label for="from">From</label><input id="from" type="datetime-local">
+    <label for="to">Until</label><input id="to" type="datetime-local">
+    <div class="two"><div><label for="dest">Destination</label><input id="dest" maxlength="120" placeholder="e.g. Ikeja"></div><div><label for="pax">Passengers</label><input id="pax" type="number" min="0" max="60" inputmode="numeric"></div></div>
+    <label for="purpose">What is it for?</label><textarea id="purpose" rows="2" maxlength="300" placeholder="e.g. Client meeting at Dangote Refinery"></textarea>
+    <p class="m" id="flow"></p>
+    <button class="go" id="send">Send request</button>
+  </div>
+  <div class="card" id="mineCard" hidden><h2>MY REQUESTS</h2><div id="mine"></div></div>
+</main>
+<footer>Robotik Fleet Manager · this link is personal — do not share it</footer>
+<script>
+(function(){
+  'use strict';
+  var P = {}; location.hash.slice(1).split('&').forEach(function(kv){ var i = kv.indexOf('='); if(i > 0) P[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var ST = {line:'Waiting for line manager', requested:'Waiting for fleet manager', approved:'Approved', out:'In use', returned:'Returned', declined:'Declined', cancelled:'Cancelled'};
+  var me = null;
+  function show(text, ok){ $('msg').innerHTML = text ? '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + esc(text) + '</div>' : ''; if(text) window.scrollTo(0, 0); }
+  function when(s){ var d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); }
+  function local(d){ var z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 16); }
+  function wa(phone, text){ var p = String(phone || '').replace(/\D/g, ''); if(p.charAt(0) === '0') p = '234' + p.slice(1); window.open('https://wa.me/' + p + '?text=' + encodeURIComponent(text), '_blank'); }
+  var okUrl = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(P.u || '') || /^http:\/\/localhost(:\d+)?$/.test(P.u || '');
+  function rpc(fn, body){
+    return fetch(P.u + '/rest/v1/rpc/' + fn, {method:'POST', headers:{apikey:P.k, 'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({p_token:P.t}, body || {}))})
+      .then(function(r){ return r.text().then(function(t){ var j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){}
+        if(!r.ok) throw new Error((j && (j.message || j.hint)) || 'The fleet system did not answer (' + r.status + '). Try again.'); return j; }); },
+        function(){ throw new Error('No internet connection. Try again when you are online.'); });
+  }
+  function render(){
+    $('co').textContent = (me.company || 'Fleet') + ' — vehicle request';
+    $('who').textContent = me.name + (me.dept ? ' · ' + me.dept : '');
+    var A = me.toApprove || [];
+    $('approve').innerHTML = A.length ? '<div class="card"><h2>WAITING FOR YOUR APPROVAL (' + A.length + ')</h2>' + A.map(function(b){
+      return '<div class="row"><div class="t"><span><b>' + esc(b.requester) + '</b>' + (b.dept ? ' · ' + esc(b.dept) : '') + '</span></div>' +
+        '<div class="m">' + esc(when(b.from)) + ' – ' + esc(when(b.to)) + '</div><div class="m">' + esc(b.purpose || '') + (b.destination ? ' · to ' + esc(b.destination) : '') + (b.passengers ? ' · ' + esc(b.passengers) + ' passenger(s)' : '') + '</div>' +
+        '<div class="acts"><button class="go" style="width:auto;margin:0" data-ok="' + esc(b.id) + '">✓ Approve</button><button class="no" data-no="' + esc(b.id) + '">Decline</button></div></div>'; }).join('') + '</div>' : '';
+    $('reqCard').hidden = !me.canRequest;
+    $('flow').textContent = me.lineManager ? 'Your line manager, ' + me.lineManager.name + ', approves first; then the fleet manager allocates a vehicle and driver.' : 'The fleet manager approves and allocates a vehicle and driver.';
+    var M = me.mine || [];
+    $('mineCard').hidden = !me.canRequest && !M.length;
+    $('mine').innerHTML = M.map(function(b){
+      var open = ['line', 'requested', 'approved'].indexOf(b.status) >= 0;
+      return '<div class="row"><div class="t"><span><b>' + esc(when(b.from)) + '</b></span><span class="b ' + esc(b.status) + '">' + esc(ST[b.status] || b.status) + '</span></div>' +
+        '<div class="m">until ' + esc(when(b.to)) + ' · ' + esc(b.purpose || '') + (b.destination ? ' · to ' + esc(b.destination) : '') + '</div>' +
+        (b.vehicle && ['approved', 'out', 'returned'].indexOf(b.status) >= 0 ? '<div class="m">🚗 <b>' + esc(b.vehicle) + '</b>' + (b.driver ? ' · driver ' + esc(b.driver) + (b.driverPhone ? ' (<a href="tel:' + esc(b.driverPhone) + '">' + esc(b.driverPhone) + '</a>)' : '') : '') + '</div>' : '') +
+        (b.note && b.status === 'declined' ? '<div class="m">' + esc(b.note) + '</div>' : '') +
+        (open ? '<div class="acts">' + (b.status === 'line' && me.lineManager && me.lineManager.phone ? '<button data-remind="1">Remind ' + esc(me.lineManager.name.split(' ')[0]) + ' on WhatsApp</button>' : '') + '<button class="no" data-cancel="' + esc(b.id) + '">Cancel</button></div>' : '') + '</div>'; }).join('') || '<p class="m">No requests yet.</p>';
+  }
+  function load(){ return rpc('fc_vr_me').then(function(j){ me = j; render(); }, function(e){ $('who').textContent = ''; show(e.message); }); }
+  function busy(btn, p){ btn.disabled = true; return p.then(function(x){ btn.disabled = false; return x; }, function(e){ btn.disabled = false; show(e.message); }); }
+
+  document.addEventListener('click', function(e){
+    var el = e.target.closest('button'); if(!el) return;
+    if(el.dataset.ok) busy(el, rpc('fc_vr_act', {p_id:el.dataset.ok, p_action:'approve'}).then(function(){ show('Approved — it now goes to the fleet manager.', true); return load(); }));
+    if(el.dataset.no){ var why = prompt('Reason for declining (the requester sees it):', ''); if(why === null) return;
+      busy(el, rpc('fc_vr_act', {p_id:el.dataset.no, p_action:'decline', p_note:why}).then(function(){ show('Declined.', true); return load(); })); }
+    if(el.dataset.cancel){ if(!confirm('Cancel this request?')) return; busy(el, rpc('fc_vr_act', {p_id:el.dataset.cancel, p_action:'cancel'}).then(function(){ show('Request cancelled.', true); return load(); })); }
+    if(el.dataset.remind && me.lineManager) wa(me.lineManager.phone, 'Hello ' + me.lineManager.name + ', please approve my vehicle request in your vehicle request link. Thank you — ' + me.name);
+  });
+  $('send').onclick = function(){
+    var f = $('from').value, t = $('to').value, pu = $('purpose').value.trim();
+    if(!f || !t){ show('Enter when you need the vehicle, from and until.'); return; }
+    if(new Date(t) <= new Date(f)){ show('The end must be after the start.'); return; }
+    if(pu.length < 3){ show('Say what the vehicle is for.'); return; }
+    busy($('send'), rpc('fc_vr_request', {p_from:f, p_to:t, p_purpose:pu, p_destination:$('dest').value.trim() || null, p_passengers:parseInt($('pax').value, 10) || null, p_tz:new Date(f).getTimezoneOffset()})
+      .then(function(r){ $('purpose').value = ''; $('dest').value = ''; $('pax').value = '';
+        show(r.status === 'line' ? 'Request sent. ' + me.lineManager.name + ' (your line manager) approves first.' : 'Request sent to the fleet manager.', true);
+        if(r.status === 'line' && me.lineManager.phone && confirm('Let ' + me.lineManager.name + ' know on WhatsApp?')) wa(me.lineManager.phone, 'Hello ' + me.lineManager.name + ', I have requested a vehicle for ' + when(f) + ' (' + pu + '). Please approve it in your vehicle request link. Thank you — ' + me.name);
+        return load(); }));
+  };
+  var now = new Date(Date.now() + 36e5); now.setMinutes(0, 0, 0); $('from').value = local(now); $('to').value = local(new Date(now.getTime() + 4 * 36e5));
+  if(!okUrl || !P.k || !P.t){ $('who').textContent = ''; show('This link is incomplete. Ask your fleet manager to send it again.'); } else load();
+})();
+</script>
+</body>
+</html>
