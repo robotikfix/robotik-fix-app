@@ -66,5 +66,22 @@
     "band": "WALK AROUND BEFORE EVERY TRIP"
    }
   ]
+ },
+ {
+  "date": "2026-12-08",
+  "posts": [
+   {
+    "id": "2026-12-08-a-approvals",
+    "band": "NO REPAIR WITHOUT APPROVAL"
+   },
+   {
+    "id": "2026-12-08-b-mileage",
+    "band": "KM PER LITRE, EVERY VEHICLE"
+   },
+   {
+    "id": "2026-12-08-c-story",
+    "band": "CUT VEHICLE DOWNTIME"
+   }
+  ]
  }
 ]
