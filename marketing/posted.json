@@ -83,5 +83,22 @@
     "band": "CUT VEHICLE DOWNTIME"
    }
   ]
+ },
+ {
+  "date": "2026-12-15",
+  "posts": [
+   {
+    "id": "2026-12-15-a-licences",
+    "band": "NO EXPIRED LICENCES"
+   },
+   {
+    "id": "2026-12-15-b-health",
+    "band": "SIGNED VEHICLE HEALTH REPORTS"
+   },
+   {
+    "id": "2026-12-15-c-story",
+    "band": "TIP: CHECK TYRE PRESSURE"
+   }
+  ]
  }
 ]
