@@ -10,23 +10,28 @@
    nomic-embed-text (Apache 2.0) for the manuals library. Each app calls RAI.init({ns}) so its settings and library are its own. */
 (function(){
   'use strict';
-  const DEF = {server:'http://localhost:11434', chat:'phi4-mini', vision:'qwen2.5vl:7b', embed:'nomic-embed-text'};
+  /* The Robotik AI server (Ollama on the Robotik VPS) is set once per app: window.RAI_SERVER (app/ai-config.js) or MG_CONFIG.aiServer (MyGarage).
+     Empty = Ollama on this computer (http://localhost:11434). When set, every user of the app uses that server, after ticking consent. */
+  const CONF = String(window.RAI_SERVER || (window.MG_CONFIG && window.MG_CONFIG.aiServer) || '').trim().replace(/\/+$/, '');
+  const DEF = {server:CONF || 'http://localhost:11434', chat:'phi4-mini', vision:'qwen2.5vl:7b', embed:'nomic-embed-text'};
   let NS = 'rf', mem = null;
   const HERE = (() => { try{ return new URL('.', document.currentScript.src).href; }catch(e){ return ''; } })();
   const okServer = u => /^http:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?$/.test(u) || /^https:\/\/[a-z0-9.-]+(:\d{2,5})?$/i.test(u);
+  const remote = () => !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(cfg().server);
+  const where = () => remote() ? 'Robotik AI server' : 'Local AI on this computer';
   const okModel = m => /^[a-zA-Z0-9_.:/-]{1,80}$/.test(String(m || ''));
   function cfg(){ let c = {}; try{ c = JSON.parse(localStorage.getItem('rai_' + NS + '_cfg') || '{}') || {}; }catch(e){}
-    const o = Object.assign({}, DEF, c); if(!okServer(o.server)) o.server = DEF.server; ['chat', 'vision', 'embed'].forEach(k => { if(!okModel(o[k])) o[k] = DEF[k]; }); return o; }
+    const o = Object.assign({}, DEF, c); if(CONF || !okServer(o.server)) o.server = DEF.server; ['chat', 'vision', 'embed'].forEach(k => { if(!okModel(o[k])) o[k] = DEF[k]; }); return o; }
   function setCfg(p){ const c = Object.assign(cfg(), p || {});
     if(!okServer(String(c.server || '').replace(/\/+$/, ''))) throw new Error('The AI computer address must be http://localhost:11434 (this computer) or an https:// address.');
-    c.server = String(c.server).replace(/\/+$/, '');
+    c.server = CONF || String(c.server).replace(/\/+$/, '');
     ['chat', 'vision', 'embed'].forEach(k => { if(!okModel(c[k])) throw new Error('That model name is not valid: ' + c[k]); });
     try{ localStorage.setItem('rai_' + NS + '_cfg', JSON.stringify(c)); }catch(e){} return c; }
 
   async function call(path, body, signal, method){
-    const c = cfg(), r = await fetch(c.server + path, method === 'GET' ? {signal} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal});
+    const c = cfg(), r = await fetch(c.server + path, method === 'GET' ? {signal} : {method:'POST', headers:remote() ? {'Content-Type':'application/json', 'X-Robotik-App':NS} : {'Content-Type':'application/json'}, body:JSON.stringify(body), signal});
     if(!r.ok){ let m = ''; try{ m = (await r.json()).error || ''; }catch(e){}
-      throw new Error('Local AI replied ' + r.status + (r.status === 404 && body && body.model ? ' — on the AI computer run: ollama pull ' + body.model : m ? ' — ' + m : '')); }
+      throw new Error(where() + ' replied ' + r.status + (r.status === 404 && body && body.model ? ' — ' + (remote() ? 'the server does not have ' + body.model + ' yet' : 'on this computer run: ollama pull ' + body.model) : m ? ' — ' + m : '')); }
     return r.json();
   }
   async function status(signal){
@@ -163,6 +168,6 @@
   const MANUAL = 'Answer only from the numbered manual passages. Cite them like [1] or [2]. If they do not cover the question, say "The manuals in the library do not cover this." and stop. ';
 
   const RAI = {version:'1.0', DEF, base:'', init(o){ NS = String((o && o.ns) || 'rf').replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'rf'; if(o && o.base != null) RAI.base = o.base; mem = null; return RAI; },
-    cfg, setCfg, okServer, okModel, status, chat, embed, shrinkImage, readFile, chunk, lib, cite, sources, speak, stopSpeak, canSpeak, RULES, PHOTO, MANUAL};
+    cfg, setCfg, okServer, remote, where, fixed:!!CONF, okModel, status, chat, embed, shrinkImage, readFile, chunk, lib, cite, sources, speak, stopSpeak, canSpeak, RULES, PHOTO, MANUAL};
   window.RAI = RAI;
 })();

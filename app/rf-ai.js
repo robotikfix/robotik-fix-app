@@ -18,9 +18,9 @@
 
   function settings(back){
     const c = RAI.cfg(), box = modal(`<h2 style="margin-top:0">⚙ Robotik AI settings</h2>
-      <p class="rf-note">Ollama runs on this computer. Install it from ollama.com, then in a terminal run the three lines below once. Set OLLAMA_ORIGINS to this app's address (see the AI setup guide).</p>
-      <pre style="white-space:pre-wrap;background:#0b1220;color:#e2e8f0;padding:10px;border-radius:10px;font-size:13px">ollama pull ${esc(c.chat)}\nollama pull ${esc(c.vision)}\nollama pull ${esc(c.embed)}</pre>
-      <div class="field"><label for="raiSrv">AI computer address</label><input id="raiSrv" value="${esc(c.server)}" maxlength="120"></div>
+      ${RAI.fixed ? `<p class="rf-note">This app uses the <b>Robotik AI server</b> run by Robotik Fix (${esc(c.server)}). Nothing to install.</p>` : `<p class="rf-note">Ollama runs on this computer. Install it from ollama.com, then in a terminal run the three lines below once. Set OLLAMA_ORIGINS to this app's address (see the AI setup guide).</p>
+      <pre style="white-space:pre-wrap;background:#0b1220;color:#e2e8f0;padding:10px;border-radius:10px;font-size:13px">ollama pull ${esc(c.chat)}\nollama pull ${esc(c.vision)}\nollama pull ${esc(c.embed)}</pre>`}
+      <div class="field"><label for="raiSrv">AI address</label><input id="raiSrv" value="${esc(c.server)}" maxlength="120"${RAI.fixed ? ' readonly' : ''}></div>
       <div class="grid2"><div class="field"><label for="raiChat">Text model</label><input id="raiChat" value="${esc(c.chat)}" maxlength="80"></div>
       <div class="field"><label for="raiVis">Photo model</label><input id="raiVis" value="${esc(c.vision)}" maxlength="80"></div></div>
       <div class="field"><label for="raiEmb">Manuals search model</label><input id="raiEmb" value="${esc(c.embed)}" maxlength="80"></div>
@@ -32,14 +32,14 @@
     q('#raiDef').onclick = () => { q('#raiSrv').value = RAI.DEF.server; q('#raiChat').value = RAI.DEF.chat; q('#raiVis').value = RAI.DEF.vision; q('#raiEmb').value = RAI.DEF.embed; };
     q('#raiTest').onclick = async () => { try{ RAI.setCfg(vals()); }catch(e){ st.textContent = e.message; return; } st.textContent = 'Checking…';
       const s = await RAI.status(); if(!box.isConnected) return;
-      st.textContent = !s.ok ? 'Not reachable: ' + s.error + '. Is Ollama running, and is this app allowed in OLLAMA_ORIGINS?' :
+      st.textContent = !s.ok ? 'Not reachable: ' + s.error + (RAI.remote() ? '. Check your internet connection, or try again later.' : '. Is Ollama running, and is this app allowed in OLLAMA_ORIGINS?') :
         'Connected. Text model ' + (s.chat ? 'ready' : 'missing') + ' · photo model ' + (s.vision ? 'ready' : 'missing') + ' · manuals model ' + (s.embed ? 'ready' : 'missing (keyword search still works)') + '.'; };
     q('#raiBack').onclick = () => back ? back() : closeModal();
   }
 
   async function library(back){
     const box = modal(`<h2 style="margin-top:0">📚 Manuals library</h2>
-      <p class="rf-note">Service manuals, wiring notes, fluid tables, price lists or company policies. Kept on this computer only and searched when you ask a question. PDFs with a text layer, or .txt / .md / .csv files.${libAdmin() ? '' : ' Only an admin can add or remove documents.'}</p>
+      <p class="rf-note">Service manuals, wiring notes, fluid tables, price lists or company policies. Kept on this device only and searched when you ask a question. PDFs with a text layer, or .txt / .md / .csv files.${libAdmin() ? '' : ' Only an admin can add or remove documents.'}</p>
       ${libAdmin() ? '<div class="rf-tools"><label class="rf-btn green" style="cursor:pointer">＋ Add documents<input id="raiFile" type="file" multiple accept=".pdf,.txt,.md,.csv,application/pdf,text/plain" style="display:none"></label></div>' : ''}
       <p id="raiLibSt" class="rf-note" role="status"></p><div id="raiLibList"></div>
       <div class="rf-tools"><button class="rf-btn grey" id="raiLibBack">Back</button></div>`);
@@ -48,7 +48,7 @@
       if(!box.isConnected) return;
       q('#raiLibList').innerHTML = L.map(d => `<div class="rf-row"><div class="t"><span>${esc(d.name)}</span><span class="rf-badge ${d.semantic ? 'green' : ''}">${d.semantic ? 'smart search' : 'keyword search'}</span></div>
         <div class="m">${d.chunks} passages · added ${esc(String(d.added).slice(0, 10))}${libAdmin() ? ` · <button class="rf-btn grey sm" data-rm="${esc(d.id)}">Remove</button>` : ''}</div></div>`).join('') || '<p class="rf-note">No documents yet.</p>';
-      box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if(!confirm('Remove this document from the library on this computer?')) return; await RAI.lib.remove(b.dataset.rm); draw(); }); }
+      box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if(!confirm('Remove this document from the library on this device?')) return; await RAI.lib.remove(b.dataset.rm); draw(); }); }
     if(q('#raiFile')) q('#raiFile').onchange = async e => {
       for(const f of [...e.target.files]){ st.textContent = 'Adding ' + f.name + '…';
         try{ const r = await RAI.lib.add(f, m => { if(box.isConnected) st.textContent = f.name + ': ' + m; });
@@ -67,9 +67,9 @@
     const tech = !FLEET && tabAllowed('tech');
     const box = modal(`<h2 style="margin-top:0">✦ Robotik AI</h2>
       <p class="rf-note">Answers come from your own records, your manuals library and your photos. Check before you act — the assistant drafts, it never saves, sends or changes anything.</p>
-      <div class="field"><label for="rfAiMode">How to answer</label><select id="rfAiMode"><option value="rules">Built-in analysis — any device, nothing leaves it</option><option value="ollama">Local AI on this computer (Ollama)</option></select></div>
+      <div class="field"><label for="rfAiMode">How to answer</label><select id="rfAiMode"><option value="rules">Built-in analysis — any device, nothing leaves it</option><option value="ollama">${esc(RAI.remote() ? 'Robotik AI server (online)' : 'Local AI on this computer (Ollama)')}</option></select></div>
       <div id="rfAiLocal" style="display:none">
-        <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfAiConsent" style="width:20px;height:20px;margin-top:2px"> <span>Let the local AI on this computer read the records I can see, for this session. Nothing is sent outside this computer.</span></label>
+        <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfAiConsent" style="width:20px;height:20px;margin-top:2px"> <span>${RAI.remote() ? 'Send the records I can see, my question and any photo to the Robotik AI server run by Robotik Fix, for this session. They are used only to answer and are not stored on the server. Your manuals library stays on this device; only the passages that match your question are sent.' : 'Let the local AI on this computer read the records I can see, for this session. Nothing is sent outside this computer.'}</span></label>
         <div class="rf-tools" style="align-items:center"><label class="rf-btn grey sm" style="cursor:pointer">${ICON('📷')}Photo check<input id="rfAiPhoto" type="file" accept="image/*" capture="environment" style="display:none"></label>
           <span id="rfAiPhotoInfo" class="rf-note"></span></div>
         <img id="rfAiThumb" alt="Photo to check" style="display:none;max-width:160px;max-height:120px;border-radius:10px;margin:4px 0">
@@ -134,9 +134,9 @@
           const src = [photo ? '📷 Your photo' : '', evidence.map(x => x.tool + ':\n' + x.result).join('\n\n'), hits.length ? '📚 Manuals:\n' + RAI.sources(hits) : ''].filter(Boolean).join('\n\n');
           out.textContent = ans + '\n\n— Sources —\n' + (src || 'None (general answer).');
           history.push({role:'user', content:text}, {role:'assistant', content:ans.slice(0, 2500)}); history = history.slice(-4);
-          status.textContent = 'Local AI (' + (photo ? RAI.cfg().vision : RAI.cfg().chat) + ') · check before use';
+          status.textContent = RAI.where() + ' (' + (photo ? RAI.cfg().vision : RAI.cfg().chat) + ') · check before use';
         } finally { clearTimeout(timer); ctl = null; }
-      }catch(e){ if(out.isConnected){ status.textContent = (e.name === 'AbortError' ? 'Stopped' : 'Local AI not reachable: ' + (e.message || e)) + (photo ? '' : ' — built-in answer shown.');
+      }catch(e){ if(out.isConnected){ status.textContent = (e.name === 'AbortError' ? 'Stopped' : RAI.where() + ' not reachable: ' + (e.message || e)) + (photo ? '' : ' — built-in answer shown.');
           try{ out.textContent = photo ? '' : rfAiAnswer(text); }catch(_){ out.textContent = ''; } } }
       finally{ busy = false; askB.disabled = false; }
     }

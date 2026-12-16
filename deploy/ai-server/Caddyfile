@@ -1,0 +1,17 @@
+# HTTPS certificate is obtained automatically for AI_DOMAIN (point its DNS A record at this VPS first)
+{$AI_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 8MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	log {
+		output discard
+	}
+	reverse_proxy gateway:8090
+}

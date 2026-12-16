@@ -64,7 +64,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   await step('local AI: records + manual passages, answer lists its sources', async () => {
     await W.selectOption('#rfAiMode', 'ollama'); await W.check('#rfAiConsent'); await W.fill('#rfAiInput', 'brake pad minimum thickness and who owes us money'); await W.click('#rfAiAsk'); await W.waitForTimeout(1500);
     const o = await W.textContent('#rfAiOutput'), s = await W.textContent('#rfAiStatus');
-    if(!/MOCK-ANSWER cites \[1\]/.test(o) || !/— Sources —/.test(o) || !/receivables:/.test(o) || !/📚 Manuals:\n\[1\] hilux-manual.txt, page 12/.test(o) || !/Local AI \(phi4-mini\)/.test(s)) throw new Error(o.slice(0, 400) + ' | ' + s);
+    if(!/MOCK-ANSWER cites \[1\]/.test(o) || !/— Sources —/.test(o) || !/receivables:/.test(o) || !/📚 Manuals:\n\[1\] hilux-manual.txt, page 12/.test(o) || !/Local AI on this computer \(phi4-mini\)/.test(s)) throw new Error(o.slice(0, 400) + ' | ' + s);
   });
   await step('photo check goes to the vision model', async () => {
     await W.setInputFiles('#rfAiPhoto', png); await W.waitForTimeout(500);
@@ -83,11 +83,26 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     await A.goto(BASE + '/ac/', {waitUntil:'domcontentloaded'}); await A.waitForTimeout(800);
     await A.click('[data-s="under"]'); await A.click('#go'); await A.waitForTimeout(400);
     await A.click('#raiAc summary'); await A.click('#raiAcGo'); await A.waitForTimeout(1000);
-    const o = await A.textContent('#raiAcOut'); if(!/AC-REPORT-SEEN/.test(o) || !/Second opinion from the local AI \(phi4-mini\)/.test(o)) throw new Error(o + ' | ' + await A.textContent('#raiAcSt'));
+    const o = await A.textContent('#raiAcOut'); if(!/AC-REPORT-SEEN/.test(o) || !/Second opinion from the Local AI on this computer \(phi4-mini\)/.test(o)) throw new Error(o + ' | ' + await A.textContent('#raiAcSt'));
     await A.setInputFiles('#raiAcPhoto', png); await A.waitForTimeout(400); await A.click('#raiAcGo'); await A.waitForTimeout(1000);
     if(!/PHOTO-OK/.test(await A.textContent('#raiAcOut'))) throw new Error('photo not used');
   });
 
+  await step('server mode: with the Robotik AI server address set, the AC app uses it and says so', async () => {
+    const c2 = await browser.newContext({viewport:{width:390, height:844}}); let hdr = '';
+    await c2.route('**/app/ai-config.js*', r => r.fulfill({status:200, contentType:'application/javascript', body:"window.RAI_SERVER = 'https://ai.test.robotik';"}));
+    await c2.route('https://ai.test.robotik/**', r => { hdr = r.request().headers()['x-robotik-app'] || hdr; const b = r.request().postData() ? JSON.parse(r.request().postData()) : {};
+      return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify(r.request().url().endsWith('/api/tags') ? {models:[]} : {message:{content:'SERVER-ANSWER ' + b.model}})}); });
+    const A = await c2.newPage(); A.on('pageerror', e => errors.push('ac server pageerror: ' + e.message));
+    await A.goto(BASE + '/ac/', {waitUntil:'domcontentloaded'}); await A.waitForTimeout(800);
+    const r = await A.evaluate(() => [RAI.remote(), RAI.fixed, RAI.cfg().server, document.getElementById('raiAcWhere').textContent]);
+    if(!r[0] || !r[1] || r[2] !== 'https://ai.test.robotik' || !/Robotik AI server/.test(r[3])) throw new Error(JSON.stringify(r));
+    await A.evaluate(() => { try{ RAI.setCfg({server:'http://localhost:11434'}); }catch(e){} });
+    if(await A.evaluate(() => RAI.cfg().server) !== 'https://ai.test.robotik') throw new Error('a user could switch away from the company server');
+    await A.click('[data-s="under"]'); await A.click('#go'); await A.waitForTimeout(300); await A.click('#raiAc summary'); await A.click('#raiAcGo'); await A.waitForTimeout(800);
+    const o = await A.textContent('#raiAcOut'); if(!/SERVER-ANSWER phi4-mini/.test(o) || !/Robotik AI server \(phi4-mini\)/.test(o) || hdr !== 'ac') throw new Error(o + ' hdr=' + hdr);
+    await c2.close();
+  });
   for(const app of ['fleet', 'partner', 'garage', 'fleet-global']) await step(app + ': the new assistant is loaded', async () => {
     const P = await ctx.newPage(); P.on('pageerror', e => errors.push(app + ' pageerror: ' + e.message));
     await P.goto(BASE + '/' + app + '/', {waitUntil:'domcontentloaded'}); await P.waitForTimeout(1500);

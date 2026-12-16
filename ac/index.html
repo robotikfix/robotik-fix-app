@@ -347,11 +347,11 @@ td.n{color:#d25a00}
       <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#25d366,#128c7e);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><button type="button" id="aiExplain">✦ Explain for the customer</button><span class="note" id="cs"></span></div>
       <textarea id="ta" hidden readonly></textarea>
       <div id="aiBox" hidden style="margin:10px 0;padding:12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff"><b>✦ In plain words (for the customer)</b><p id="aiText" style="white-space:pre-wrap;margin:8px 0"></p><button type="button" id="aiCopy">Copy</button> <span class="note">Built-in AI from this diagnosis · check it before sending</span></div>
-      <details id="raiAc" style="margin:10px 0;padding:12px;border:1px solid #bae6fd;border-radius:10px;background:#f0f9ff"><summary style="cursor:pointer;font-weight:700">✦ Local AI second opinion (Ollama on this computer)</summary>
-        <p class="note" style="margin:8px 0">Sends this diagnosis — and a photo if you add one (gauges, condenser, leak dye, compressor clutch) — to Ollama running on this computer. Nothing goes to the internet. Set up once: install Ollama, run <b>ollama pull phi4-mini</b> and <b>ollama pull qwen2.5vl:7b</b>, and allow this app in OLLAMA_ORIGINS (see the AI setup guide).</p>
+      <details id="raiAc" style="margin:10px 0;padding:12px;border:1px solid #bae6fd;border-radius:10px;background:#f0f9ff"><summary style="cursor:pointer;font-weight:700">✦ AI second opinion <span id="raiAcWhere"></span></summary>
+        <p class="note" style="margin:8px 0" id="raiAcAbout"></p>
         <div class="row" style="align-items:center"><label style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid #94a3b8;border-radius:99px;padding:6px 14px">📷 Add photo<input id="raiAcPhoto" type="file" accept="image/*" capture="environment" style="display:none"></label><img id="raiAcThumb" alt="Photo to check" hidden style="max-height:70px;border-radius:8px"><button type="button" id="raiAcNoPhoto" hidden>Remove photo</button></div>
         <label class="f" style="margin-top:8px">Your question (optional)<input id="raiAcQ" maxlength="400" placeholder="e.g. Could it be the expansion valve instead?"></label>
-        <div class="row"><button type="button" id="raiAcGo">Ask the local AI</button><button type="button" id="raiAcStop">Stop</button><button type="button" id="raiAcSpeak">🔊 Read aloud</button><button type="button" id="raiAcCopy">Copy</button></div>
+        <div class="row"><button type="button" id="raiAcGo">Ask the AI</button><button type="button" id="raiAcStop">Stop</button><button type="button" id="raiAcSpeak">🔊 Read aloud</button><button type="button" id="raiAcCopy">Copy</button></div>
         <p class="note" id="raiAcSt" role="status"></p><p id="raiAcOut" style="white-space:pre-wrap;margin:8px 0"></p></details>
       <div class="sendbox" id="sendbox"><h3>Send to the workshop app</h3>
         <p class="note">Opens a new document with the complaint, gauge readings, findings and recommended work filled in. The quotation gets the suggested parts and labour.</p>
@@ -438,7 +438,8 @@ td.n{color:#d25a00}
   <p class="hint"><b>Vehicles often fitted with a rear evaporator:</b> Toyota Sienna, Highlander (3-row), Prado, Land Cruiser, Sequoia, Hiace and Coaster; Lexus GX and LX; Honda Odyssey and Pilot; Kia Sedona/Carnival; Nissan Pathfinder, Armada and Patrol; Ford Explorer and Expedition; Chevrolet Tahoe and Suburban; GMC Yukon; Mercedes Sprinter. This depends on the trim level, so check for rear vents and the extra pipes under the floor.</p>
 </div></section>
 
-<script src="../app/ai-core.js?v=10.7.0"></script>
+<script src="../app/ai-config.js?v=10.7.1"></script>
+<script src="../app/ai-core.js?v=10.7.1"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -903,6 +904,8 @@ $('aiCopy').addEventListener('click',async()=>{try{await navigator.clipboard.wri
 render();
 /* v10.7: second opinion from the local AI (Ollama). The built-in diagnosis above stays the reference; the AI only comments on it. */
 (function(){ if(typeof RAI==='undefined')return; RAI.init({ns:'ac'});
+  $('raiAcWhere').textContent=RAI.remote()?'(Robotik AI server)':'(Ollama on this computer)';
+  $('raiAcAbout').innerHTML=RAI.remote()?'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to the Robotik AI server run by Robotik Fix. They are used only to answer and are not stored there. Tapping <b>Ask</b> means you agree.':'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to Ollama running on this computer. Nothing goes to the internet. Set up once: install Ollama, run <b>ollama pull phi4-mini</b> and <b>ollama pull qwen2.5vl:7b</b>, and allow this app in OLLAMA_ORIGINS (see the AI setup guide).';
   let photo=null,ctl=null;const st=$('raiAcSt'),out=$('raiAcOut');
   const clear=()=>{photo=null;$('raiAcThumb').hidden=true;$('raiAcNoPhoto').hidden=true};
   $('raiAcPhoto').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{photo=await RAI.shrinkImage(f);$('raiAcThumb').src=photo.dataUrl;$('raiAcThumb').hidden=false;$('raiAcNoPhoto').hidden=false}catch(err){clear();st.textContent=err.message}});
@@ -914,8 +917,8 @@ render();
     if(ctl)return;ctl=new AbortController();const timer=setTimeout(()=>ctl&&ctl.abort(),180000);out.textContent='';st.textContent=photo?'Looking at the photo…':'Thinking…';$('raiAcGo').disabled=true;
     try{const sys='You are Robotik AI, a senior automotive air-conditioning technician in Lagos, Nigeria (hot, humid, dusty conditions). You are given an AC Gauge Doctor report made by fixed rules'+(photo?' and a photo from the job':'')+'. Give a short second opinion: 1) do you agree with the most likely fault and why, 2) anything in the readings or photo that does not fit, 3) the next two tests to confirm before replacing parts, 4) safety notes (refrigerant handling, never open a hot system). Keep it under 200 words. '+RAI.RULES;
       const ans=await RAI.chat({signal:ctl.signal,images:photo?[photo.b64]:null,messages:[{role:'system',content:sys},{role:'user',content:'AC Gauge Doctor report:\n'+rep+($('raiAcQ').value.trim()?'\n\nTechnician question: '+$('raiAcQ').value.trim():'')}]});
-      out.textContent=ans+'\n\n— Second opinion from the local AI ('+(photo?RAI.cfg().vision:RAI.cfg().chat)+'). The built-in diagnosis and your own tests come first.';st.textContent='Done · check before acting'}
-    catch(e){st.textContent=e.name==='AbortError'?'Stopped':'Local AI not reachable: '+(e.message||e)+'. Is Ollama running on this computer?'}
+      out.textContent=ans+'\n\n— Second opinion from the '+RAI.where()+' ('+(photo?RAI.cfg().vision:RAI.cfg().chat)+'). The built-in diagnosis and your own tests come first.';st.textContent='Done · check before acting'}
+    catch(e){st.textContent=e.name==='AbortError'?'Stopped':RAI.where()+' not reachable: '+(e.message||e)+(RAI.remote()?'. Check your internet connection.':'. Is Ollama running on this computer?')}
     finally{clearTimeout(timer);ctl=null;$('raiAcGo').disabled=false}});
 })();
 }
