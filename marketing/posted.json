@@ -100,5 +100,22 @@
     "band": "TIP: CHECK TYRE PRESSURE"
    }
   ]
+ },
+ {
+  "date": "2026-12-16",
+  "posts": [
+   {
+    "id": "2026-12-16-a-service",
+    "band": "SERVICE BY KM OR DATE"
+   },
+   {
+    "id": "2026-12-16-b-costs",
+    "band": "KNOW COST PER VEHICLE"
+   },
+   {
+    "id": "2026-12-16-c-story",
+    "band": "SEND A JOB TO ROBOTIK FIX"
+   }
+  ]
  }
 ]
