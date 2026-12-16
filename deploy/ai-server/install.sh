@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh; fi
 [ -f .env ] || cp .env.example .env
 sed -i "s|^AI_DOMAIN=.*|AI_DOMAIN=$DOMAIN|" .env
+if grep -q "YOUR-MYGARAGE-REF\|YOUR-ANON-KEY" .env; then echo "Edit .env first: set SUPABASE_PROJECTS to your MyGarage project URL=public anon key, then run this again."; exit 1; fi
 if command -v ufw >/dev/null; then ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null; fi
 docker compose up -d
 echo "Downloading the AI models (about 9 GB, once)…"

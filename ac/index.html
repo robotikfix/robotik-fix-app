@@ -439,7 +439,7 @@ td.n{color:#d25a00}
 </div></section>
 
 <script src="../app/ai-config.js?v=10.7.1"></script>
-<script src="../app/ai-core.js?v=10.7.1"></script>
+<script src="../app/ai-core.js?v=10.7.2"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -917,7 +917,7 @@ render();
     if(ctl)return;ctl=new AbortController();const timer=setTimeout(()=>ctl&&ctl.abort(),180000);out.textContent='';st.textContent=photo?'Looking at the photo…':'Thinking…';$('raiAcGo').disabled=true;
     try{const sys='You are Robotik AI, a senior automotive air-conditioning technician in Lagos, Nigeria (hot, humid, dusty conditions). You are given an AC Gauge Doctor report made by fixed rules'+(photo?' and a photo from the job':'')+'. Give a short second opinion: 1) do you agree with the most likely fault and why, 2) anything in the readings or photo that does not fit, 3) the next two tests to confirm before replacing parts, 4) safety notes (refrigerant handling, never open a hot system). Keep it under 200 words. '+RAI.RULES;
       const ans=await RAI.chat({signal:ctl.signal,images:photo?[photo.b64]:null,messages:[{role:'system',content:sys},{role:'user',content:'AC Gauge Doctor report:\n'+rep+($('raiAcQ').value.trim()?'\n\nTechnician question: '+$('raiAcQ').value.trim():'')}]});
-      out.textContent=ans+'\n\n— Second opinion from the '+RAI.where()+' ('+(photo?RAI.cfg().vision:RAI.cfg().chat)+'). The built-in diagnosis and your own tests come first.';st.textContent='Done · check before acting'}
+      const sf=RAI.safety(rep,ans);out.textContent=(sf?sf.text+'\n\n':'')+ans+'\n\n— Second opinion from the '+RAI.where()+' ('+(photo?RAI.cfg().vision:RAI.cfg().chat)+'). The built-in diagnosis and your own tests come first.';st.textContent='Done · check before acting'}
     catch(e){st.textContent=e.name==='AbortError'?'Stopped':RAI.where()+' not reachable: '+(e.message||e)+(RAI.remote()?'. Check your internet connection.':'. Is Ollama running on this computer?')}
     finally{clearTimeout(timer);ctl=null;$('raiAcGo').disabled=false}});
 })();

@@ -11,6 +11,8 @@
      ⚙ AI settings    — models and a connection test */
 (function(){
   if(typeof RAI === 'undefined') return;
+  // online AI (Robotik AI server): the signed-in team account's token (HQ, Partner or Fleet Cloud); without a sign-in the server is not used
+  RAI.setAuth(async () => { try{ const C = window.RF && window.RF.Cloud; return C && C.sess ? await C.token() : null; }catch(e){ return null; } });
   let X = null;   // the app's own helpers, handed over by rf-ops each time the assistant opens
   const modal = h => X.modal(h), closeModal = () => X.closeModal(), esc = s => X.esc(s), can = l => X.can(l);
   const libAdmin = () => can('admin');
@@ -104,8 +106,8 @@
         if(modeEl.value === 'rules'){
           const hits = await manuals(text, null, false); if(!live()) return;
           let a = rfAiAnswer(text); const general = /^Pick one of the topics/.test(a);
-          if(hits.length) a = (general ? '' : a + '\n\n') + 'From your manuals (keyword match — check the page):\n\n' + RAI.cite(hits.slice(0, 3));
-          out.textContent = a; status.textContent = 'Built-in analysis · from your records' + (hits.length ? ' and manuals' : ''); return;
+          if(hits.length) a = (general ? '' : a + '\n\n') + 'From your manuals (keyword match — check the page):\n\n' + RAI.citeView(hits.slice(0, 3));
+          { const sf = RAI.safety(text, a); out.textContent = a + (sf ? '\n\n' + sf.text : ''); } status.textContent = 'Built-in analysis · from your records' + (hits.length ? ' and manuals' : ''); return;
         }
         if(!consent.checked) throw new Error('Tick the box to let the local AI read your records.');
         ctl = new AbortController(); const timer = setTimeout(() => ctl && ctl.abort(), 180000), prior = history.slice(-4);
@@ -132,7 +134,7 @@
           }
           if(!live()) return;
           const src = [photo ? '📷 Your photo' : '', evidence.map(x => x.tool + ':\n' + x.result).join('\n\n'), hits.length ? '📚 Manuals:\n' + RAI.sources(hits) : ''].filter(Boolean).join('\n\n');
-          out.textContent = ans + '\n\n— Sources —\n' + (src || 'None (general answer).');
+          { const sf = RAI.safety(text, ans); out.textContent = (sf ? sf.text + '\n\n' : '') + ans + '\n\n— Sources —\n' + (src || 'None (general answer).'); }
           history.push({role:'user', content:text}, {role:'assistant', content:ans.slice(0, 2500)}); history = history.slice(-4);
           status.textContent = RAI.where() + ' (' + (photo ? RAI.cfg().vision : RAI.cfg().chat) + ') · check before use';
         } finally { clearTimeout(timer); ctl = null; }

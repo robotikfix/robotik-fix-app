@@ -33,7 +33,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
 
   await step('AI kit loaded and the new assistant replaces the old one', async () => {
     const r = await W.evaluate(() => [typeof RAI, RAI.version, typeof RF.rfAiLibrary, RAI.cfg().vision]);
-    if(r[0] !== 'object' || r[1] !== '1.0' || r[2] !== 'function' || r[3] !== 'qwen2.5vl:7b') throw new Error(JSON.stringify(r));
+    if(r[0] !== 'object' || r[1] !== '1.1' || r[2] !== 'function' || r[3] !== 'qwen2.5vl:7b') throw new Error(JSON.stringify(r));
     await W.evaluate(() => RF.rfAiOpen()); await W.waitForTimeout(200);
     for(const id of ['#rfAiLib', '#rfAiLibBtn', '#rfAiSet', '#rfAiTech', '#rfAiPhoto']) if(!(await W.$(id))) throw new Error('missing ' + id);
   });
@@ -88,7 +88,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     if(!/PHOTO-OK/.test(await A.textContent('#raiAcOut'))) throw new Error('photo not used');
   });
 
-  await step('server mode: with the Robotik AI server address set, the AC app uses it and says so', async () => {
+  await step('server mode: with the Robotik AI server address set, the AC app uses it and refuses to send without a sign-in', async () => {
     const c2 = await browser.newContext({viewport:{width:390, height:844}}); let hdr = '';
     await c2.route('**/app/ai-config.js*', r => r.fulfill({status:200, contentType:'application/javascript', body:"window.RAI_SERVER = 'https://ai.test.robotik';"}));
     await c2.route('https://ai.test.robotik/**', r => { hdr = r.request().headers()['x-robotik-app'] || hdr; const b = r.request().postData() ? JSON.parse(r.request().postData()) : {};
@@ -100,7 +100,8 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     await A.evaluate(() => { try{ RAI.setCfg({server:'http://localhost:11434'}); }catch(e){} });
     if(await A.evaluate(() => RAI.cfg().server) !== 'https://ai.test.robotik') throw new Error('a user could switch away from the company server');
     await A.click('[data-s="under"]'); await A.click('#go'); await A.waitForTimeout(300); await A.click('#raiAc summary'); await A.click('#raiAcGo'); await A.waitForTimeout(800);
-    const o = await A.textContent('#raiAcOut'); if(!/SERVER-ANSWER phi4-mini/.test(o) || !/Robotik AI server \(phi4-mini\)/.test(o) || hdr !== 'ac') throw new Error(o + ' hdr=' + hdr);
+    // v10.7.2: the server needs a signed-in account; the stand-alone AC app has none, so nothing is sent and it says so
+    const st2 = await A.textContent('#raiAcSt'); if(!/Sign in to your Robotik account/.test(st2) || hdr) throw new Error(st2 + ' hdr=' + hdr);
     await c2.close();
   });
   for(const app of ['fleet', 'partner', 'garage', 'fleet-global']) await step(app + ': the new assistant is loaded', async () => {
