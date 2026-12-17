@@ -117,5 +117,22 @@
     "band": "SEND A JOB TO ROBOTIK FIX"
    }
   ]
+ },
+ {
+  "date": "2026-12-17",
+  "posts": [
+   {
+    "id": "2026-12-17-a-receipts",
+    "band": "A PHOTO OF EVERY RECEIPT"
+   },
+   {
+    "id": "2026-12-17-b-budgets",
+    "band": "BUDGET ALERTS AT 80, 90, 100%"
+   },
+   {
+    "id": "2026-12-17-c-story",
+    "band": "INSURANCE DUE? GET REMINDED"
+   }
+  ]
  }
 ]
