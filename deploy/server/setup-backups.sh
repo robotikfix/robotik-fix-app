@@ -28,50 +28,15 @@ chmod 600 /root/.robotik-backup-key
 mkdir -p /srv/backups && chmod 700 /srv/backups
 
 say "Installing the backup program"
-cat > /usr/local/bin/robotik-backup <<'EOF'
-#!/bin/sh
-# Daily encrypted backup of the Robotik server. Usage: robotik-backup [--check]
-set -e
-KEY=/root/.robotik-backup-key
-DEST=/srv/backups
-KEEP_DAYS=14
-STAMP=$(date +%Y-%m-%d_%H%M)
-OUT="$DEST/robotik_$STAMP.tar.enc"
-PGPW=$(grep '^POSTGRES_PASSWORD=' /srv/supabase/.env | cut -d= -f2-)
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-umask 077
-
-dump() { docker exec -e PGPASSWORD="$PGPW" supabase-db pg_dump -h 127.0.0.1 -U "$1" -d postgres -Fc; }
-dump supabase_admin > "$TMP/database.dump" 2>"$TMP/err" || dump postgres > "$TMP/database.dump" 2>>"$TMP/err" || { cat "$TMP/err"; exit 1; }
-[ -s "$TMP/database.dump" ] || { echo "Database dump is empty"; exit 1; }
-
-tar -C /srv/supabase -czf "$TMP/storage-files.tgz" volumes/storage 2>/dev/null || true
-tar -C / -czf "$TMP/settings.tgz" srv/supabase/.env srv/supabase/docker-compose.robotik.yml srv/robotik/Caddyfile srv/robotik/mgconfig srv/robotik/site 2>/dev/null || true
-date -Is > "$TMP/created.txt"
-
-tar -C "$TMP" -cf - database.dump storage-files.tgz settings.tgz created.txt \
-  | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:"$KEY" -out "$OUT"
-
-find "$DEST" -name 'robotik_*.tar.enc' -mtime +$KEEP_DAYS -delete
-echo "$(date -Is) OK $(basename "$OUT") $(du -h "$OUT" | cut -f1)" >> "$DEST/backup.log"
-
-if [ "$1" = "--check" ]; then
-  mkdir "$TMP/check"
-  openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:"$KEY" -in "$OUT" | tar -C "$TMP/check" -xf -
-  n=$(docker exec -i supabase-db pg_restore -l < "$TMP/check/database.dump" | grep -c ' TABLE ' || true)
-  mg=$(docker exec -i supabase-db pg_restore -l < "$TMP/check/database.dump" | grep -c ' TABLE public mg_' || true)
-  echo "Backup: $(basename "$OUT") ($(du -h "$OUT" | cut -f1))"
-  echo "Decrypted and read back OK: $n tables in total, $mg MyGarage tables."
-fi
-EOF
+curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/robotik-backup.sh -o /usr/local/bin/robotik-backup
 chmod 700 /usr/local/bin/robotik-backup
 
 say "Scheduling it daily at 02:30 (Lagos time)"
-cat > /etc/cron.d/robotik-backup <<'EOF'
+OFF=""; [ -x /usr/local/bin/robotik-backup-offsite ] && OFF=" && /usr/local/bin/robotik-backup-offsite >> /srv/backups/backup.log 2>&1"
+cat > /etc/cron.d/robotik-backup <<EOF
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-30 2 * * * root /usr/local/bin/robotik-backup >> /srv/backups/backup.log 2>&1
+30 2 * * * root /usr/local/bin/robotik-backup >> /srv/backups/backup.log 2>&1$OFF
 EOF
 chmod 644 /etc/cron.d/robotik-backup
 

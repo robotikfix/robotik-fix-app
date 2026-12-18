@@ -95,7 +95,7 @@ api.robotikfix.com {
  }
 }
 EOF
-[ -f /srv/robotik/Caddyfile.apps ] && cat /srv/robotik/Caddyfile.apps >> /srv/robotik/Caddyfile.new
+for f in /srv/robotik/Caddyfile.apps /srv/robotik/Caddyfile.api-*; do [ -f "$f" ] && cat "$f" >> /srv/robotik/Caddyfile.new; done
 if ! docker run --rm -v /srv/robotik/Caddyfile.new:/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
   echo "The new web-server settings did not pass the check; keeping the current ones."
   tail -n 5 /tmp/caddy-validate.log
@@ -111,7 +111,7 @@ docker run -d --name caddy --restart unless-stopped -p 80:80 -p 443:443 \
   -v /srv/robotik/mgconfig:/srv/mgconfig:ro \
   $( [ -d /srv/robotik/apps ] && echo "-v /srv/robotik/apps:/srv/apps:ro" ) \
   -v caddy_data:/data -v caddy_config:/config caddy:2 >/dev/null
-docker network connect supabase_default caddy
+for n in $(docker network ls --format '{{.Name}}' | grep '^supabase.*_default$'); do docker network connect "$n" caddy 2>/dev/null || true; done
 sleep 8
 
 say "Testing"

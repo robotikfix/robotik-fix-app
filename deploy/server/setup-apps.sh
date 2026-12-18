@@ -59,7 +59,7 @@ docker run -d --name caddy --restart unless-stopped -p 80:80 -p 443:443 \
   -v /srv/robotik/mgconfig:/srv/mgconfig:ro \
   -v /srv/robotik/apps:/srv/apps:ro \
   -v caddy_data:/data -v caddy_config:/config caddy:2 >/dev/null
-docker network connect supabase_default caddy
+for n in $(docker network ls --format '{{.Name}}' | grep '^supabase.*_default$'); do docker network connect "$n" caddy 2>/dev/null || true; done
 sleep 10
 
 say "Testing"
