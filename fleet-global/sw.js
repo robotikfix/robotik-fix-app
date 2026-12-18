@@ -5,7 +5,7 @@ const CACHE_NAME = 'robotik-fleetg-v10-6-3';
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.d71ec24d3e.js';
+const OPS_FILE = '../app/rf-ops.9aaa7ecf87.js';
 const urlsToCache = [
   './',
   './index.html',

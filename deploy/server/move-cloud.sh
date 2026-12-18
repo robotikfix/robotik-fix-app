@@ -206,6 +206,22 @@ done < <(SRCQ -F $'\t' -c "select bucket_id, name, coalesce(metadata->>'mimetype
 rm -f "$WORK/file.bin"
 echo "Files copied: $nf  (failed: $nbad)"
 
+say "Pointing saved links at this server"
+# photo links saved inside records (bumped so every phone picks up the new link)
+DST -c "set session_replication_role = replica;
+  update public.rf_records set
+    data = jsonb_set(replace(data::text, 'https://$REF.supabase.co/storage/', 'https://$DOMAIN/storage/')::jsonb, '{_rev}', to_jsonb(rev + 1)),
+    rev = rev + 1, updated_at = clock_timestamp()
+  where data::text like '%$REF.supabase.co/storage/%';" >/dev/null 2>&1 || true
+echo "Records with photo links updated: $(DST -c "select count(*) from public.rf_records where data::text like '%$DOMAIN/storage/%'" 2>/dev/null || echo 0)"
+# the workshop database tells the Fleet apps where the Fleet Cloud is
+if [ "$NAME" = "hq" ] && [ -f /srv/robotik/apps/cloud/fleet.json ]; then
+  FURL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' /srv/robotik/apps/cloud/fleet.json)
+  FKEY=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["anon"])' /srv/robotik/apps/cloud/fleet.json)
+  DST -c "update public.rf_public set value = value || jsonb_build_object('url', '$FURL', 'key', '$FKEY') where key = 'fleet_cloud';" >/dev/null
+  echo "Fleet Cloud address for the apps: $(DST -c "select value->>'url' from public.rf_public where key = 'fleet_cloud'")"
+fi
+
 say "Checking every table: cloud vs server"
 Q=$(SRCQ -c "select string_agg(format('select %L as t, count(*) as n from %I.%I', table_schema || '.' || table_name, table_schema, table_name), ' union all ' order by table_schema, table_name) from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ($INLIST)")
 Q="$Q union all select 'auth.users', count(*) from auth.users union all select 'storage.objects', count(*) from storage.objects order by 1"
