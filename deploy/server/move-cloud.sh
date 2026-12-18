@@ -108,7 +108,8 @@ echo "App sections: $SCHEMAS"
 
 say "Copying the table structure, functions and security rules"
 SRCDUMP --schema-only --quote-all-identifiers $NS > "$WORK/schema.sql" 2>"$WORK/dump.err" || { tail -n 5 "$WORK/dump.err"; fail "could not read the structure."; }
-sed -i -e '/^CREATE SCHEMA "public";$/d' -e '/^COMMENT ON SCHEMA "public" IS /d' "$WORK/schema.sql"
+sed -i -e '/^CREATE SCHEMA "public";$/d' -e '/^COMMENT ON SCHEMA "public" IS /d' -e '/pg_attver/d' "$WORK/schema.sql"
+# (pg_attver is a Supabase-cloud-only column setting; it has no meaning on this server)
 DST -c "select rolname from pg_roles" > "$WORK/roles.txt"
 python3 - "$WORK/schema.sql" "$WORK/roles.txt" <<'PY'
 import re, sys
