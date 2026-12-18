@@ -222,6 +222,7 @@ else echo "Note: $bad of $ntab tables differ. In a test run this is normal if so
 
 say "Checking the server API"
 ANON=$(envval ANON_KEY)
+echo "App key fingerprint (for Claude): $(printf '%s' "$ANON" | sha256sum | cut -c1-8)"
 printf '%-30s %s\n' "Sign-in service (200):" "$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $ANON" "https://$DOMAIN/auth/v1/health")"
 [ -n "${FIRSTFILE:-}" ] && printf '%-30s %s\n' "A copied photo opens (200):" "$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/storage/v1/object/public/$FIRSTFILE")"
 
