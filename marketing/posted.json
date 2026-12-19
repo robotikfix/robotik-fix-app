@@ -151,5 +151,22 @@
     "band": "DRIVERS CLOCK IN BY PHONE"
    }
   ]
+ },
+ {
+  "date": "2026-12-19",
+  "posts": [
+   {
+    "id": "2026-12-19-a-scores",
+    "band": "SCORE EVERY DRIVER"
+   },
+   {
+    "id": "2026-12-19-b-cloud",
+    "band": "EACH MANAGER SEES THEIR FLEET"
+   },
+   {
+    "id": "2026-12-19-c-story",
+    "band": "PLAN OIL, BELTS & BATTERY"
+   }
+  ]
  }
 ]
