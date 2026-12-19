@@ -1,0 +1,4 @@
+ROBOTIK ECOSYSTEM V2.0 — static website
+Upload the contents of this directory to the document root of ecosystem.robotikfix.com, not the existing corporate website root. Configure DNS and HTTPS with your host. index.html is the entry point. All internal links use .html and require no rewrite rules. No database or build process required.
+Logo: original Robotik Fix application icon from supplied v10.6.3 source; favicon from MyGarage v5.5.1. Product illustrations are symbolic, not application screenshots.
+Free Fleet core; ERP and Logistics are paid integrated extensions. No invented prices or payment checkout. Access buttons use the public WhatsApp number shown on the corporate homepage. Replace with verified application URLs once deployment and release status are confirmed. Review free-core labels for other applications before publishing. Fuel Connect and AC integration are marked in development; AI in validation. No tracking or data collection on this static site.

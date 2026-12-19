@@ -95,7 +95,7 @@ api.robotikfix.com {
  }
 }
 EOF
-for f in /srv/robotik/Caddyfile.apps /srv/robotik/Caddyfile.api-*; do [ -f "$f" ] && cat "$f" >> /srv/robotik/Caddyfile.new; done
+for f in /srv/robotik/Caddyfile.apps /srv/robotik/Caddyfile.api-* /srv/robotik/Caddyfile.site-*; do [ -f "$f" ] && cat "$f" >> /srv/robotik/Caddyfile.new; done
 if ! docker run --rm -v /srv/robotik/Caddyfile.new:/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
   echo "The new web-server settings did not pass the check; keeping the current ones."
   tail -n 5 /tmp/caddy-validate.log
