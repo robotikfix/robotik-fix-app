@@ -168,5 +168,22 @@
     "band": "PLAN OIL, BELTS & BATTERY"
    }
   ]
+ },
+ {
+  "date": "2026-12-20",
+  "posts": [
+   {
+    "id": "2026-12-20-a-overfill",
+    "band": "FILLS OVER TANK SIZE FLAGGED"
+   },
+   {
+    "id": "2026-12-20-b-tyreforecast",
+    "band": "KNOW WHEN TYRES ARE DUE"
+   },
+   {
+    "id": "2026-12-20-c-story",
+    "band": "DAILY CHECKS WITH DRIVER PIN"
+   }
+  ]
  }
 ]
