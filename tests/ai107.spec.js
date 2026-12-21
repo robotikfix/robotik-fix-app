@@ -27,6 +27,8 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==', 'base64'));
 
   const ctx = await browser.newContext({viewport:{width:390, height:844}}); await mockOllama(ctx);
+  // local-AI tests: this context runs as if no Robotik AI server were set (the live ai-config.js points at ai.robotikfix.com)
+  await ctx.route('**/app/ai-config.js*', r => r.fulfill({status:200, contentType:'application/javascript', body:"window.RAI_SERVER = '';"}));
   const W = await ctx.newPage(); W.on('pageerror', e => errors.push('workshop pageerror: ' + e.message)); W.on('dialog', d => d.accept());
   await W.goto(BASE + '/', {waitUntil:'domcontentloaded'}); await W.waitForTimeout(1500);
   await W.evaluate(() => { const l = document.getElementById('rfLanding'); if(l) l.classList.remove('on'); });

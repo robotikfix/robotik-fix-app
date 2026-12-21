@@ -57,14 +57,18 @@ def account(auth_header):
     pl = b64json(parts[1]) or {}
     if not isinstance(pl, dict) or float(pl.get('exp') or 0) < now: return None
     iss = str(pl.get('iss') or '').rstrip('/')
-    proj = next((u for u in PROJECTS if iss == u + '/auth/v1'), None)
-    if not proj: return None
-    try:
-        req = urllib.request.Request(proj + '/auth/v1/user', headers={'apikey': PROJECTS[proj], 'Authorization': 'Bearer ' + tok})
-        with urllib.request.urlopen(req, timeout=10) as r: u = json.loads(r.read())
-        uid = str(u.get('id') or '')
-        if not uid: return None
-    except Exception: return None
+    proj = next((u for u in PROJECTS if iss == u + '/auth/v1' or iss == u), None)
+    # a self-hosted project may sign tokens with another issuer name: then ask each of our own projects (not *.supabase.co)
+    cands = [proj] if proj else [u for u in PROJECTS if not u.endswith('.supabase.co')][:4]
+    uid = ''
+    for c in cands:
+        try:
+            req = urllib.request.Request(c + '/auth/v1/user', headers={'apikey': PROJECTS[c], 'Authorization': 'Bearer ' + tok})
+            with urllib.request.urlopen(req, timeout=10) as r: u = json.loads(r.read())
+            uid = str(u.get('id') or '')
+            if uid: proj = c; break
+        except Exception: continue
+    if not uid: return None
     acct = proj.split('//', 1)[1].split('.', 1)[0] + ':' + uid
     with _lock:
         if len(_tok) > 20000: _tok.clear()
