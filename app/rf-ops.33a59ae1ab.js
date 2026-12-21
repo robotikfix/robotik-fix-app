@@ -21,7 +21,7 @@ const INTL = GLOBAL || !HQ_JOBS;   // international editions: currency, tax and 
    While CLOUD_MOVE_ON is false nothing changes. When it is switched on (on moving day, after the data has
    been copied), every saved address of the old cloud projects is replaced by the server's address and key,
    and staff sign in once more (the old sign-in tokens do not work on the new server). Passwords stay the same. */
-const CLOUD_MOVE_ON = false;
+const CLOUD_MOVE_ON = true;
 const CLOUD_MOVED = {
   'https://pispfmbqjxewonqswcmr.supabase.co': {url:'https://api-hq.robotikfix.com', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4Mzc5LCJleHAiOjE5NTUzMDgzNzl9.OVh9krAngz8TB5IM1-TlRAorYvkc9evgWrcwTh3m7zs'},
   'https://privpquzaadatfhbwsic.supabase.co': {url:'https://api-fleet.robotikfix.com', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4NDgxLCJleHAiOjE5NTUzMDg0ODF9.t0HdfxS4OSw_g0gH-R9rDs-qugtIiWsNIMPo1of2XCE'}
@@ -4038,9 +4038,10 @@ const randToken = n => { const b = new Uint8Array(n || 24); crypto.getRandomValu
 
 /* ---------- 1. CUSTOMER APPROVAL LINKS ---------- */
 // a partner garage on its own database or the Partner Cloud: the customer's page must read THAT database (garage/approve.html takes it from the link)
-const PARTNER_DB = () => EDITION === 'partner' && mode === 'cloud' && Cloud.cfg && /^https:\/\/[a-z0-9]+\.supabase\.co/.test(Cloud.cfg.url || '');
+function dbRef(u){ u = String(u || ''); let m = /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec(u); if(m) return m[1]; m = /^https:\/\/api-([a-z0-9]+)\.robotikfix\.com/.exec(u); return m ? 'rf-' + m[1] : null; }
+const PARTNER_DB = () => EDITION === 'partner' && mode === 'cloud' && Cloud.cfg && !!dbRef(Cloud.cfg.url);
 function approveBase(){ return new URL(PARTNER_DB() ? '../garage/approve.html' : GARAGE && !GLOBAL ? '../approve.html' : 'approve.html', location.href).href.split('#')[0].split('?')[0]; }
-function approveExtra(){ if(!GLOBAL && !PARTNER_DB()) return ''; let x = ''; try{ const m = /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec((Cloud.cfg || {}).url || ''); if(m) x += '&p=' + m[1] + '&k=' + encodeURIComponent(Cloud.cfg.key); x += '&c=' + encodeURIComponent(curSym()); }catch(e){} return x; }
+function approveExtra(){ if(!GLOBAL && !PARTNER_DB()) return ''; let x = ''; try{ const r = dbRef((Cloud.cfg || {}).url); if(r) x += '&p=' + r + '&k=' + encodeURIComponent(Cloud.cfg.key); x += '&c=' + encodeURIComponent(curSym()); }catch(e){} return x; }
 function approvalSnapshot(){
   const d = collectDoc($('docNo').dataset.savedId || 'x'), co = COMPANIES[N(d.companyIdx)] || COMPANIES[0] || {}, bv = brandVals();
   let logo = bizLogo();
@@ -6281,8 +6282,8 @@ let cuDraft = {}, cuBusy = false, cuFiles = [];
 function portalBase(){ return location.href.split('#')[0].split('?')[0].replace(/\/partner\/[^/]*$/, '/').replace(/[^/]*$/, ''); }
 function portalLink(reg){ const r = String(reg || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   // a partner garage on its own database or the Partner Cloud: garage/track.html reads that database, and only this garage's jobs
-  const m = EDITION === 'partner' && mode === 'cloud' && Cloud.cfg ? /^https:\/\/([a-z0-9]+)\.supabase\.co/.exec(Cloud.cfg.url || '') : null;
-  if(m) return portalBase() + 'garage/track.html?reg=' + encodeURIComponent(r) + '&p=' + m[1] + '&k=' + encodeURIComponent(Cloud.cfg.key) + (Cloud.cfg.fleetCloud && Cloud.fleetId ? '&g=' + Cloud.fleetId : '') + '&n=' + encodeURIComponent(brandVals().biz || '') + '&t=' + encodeURIComponent(waPhone(brandVals().bizPhone || '') || '');
+  const m = EDITION === 'partner' && mode === 'cloud' && Cloud.cfg ? dbRef(Cloud.cfg.url) : null;
+  if(m) return portalBase() + 'garage/track.html?reg=' + encodeURIComponent(r) + '&p=' + m + '&k=' + encodeURIComponent(Cloud.cfg.key) + (Cloud.cfg.fleetCloud && Cloud.fleetId ? '&g=' + Cloud.fleetId : '') + '&n=' + encodeURIComponent(brandVals().biz || '') + '&t=' + encodeURIComponent(waPhone(brandVals().bizPhone || '') || '');
   return portalBase() + 'track.html' + (r ? '?reg=' + encodeURIComponent(r) : ''); }
 function portalMsg(d){ return 'Hello ' + (d.custName || '') + ', you can follow the progress of your vehicle ' + (d.vehReg || '') + ' at ' + brandVals().biz + ' here: ' + portalLink(d.vehReg) +
   '\nType your plate number and the name on your job card (' + (d.custName || '') + ') to see photos, videos, the quotation and the expected completion date.'; }

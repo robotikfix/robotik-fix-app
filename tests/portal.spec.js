@@ -1,7 +1,7 @@
 // v5.7 customer tracking page: staff post text/photo/video updates, share quotation; customer looks up by plate + name.
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
@@ -37,7 +37,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     await A.setInputFiles('#cuFiles', [{name:'disc.png', mimeType:'image/png', buffer:png}, {name:'noise.mp4', mimeType:'video/mp4', buffer:Buffer.alloc(2048, 1)}]);
     await A.waitForTimeout(200); if(!/1 photo and 1 video/.test(await A.textContent('#cuPicked'))) throw new Error('picked');
     await c(A, '#cuPost'); await A.waitForTimeout(1500);
-    const u = await A.evaluate(() => RF.Store.list('jobupdate')); if(u.length !== 1 || u[0].media.length !== 2 || u[0].media[0].type !== 'image' || u[0].media[1].type !== 'video' || !u[0].media[0].url.startsWith('https://pispfmbqjxewonqswcmr.supabase.co/storage/v1/object/public/rf-media/jobs/jc1/')) throw new Error(JSON.stringify(u).slice(0, 400));
+    const u = await A.evaluate(() => RF.Store.list('jobupdate')); if(u.length !== 1 || u[0].media.length !== 2 || u[0].media[0].type !== 'image' || u[0].media[1].type !== 'video' || !u[0].media[0].url.startsWith('https://api-hq.robotikfix.com/storage/v1/object/public/rf-media/jobs/jc1/')) throw new Error(JSON.stringify(u).slice(0, 400));
     if(mock.media.size !== 2) throw new Error('stored ' + mock.media.size);
   });
   await A.evaluate(() => RF.Cloud.flush()); await A.waitForTimeout(400);

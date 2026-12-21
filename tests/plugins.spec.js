@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321', HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321', HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [], waSeen = [];

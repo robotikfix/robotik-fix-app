@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); sessionStorage.setItem('rf_start','doc'); });
@@ -85,7 +85,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     if(mock.porders.length !== 2 || mock.porders[0].data.service !== 'align') throw new Error('resend failed');
   });
   await step('partner cannot read HQ orders', async () => {
-    const r = await P.evaluate(async () => { const x = await fetch('https://pispfmbqjxewonqswcmr.supabase.co/rest/v1/rf_partner_orders?select=*', {headers:{apikey:'sb_publishable_x'}}); return x.json(); });
+    const r = await P.evaluate(async () => { const x = await fetch('https://api-hq.robotikfix.com/rest/v1/rf_partner_orders?select=*', {headers:{apikey:'sb_publishable_x'}}); return x.json(); });
     if(r.length) throw new Error('leak');
   });
   await step('HQ app data untouched by partner', async () => {

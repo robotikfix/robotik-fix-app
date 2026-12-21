@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); });
@@ -110,7 +110,7 @@ const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
     const t = await F.textContent('#view-frobotik'); if(!t.includes('Received by Robotik Fix')) throw new Error(t.slice(0, 400));
   });
   await step('drum order (refused by the old server) and an unknown service', async () => {
-    const r = await F.evaluate(async () => { const a = await fetch('https://pispfmbqjxewonqswcmr.supabase.co/rest/v1/rf_partner_orders', {method:'POST', headers:{'Content-Type':'application/json', apikey:'x'}, body:JSON.stringify({garage:'X', data:{service:'drum', ref:'t1'}})}); const b = await fetch('https://pispfmbqjxewonqswcmr.supabase.co/rest/v1/rf_partner_orders', {method:'POST', headers:{'Content-Type':'application/json', apikey:'x'}, body:JSON.stringify({garage:'X', data:{service:'hack', ref:'t2'}})}); return [a.status, b.status]; });
+    const r = await F.evaluate(async () => { const a = await fetch('https://api-hq.robotikfix.com/rest/v1/rf_partner_orders', {method:'POST', headers:{'Content-Type':'application/json', apikey:'x'}, body:JSON.stringify({garage:'X', data:{service:'drum', ref:'t1'}})}); const b = await fetch('https://api-hq.robotikfix.com/rest/v1/rf_partner_orders', {method:'POST', headers:{'Content-Type':'application/json', apikey:'x'}, body:JSON.stringify({garage:'X', data:{service:'hack', ref:'t2'}})}); return [a.status, b.status]; });
     if(r[0] >= 300 || r[1] < 400) throw new Error(r); mock.porders.shift();
   });
   await step('HQ sees the fleet job, moves it to in progress with a note', async () => {

@@ -2,7 +2,7 @@
 // data kept apart from the Nigerian Fleet Manager on the same web address; the Nigerian Fleet Manager keeps its Robotik Fix tab.
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const ctx = await browser.newContext({viewport:{width:390, height:844}});

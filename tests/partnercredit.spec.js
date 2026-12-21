@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
-const HQ = 'https://pispfmbqjxewonqswcmr.supabase.co';
+const HQ = 'https://api-hq.robotikfix.com';
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); sessionStorage.setItem('rf_start','doc'); });

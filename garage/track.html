@@ -58,7 +58,9 @@
   var HQ_URL = '', HQ_KEY = '', HQ_TEL = '';
   // garage edition page (garage/track.html): the link names the garage's own database or the Partner Cloud (+ which garage), its name and phone
   var GQ = new URLSearchParams(location.search), GP = GQ.get('p') || '', GK = GQ.get('k') || '', GG = GQ.get('g') || '', GN = (GQ.get('n') || '').slice(0, 80), GT = (GQ.get('t') || '').replace(/[^\d+]/g, '').slice(0, 16), GX = '';
-  if(!/^https:/.test(HQ_URL) && /^[a-z0-9]{8,40}$/.test(GP) && /^(sb_publishable_|eyJ)[A-Za-z0-9._-]{10,}$/.test(GK)){ HQ_URL = 'https://' + GP + '.supabase.co'; HQ_KEY = GK; HQ_TEL = GT; GX = '&p=' + GP + '&k=' + encodeURIComponent(GK); }
+  var MV = {pispfmbqjxewonqswcmr:['hq','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4Mzc5LCJleHAiOjE5NTUzMDgzNzl9.OVh9krAngz8TB5IM1-TlRAorYvkc9evgWrcwTh3m7zs'], privpquzaadatfhbwsic:['fleet','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4NDgxLCJleHAiOjE5NTUzMDg0ODF9.t0HdfxS4OSw_g0gH-R9rDs-qugtIiWsNIMPo1of2XCE']}; // databases moved to our own server (22 Dec 2026)
+  if(MV[GP]){ GK = MV[GP][1]; GP = 'rf-' + MV[GP][0]; }
+  if(!/^https:/.test(HQ_URL) && /^([a-z0-9]{8,40}|rf-[a-z0-9]{2,20})$/.test(GP) && /^(sb_publishable_|eyJ)[A-Za-z0-9._-]{10,}$/.test(GK)){ HQ_URL = (/^rf-/.test(GP) ? 'https://api-' + GP.slice(3) + '.robotikfix.com' : 'https://' + GP + '.supabase.co'); HQ_KEY = GK; HQ_TEL = GT; GX = '&p=' + GP + '&k=' + encodeURIComponent(GK); }
   if(!/^[0-9a-f-]{36}$/i.test(GG)) GG = '';
   var $ = function(id){ return document.getElementById(id); };
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
