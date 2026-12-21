@@ -91,7 +91,17 @@ cd "$DIR"
 docker compose down >/dev/null 2>&1 || true
 rm -rf volumes/db/data
 find volumes/storage -mindepth 1 -delete 2>/dev/null || true
-docker compose up -d --wait >/dev/null 2>&1 || { docker compose ps; fail "the $NAME database did not start again."; }
+docker compose up -d >/dev/null 2>&1 || true
+# Wait for every service to be healthy (storage can take a few minutes on a fresh start).
+ok=""; for i in $(seq 1 60); do
+  st=$(docker compose ps --format '{{.Name}} {{.Health}}' 2>/dev/null)
+  if [ -n "$st" ] && ! echo "$st" | grep -qE ' (starting|unhealthy)$'; then ok=1; break; fi
+  [ "$i" = 30 ] && docker compose restart storage >/dev/null 2>&1 || true
+  sleep 5
+done
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME-db" 2>/dev/null)" = healthy ] || { docker compose ps; fail "the $NAME database did not start again."; }
+[ -n "$ok" ] || { docker compose ps; fail "some $NAME services did not become healthy after 5 minutes."; }
+echo "All $NAME services are healthy."
 docker network connect "supabase-${NAME}_default" caddy 2>/dev/null || true
 for i in $(seq 1 30); do DST -c 'select 1' >/dev/null 2>&1 && break; sleep 2; done
 DST -c "select count(*) from auth.users" >/dev/null 2>&1 || fail "the sign-in tables are not ready on the server."
