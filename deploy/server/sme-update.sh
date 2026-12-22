@@ -8,7 +8,7 @@
 set -e
 DIR="/srv/supabase-hq"
 RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server"
-FILES="sme-day1.sql sme-day2.sql"
+FILES="sme-day1.sql sme-day2.sql sme-day4.sql"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }
 

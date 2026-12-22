@@ -57,9 +57,29 @@ const HQ = 'https://api-hq.robotikfix.com';
     await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(500); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(900);
     if(!/signed up/.test(await R.textContent('#smeList'))) throw new Error('not signed up');
     await c(R, `[data-smev="${code}"]`); await R.waitForTimeout(600);
-    const k = mock.pkeys.find(x => x.code === code); if(!k.verified_at) throw new Error('not verified'); k.credit_limit = 50000; k.credit_days = 14;
+    const k = mock.pkeys.find(x => x.code === code); if(!k.verified_at) throw new Error('not verified');
+    const pc = await R.evaluate(() => RF.Store.list('pcredit').map(x => [x.garage, x.limit, x.days, x.on])); if(!pc.some(x => x[0] === 'Mama Chidi Auto Works' && x[1] === 50000 && x[2] === 14 && x[3])) throw new Error('no starting credit ' + JSON.stringify(pc));
+    await R.waitForTimeout(800); if(k.credit_limit !== 50000) throw new Error('snapshot not published ' + k.credit_limit);
     await S.bringToFront(); await c(S, '[data-smego=credit]'); await c(S, '#smeRef'); await S.waitForTimeout(800);
     const t = await S.textContent('#view-home'); if(!/Verified/.test(t) || !/50,000/.test(t)) throw new Error(t.slice(0, 300));
+  });
+  await step('credit rules: an invoice 10 days overdue pauses credit, shows a reminder at HQ and a warning on the garage phone', async () => {
+    await R.bringToFront();
+    await R.evaluate(() => { const d0 = new Date(Date.now() - 24 * 864e5).toISOString().slice(0, 10), due = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
+      RF.Store.put('doc', {id:'smeinv1', type:'INVOICE', docNo:'INV-2026-901', partner:'Mama Chidi Auto Works', custName:'Mama Chidi Auto Works', date:d0, dueDate:due, grand:20000, status:'Sent', paymentEntries:[]}); });
+    await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1500);
+    const k = mock.pkeys.find(x => x.code === code); if(!k.credit_stopped || k.credit_owed !== 20000 || k.credit_overdue !== 20000) throw new Error(JSON.stringify(k));
+    if(!(await R.isVisible('[data-smerem="0"]'))) throw new Error('no reminder');
+    await c(R, '[data-smerem="0"]'); const u = decodeURIComponent(await R.evaluate(() => window.__opened.slice(-1)[0] || '')); if(!/INV-2026-901/.test(u) || !/20,000/.test(u)) throw new Error(u.slice(0, 200));
+    await S.bringToFront(); await c(S, '#rfTab_home'); await c(S, '[data-smego=credit]'); await c(S, '#smeRef'); await S.waitForTimeout(800);
+    const t = await S.textContent('#view-home'); if(!/paused/.test(t) || !/20,000/.test(t) || (t.match(/paused/g) || []).length !== 1) throw new Error(t.slice(0, 400));
+    await S.screenshot({path:__dirname + '/shots/sme-credit.png'});
+  });
+  await step('total cap: HQ sets it and sees the limits against it', async () => {
+    await R.bringToFront(); await c(R, '#smeCap'); await R.fill('.rf-modal input, #rfModal input', '40000').catch(() => {});
+    const inp = await R.$('input[data-k="cap"], #f_cap, .rf-modal input[type=number]'); if(inp){ await inp.fill('40000'); }
+    await R.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /^Save$/.test(x.textContent.trim()) && x.offsetParent); b && b.click(); }); await R.waitForTimeout(1500);
+    if(!/above the total cap/.test(await R.textContent('#smeCard'))) throw new Error('no cap warning');
   });
   await step('Help offers WhatsApp to the field officer', async () => {
     await c(S, '#rfTab_home'); await c(S, '[data-smego=help]'); if(!(await S.isVisible('#smeWa'))) throw new Error('no help');
