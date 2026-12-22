@@ -17278,6 +17278,7 @@ if(EDITION === 'robotik'){
     const smeLink = code => { try{ return new URL('sme/', HQ.appUrl).href + '?k=' + encodeURIComponent(code); }catch(e){ return HQ.appUrl + 'sme/?k=' + encodeURIComponent(code); } };
     const load = async () => {
       try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true&order=created_at.desc') || [];
+        if(!$('smeList')) return;   // the card was closed while loading
         $('smeList').className = '';
         $('smeList').innerHTML = rows.length ? rows.map(k => `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${k.verified_at ? 'green' : ''}">${k.verified_at ? '✓ verified' : k.consent_at ? 'signed up' : 'waiting'}</span></div>
           <div class="m">${esc(k.code)}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.consent_at ? ' · consent ' + esc(String(k.consent_at).slice(0, 10)) + (k.consent_share ? ' (shares totals)' : ' (no sharing)') : ''}${k.verified_at ? ' · by ' + esc(k.verified_by || '') : ''}</div>
@@ -17288,7 +17289,7 @@ if(EDITION === 'robotik'){
           try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal');
             const g = (rows.find(k => k.code === el.dataset.smev) || {}).garage, st = await smeCreditSettings();
             toast(smeStartCredit(g, st) ? 'Verified. Starting credit: ' + money(st.start_limit) + ', ' + N(st.days) + ' days.' : 'Verified.'); load(); }catch(e){ toast(e.message, true); } });
-      }catch(e){ $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
+      }catch(e){ if(!$('smeList')) return; $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
     };
     $('smeDashToggle').onclick = async () => { const on = !smeDashFlag;
       if(on && !(await askConfirm('Switch on the SME funder dashboard? The tab appears in Partners, and SME phones that agreed start sending their monthly totals.'))) return;
@@ -17297,6 +17298,7 @@ if(EDITION === 'robotik'){
       const st = await smeCreditSettings(); await smePublishCredit(rows, st);
       const ver = rows.filter(k => k.verified_at), limits = ver.reduce((t, k) => t + (partnerTerms(k.garage) ? N(partnerTerms(k.garage).limit) : 0), 0);
       const owed = ver.reduce((t, k) => t + partnerCreditState(k.garage).owed, 0), paused = ver.filter(k => k.credit_stopped).length, rem = smeReminders(rows);
+      if(!$('smeList')) return st;
       let box = $('smeCredit'); if(!box){ box = document.createElement('div'); box.id = 'smeCredit'; $('smeList').before(box); }
       box.innerHTML = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Credit limits given</div><div class="v">${money(limits)}</div></div><div class="rf-kpi"><div class="l">Owed now</div><div class="v">${money(owed)}</div></div>
         <div class="rf-kpi"><div class="l">Total cap</div><div class="v" style="color:${st.cap && limits > N(st.cap) ? '#b91c1c' : 'inherit'}">${st.cap ? money(st.cap) : 'not set'}</div></div><div class="rf-kpi"><div class="l">Credit paused</div><div class="v">${paused}</div></div></div>
