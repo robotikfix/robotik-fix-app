@@ -242,7 +242,7 @@ const srv = http.createServer((req, res) => {
       Object.assign(k, {sme:true, consent_at:ts(), consent_share:!!body.p_share, tin:body.p_tin || k.tin || null, area:body.p_area || k.area || null});
       return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.credit_limit || 0, credit_days:k.credit_days || 0}); }
     if(p === '/rest/v1/rpc/rf_sme_status'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active !== false && x.sme); if(!k) return send(res, 200, {ok:false});
-      return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.verified_at ? (k.credit_limit || 0) : 0, credit_days:k.verified_at ? (k.credit_days || 0) : 0}); }
+      return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.verified_at ? (k.credit_limit || 0) : 0, credit_days:k.verified_at ? (k.credit_days || 0) : 0, owed:k.credit_owed || 0, overdue:k.credit_overdue || 0, next_due:k.credit_next_due || null, stopped:!!k.credit_stopped}); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
       if(!role(u)) return send(res, 200, []);

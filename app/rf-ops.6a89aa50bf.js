@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.3.2';
+const RF_VERSION = '11.4.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2269,6 +2269,7 @@ async function sendOrder(o, viaWa){
 }
 let sendSvc = 'brake';
 async function renderSend(){
+  if(SME && smeState().stopped) setTimeout(() => { const v = $('view-send'); if(v && !$('smeSendStop')){ const b = document.createElement('div'); b.id = 'smeSendStop'; b.className = 'banner'; b.style.cssText = 'background:#fdecea;border-color:#e6b0aa'; b.textContent = smeT('stopped'); v.prepend(b); } }, 0);
   const v = $('view-send'); if(!v) return;
   const bv = brandVals(), svc = PARTNER_SERVICES.find(s => s[0] === sendSvc) || PARTNER_SERVICES[0];
   const referral = !!TYRE_SVC[sendSvc], classes = svcClasses(sendSvc);
@@ -2384,7 +2385,8 @@ function editPartnerCredit(g){
     {k:'note', label:'Note (optional)', ph:'e.g. Agreed with Mr Sunday on 18 Nov'}
   ], {on:t.on !== false, limit:t.limit, days:t.days || 30, note:t.note || ''}, v => {
     if(v.on && !(N(v.limit) > 0)) throw new Error('Enter the credit limit, or untick “Give this garage credit”.');
-    Store.put('pcredit', {id:pcKey(g), garage:g, on:!!v.on, limit:N(v.limit), days:N(v.days), note:v.note, setBy:myName(), setAt:nowIso()});
+    const hist = (t.history || []).concat(t.setAt ? [{on:t.on !== false, limit:N(t.limit), days:N(t.days), note:t.note || '', by:t.setBy || '', at:t.setAt}] : []).slice(-50);   // v11.4: keep a log of every change
+    Store.put('pcredit', {id:pcKey(g), garage:g, on:!!v.on, limit:N(v.limit), days:N(v.days), note:v.note, setBy:myName(), setAt:nowIso(), history:hist});
     toast(v.on ? g + ': credit of ' + money(v.limit) + ', ' + v.days + ' days to pay.' : 'Credit switched off for ' + g + '.'); renderPartners(true);
   });
 }
@@ -17012,21 +17014,23 @@ const SME_T = {
     tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
     c2:'I gree say Robotik Fix fit share total numbers only (no name, no phone) with people wey dey fund dis programme, and use my records for credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
-    wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.'},
+    wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.',
+    used:'Wetin you don use', avail:'Wetin remain', due:'Next date to pay', overdue:'E don pass due date', stopped:'Credit don pause because one bill don pass due date reach 7 days. Pay am make credit open again. Call 0803 251 6258.', rules:'You fit use credit for Robotik service and parts. Pay each bill before the date.', checked:'Last check', dueSoon:'Your Robotik bill go due on'},
   en:{hi:'Welcome back', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Verified', notVer:'Not yet verified',
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit opens after a field officer verifies your garage.', creditSoon:'Balance and due date will show here soon.',
     refresh:'Check again', chat:'Chat the field officer on WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
     c2:'I agree that Robotik Fix may share total figures only (no names or phone numbers) with programme funders, and use my records for credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
-    wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.'}
+    wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.',
+    used:'Used', avail:'Available', due:'Next payment due', overdue:'Overdue', stopped:'Credit is paused because a bill is more than 7 days overdue. Pay it to reopen your credit. Call 0803 251 6258.', rules:'Use credit for Robotik services and parts. Pay each bill by its due date.', checked:'Last checked', dueSoon:'Your Robotik bill is due on'}
 };
 function smeT(k){ const l = smeState().lang === 'en' ? 'en' : 'pcm'; return SME_T[l][k] || SME_T.en[k] || k; }
 
 async function smeRefresh(){
   const code = partnerCode(); if(!code) return;
   try{ const r = await hqFetch('rpc/rf_sme_status', {method:'POST', body:JSON.stringify({p_code:code})});
-    if(r && r.ok) smeSave({garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days), checked:nowIso()}); }catch(e){}
+    if(r && r.ok) smeSave({garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days), owed:N(r.owed), overdue:N(r.overdue), next_due:r.next_due || '', stopped:!!r.stopped, checked:nowIso()}); }catch(e){}
 }
 
 /* First run: put the garage's name (and TIN) on its documents, unless the owner has already set business details */
@@ -17078,6 +17082,7 @@ if(SME){
     v.innerHTML = `<div class="card" style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div class="rf-note">${esc(smeT('hi'))}</div><div style="font-size:22px;font-weight:800">${esc(nm)}</div></div><button id="smeLangH" class="rf-btn ghost">${esc(smeT('lang'))}</button></div>
       <div style="margin:8px 0 14px"><span class="rf-badge ${st.verified ? 'green' : ''}">${st.verified ? '✓ ' + esc(smeT('verified')) : esc(smeT('notVer'))}</span></div>
+      ${st.stopped ? `<div class="banner" style="background:#fdecea;border-color:#e6b0aa;margin-bottom:12px">${esc(smeT('stopped'))}</div>` : st.next_due && N(st.owed) > 0.5 && st.next_due <= addDays(today(), 3) ? `<div class="banner" style="background:#fff7e6;border-color:#f5c26b;margin-bottom:12px">⏰ ${esc(smeT('dueSoon'))} ${esc(fmtDate(st.next_due))}: ${money(st.owed)}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
         ${big('doc', '🧾', smeT('newJob'), '#E84A6F')}${big('money', '💵', smeT('money'), '#1F3864')}${big('send', '🛞', smeT('book'), '#1F3864')}${big('credit', '💳', smeT('credit'), '#1F3864')}
         ${big('search', '📁', smeT('jobs'), '#3d5a80')}${big('help', '❓', smeT('help'), '#3d5a80')}
@@ -17086,7 +17091,11 @@ if(SME){
     v.querySelectorAll('[data-smego]').forEach(b => b.onclick = () => {
       const k = b.dataset.smego, p = $('smePanel');
       if(k === 'credit'){ const s = smeState();
-        p.innerHTML = s.verified ? `<div class="rf-row"><div class="t"><span>${esc(smeT('limit'))}</span><span>${money(N(s.credit_limit))}</span></div></div><div class="rf-row"><div class="t"><span>${esc(smeT('days'))}</span><span>${N(s.credit_days)}</span></div></div><p class="rf-note">${esc(smeT('creditSoon'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`
+        const used = N(s.owed), lim = N(s.credit_limit), pct = lim ? Math.min(100, Math.round(100 * used / lim)) : 0, row = (l, v, red) => `<div class="rf-row"><div class="t"><span>${esc(l)}</span><span style="${red ? 'color:#b91c1c;font-weight:700' : ''}">${v}</span></div></div>`;
+        p.innerHTML = s.verified ? `<div style="height:12px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:4px 0 8px"><i style="display:block;height:100%;width:${pct}%;background:${pct > 80 ? '#E84A6F' : '#1F3864'}"></i></div>`
+          + row(smeT('limit'), money(lim)) + row(smeT('used'), money(used)) + row(smeT('avail'), money(s.stopped ? 0 : Math.max(0, lim - used)), s.stopped) + row(smeT('due'), s.next_due ? esc(fmtDate(s.next_due)) : '—')
+          + (N(s.overdue) > 0.5 ? row(smeT('overdue'), money(s.overdue), true) : '') + row(smeT('days'), N(s.credit_days))
+          + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`
           : `<p>${esc(smeT('creditNote'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
         $('smeRef').onclick = async () => { await smeRefresh(); renderHome(); $('smePanel') && document.querySelector('[data-smego="credit"]').click(); };
       } else if(k === 'help'){
@@ -17127,6 +17136,38 @@ if(SME){
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
 }
 
+/* v11.4 (Day 4) HQ: SME credit rules. Credit terms and invoices live in the HQ app (as for every partner garage);
+   the HQ app publishes a small snapshot to each SME garage's code so the garage's phone can show it. */
+const SME_CREDIT_DEF = {start_limit:50000, days:14, stop_after_days_overdue:7, cap:0};
+async function smeCreditSettings(){ try{ const r = await Cloud.rest('GET', 'rf_public?select=value&key=eq.sme_credit'); return Object.assign({}, SME_CREDIT_DEF, (r && r[0] && r[0].value) || {}); }catch(e){ return Object.assign({}, SME_CREDIT_DEF); } }
+function smeDueOf(d, terms){ return d.dueDate || (terms && N(terms.days) ? addDays(d.date || today(), N(terms.days)) : ''); }
+function smeBal(d){ return Math.max(0, N(d.grand) - (d.paymentEntries || []).reduce((t, p) => t + N(p.amount), 0)); }
+function smeCreditSnap(g, st){
+  const c = partnerCreditState(g), t0 = today(); let next = '';
+  partnerInvoices(g).forEach(d => { if(smeBal(d) < 0.5) return; const due = smeDueOf(d, c.terms); if(due && (!next || due < next)) next = due; });
+  const stopped = !!(c.oldest && addDays(c.oldest, N(st.stop_after_days_overdue) || 7) < t0);
+  return {credit_limit:c.terms ? N(c.terms.limit) : 0, credit_days:c.terms ? N(c.terms.days) : 0, credit_owed:Math.round(c.owed), credit_overdue:Math.round(c.overdue), credit_next_due:next || null, credit_stopped:stopped};
+}
+async function smePublishCredit(keys, st){
+  for(const k of keys.filter(x => x.verified_at && x.garage)){
+    const s = smeCreditSnap(k.garage, st);
+    if(Object.keys(s).every(f => String(k[f] == null ? '' : k[f]) === String(s[f] == null ? '' : s[f]))) continue;
+    try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code), Object.assign({}, s, {credit_updated_at:nowIso()}), 'return=minimal'); Object.assign(k, s); }catch(e){}
+  }
+}
+function smeStartCredit(g, st){   // verified → starting limit, unless the garage already has credit terms
+  if(!g || Store.get('pcredit', pcKey(g))) return false;
+  Store.put('pcredit', {id:pcKey(g), garage:g, on:true, limit:N(st.start_limit), days:N(st.days), note:'AikiBridge SME starting limit', setBy:myName(), setAt:nowIso(), history:[]});
+  return true;
+}
+function smeReminders(keys){   // unpaid SME invoices due within 3 days, or already overdue
+  const t0 = today(), soon = addDays(t0, 3), out = [];
+  keys.filter(k => k.verified_at).forEach(k => { const terms = partnerTerms(k.garage);
+    partnerInvoices(k.garage).forEach(d => { const bal = smeBal(d), due = smeDueOf(d, terms); if(bal < 0.5 || !due || due > soon) return;
+      const o = (pOrders || []).find(x => x.garage === k.garage && (x.data || {}).contactPhone);
+      out.push({g:k.garage, no:d.docNo || '', bal, due, late:due < t0, phone:o ? o.data.contactPhone : ''}); }); });
+  return out.sort((a, b) => a.due < b.due ? -1 : 1);
+}
 /* HQ (Robotik Fix's own app): SME garages list — create codes, send the SME link, verify */
 if(EDITION === 'robotik'){
   const prevRenderPartnersSme = renderPartners;
@@ -17144,11 +17185,31 @@ if(EDITION === 'robotik'){
         $('smeList').innerHTML = rows.length ? rows.map(k => `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${k.verified_at ? 'green' : ''}">${k.verified_at ? '✓ verified' : k.consent_at ? 'signed up' : 'waiting'}</span></div>
           <div class="m">${esc(k.code)}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.consent_at ? ' · consent ' + esc(String(k.consent_at).slice(0, 10)) + (k.consent_share ? ' (shares totals)' : ' (no sharing)') : ''}${k.verified_at ? ' · by ' + esc(k.verified_by || '') : ''}</div>
           <div class="rf-tools"><button class="rf-btn ghost" data-smew="${esc(k.code)}" data-g="${esc(k.garage)}">Send link</button>${!k.verified_at && k.consent_at ? `<button class="rf-btn" data-smev="${esc(k.code)}">Mark verified</button>` : ''}</div></div>`).join('') : 'No SME garages yet.';
+        smeCreditBox(rows).catch(() => {});
         bind(c, '[data-smew]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your AikiBridge SME app from Robotik Fix, with your garage code built in:\n${smeLink(el.dataset.smew)}\n\nOpen it on your phone, tick the boxes and tap Start. Help: 0803 251 6258`));
         bind(c, '[data-smev]', 'click', async el => { if(!(await askConfirm('Mark this garage verified? Do this only after the field officer has visited or video-called them.'))) return;
-          try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal'); toast('Verified.'); load(); }catch(e){ toast(e.message, true); } });
+          try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal');
+            const g = (rows.find(k => k.code === el.dataset.smev) || {}).garage, st = await smeCreditSettings();
+            toast(smeStartCredit(g, st) ? 'Verified. Starting credit: ' + money(st.start_limit) + ', ' + N(st.days) + ' days.' : 'Verified.'); load(); }catch(e){ toast(e.message, true); } });
       }catch(e){ $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
     };
+    async function smeCreditBox(rows){
+      const st = await smeCreditSettings(); await smePublishCredit(rows, st);
+      const ver = rows.filter(k => k.verified_at), limits = ver.reduce((t, k) => t + (partnerTerms(k.garage) ? N(partnerTerms(k.garage).limit) : 0), 0);
+      const owed = ver.reduce((t, k) => t + partnerCreditState(k.garage).owed, 0), paused = ver.filter(k => k.credit_stopped).length, rem = smeReminders(rows);
+      let box = $('smeCredit'); if(!box){ box = document.createElement('div'); box.id = 'smeCredit'; $('smeList').before(box); }
+      box.innerHTML = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Credit limits given</div><div class="v">${money(limits)}</div></div><div class="rf-kpi"><div class="l">Owed now</div><div class="v">${money(owed)}</div></div>
+        <div class="rf-kpi"><div class="l">Total cap</div><div class="v" style="color:${st.cap && limits > N(st.cap) ? '#b91c1c' : 'inherit'}">${st.cap ? money(st.cap) : 'not set'}</div></div><div class="rf-kpi"><div class="l">Credit paused</div><div class="v">${paused}</div></div></div>
+        ${st.cap && limits > N(st.cap) ? '<div class="banner" style="background:#fdecea;border-color:#e6b0aa">⚠ The credit limits given to SME garages are above the total cap. Lower some limits or raise the cap.</div>' : ''}
+        <p class="rf-note">Rules: new verified garages start at ${money(st.start_limit)}, ${N(st.days)} days to pay. Credit pauses by itself when a bill is more than ${N(st.stop_after_days_overdue)} days overdue. Every limit change is logged. Raise a limit only after 60 days of on-time payment.</p>
+        <div class="rf-tools"><button class="rf-btn ghost need-admin" id="smeCap">Set total cap</button></div>
+        ${rem.length ? '<h3 style="font-size:13px;color:#1F3864">Payment reminders (due in 3 days or overdue)</h3>' + rem.map((r, i) => `<div class="rf-row"><div class="t"><span>${esc(r.g)} · ${esc(r.no)}</span><span class="rf-badge ${r.late ? 'red' : 'amber'}">${r.late ? 'overdue' : 'due'} ${esc(fmtDate(r.due))}</span></div><div class="m">Balance ${money(r.bal)}</div><div class="acts"><button class="rf-btn" data-smerem="${i}">💬 WhatsApp reminder</button></div></div>`).join('') : ''}`;
+      $('smeCap').onclick = () => formModal('Total credit cap for SME garages', [{k:'cap', label:'Most that all SME garages together may be given in credit limits (₦). 0 = no cap', type:'number'}], {cap:N(st.cap)}, async v => {
+        try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'sme_credit', value:Object.assign({}, st, {cap:N(v.cap)}), updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); toast('Cap saved.'); load(); }catch(e){ toast(e.message, true); } });
+      bind(box, '[data-smerem]', 'click', el => { const r = rem[N(el.dataset.smerem)];
+        openWhatsApp(r.phone, `Hello ${r.g}, this is Robotik Fix. A friendly reminder: invoice ${r.no} has a balance of ${money(r.bal)}, ${r.late ? 'which was due on' : 'due on'} ${fmtDate(r.due)}. ${r.late ? 'Please pay as soon as you can so your credit stays open.' : 'Thank you for paying on time.'} Questions: 0803 251 6258`); });
+      return st;
+    }
     $('smeNew').onclick = async () => { const g = $('smeNewG').value.trim(); if(!g){ toast('Type the garage name.', true); return; }
       try{ await Cloud.rest('POST', 'rf_partner_keys', {code:newCode(), garage:g, created_by:myName(), sme:true}, 'return=minimal'); $('smeNewG').value = ''; toast('SME code created.'); load(); }catch(e){ toast(e.message, true); } };
     load();
