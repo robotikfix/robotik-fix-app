@@ -1,4 +1,5 @@
-// v5.7 customer tracking page: staff post text/photo/video updates, share quotation; customer looks up by plate + name.
+// v5.7 customer tracking page: staff post text/photo/video updates, share quotation; 11.2: the customer opens a private,
+// expiring, cancellable link (plate + name no longer opens anything).
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
 const HQ = 'https://api-hq.robotikfix.com';
@@ -28,7 +29,7 @@ const HQ = 'https://api-hq.robotikfix.com';
   await A.evaluate(() => RF.Cloud.flush()); await A.waitForTimeout(300);
   await step('job card shows CUSTOMER UPDATES panel with link', async () => {
     await A.evaluate(() => loadDoc('jc1')); await A.waitForTimeout(800);
-    const t = await A.textContent('#rfCustUpd'); if(!t.includes('CUSTOMER UPDATES') || !t.includes('In progress') || !t.includes('track.html?reg=AKD602JE') || !t.includes('QT-2026-020')) throw new Error(t.slice(0, 500));
+    const t = await A.textContent('#rfCustUpd'); if(!t.includes('CUSTOMER UPDATES') || !t.includes('In progress') || !t.includes('private to this customer') || !t.includes('QT-2026-020')) throw new Error(t.slice(0, 500));
   });
   await step('share quotation with the customer', async () => { await A.check('#cuQuote'); await A.waitForTimeout(300); const v = await A.evaluate(() => RF.Store.get('jobtrack', 'jt_jc1').portalQuote); if(v !== 'q1') throw new Error(v); });
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==', 'base64');
@@ -43,13 +44,19 @@ const HQ = 'https://api-hq.robotikfix.com';
   await A.evaluate(() => RF.Cloud.flush()); await A.waitForTimeout(400);
   const C = await (await (async () => { const cx = await browser.newContext({viewport:{width:390, height:844}}); await route(cx); return cx; })()).newPage();
   C.on('pageerror', e => errors.push('C ' + e.message)); C.on('console', m => { if(m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('C console ' + m.text()); });
-  await step('customer page: wrong name is refused', async () => {
+  let link = '';
+  await step('11.2: plate + name no longer opens a job; staff make a private link (secret after #, 30 days)', async () => {
     await C.goto('http://localhost:8080/track.html?reg=AKD602JE'); await C.waitForTimeout(500);
-    if((await C.inputValue('#reg')) !== 'AKD602JE') throw new Error('reg prefill');
-    await C.fill('#name', 'Olam Agri'); await c(C, '#go'); await C.waitForTimeout(600); const t = await C.textContent('#app'); if(!/could not find a current job/.test(t)) throw new Error(t.slice(0, 300));
+    if(await C.$('#name')) throw new Error('the old plate + name form is still there');
+    if(!/private link/.test(await C.textContent('#app'))) throw new Error('no explanation');
+    const L = await A.evaluate(() => RF.plMake('jc1')); link = L.url;
+    if(!/\/track\.html#t=[A-Za-z0-9_-]{30,}$/.test(link)) throw new Error(link);
+    if(new Date(L.expires) < new Date(Date.now() + 29 * 864e5)) throw new Error('expiry ' + L.expires);
+    const h = mock.portal.links[mock.portal.links.length - 1]; if(link.includes(h.hash)) throw new Error('hash in link');
   });
   await step('customer sees stage, completion date, update, photo, video and quotation', async () => {
-    await C.fill('#reg', 'akd-602-je'); await C.fill('#name', 'maersk'); await c(C, '#go'); await C.waitForTimeout(1200);
+    await C.goto('http://localhost:8080/track.html' + link.slice(link.indexOf('#'))); await C.waitForTimeout(1500);
+    if(/#t=/.test(C.url())) throw new Error('the secret stays in the address bar');
     const t = (await C.textContent('#app')).replace(/\s+/g, ' ');
     if(!t.includes('Repair in progress') || !t.includes('Expected completion') || !t.includes('Front discs measured 22.1 mm') || !t.includes('QT-2026-020') || !/Total\s*₦110,000\.00/.test(t) || !t.includes('Brake noise when stopping')) throw new Error(t.slice(0, 900));
     const img = await C.$eval('.media img', i => [i.naturalWidth, i.src]); if(!img[0]) throw new Error('image not loaded ' + img[1]);
@@ -66,9 +73,13 @@ const HQ = 'https://api-hq.robotikfix.com';
     if(mock.media.size !== 0) throw new Error('files left ' + mock.media.size);
     await c(C, '#refresh'); await C.waitForTimeout(800); const t = await C.textContent('#app'); if(t.includes('Front discs measured')) throw new Error('still visible');
   });
-  await step('delivered long ago is no longer shown', async () => {
-    await A.evaluate(() => { RF.Store.put('jobtrack', Object.assign({}, RF.Store.get('jobtrack', 'jt_jc1'), {stage:'Delivered', deliveredAt:'2025-01-01T10:00:00Z'})); return RF.Cloud.flush(); }); await A.waitForTimeout(300);
-    await c(C, '#refresh'); await C.waitForTimeout(800); const t = await C.textContent('#app'); if(!/could not find a current job/.test(t) && !/Show my car/.test(t)) throw new Error(t.slice(0, 200));
+  await step('cancelling the link in the job ends the customer\'s page at once', async () => {
+    await A.evaluate(() => { loadDoc('jc1'); }); await A.waitForTimeout(1200);
+    await A.evaluate(() => { window.askConfirm = () => Promise.resolve(true); });
+    await c(A, '[data-plx]'); await A.waitForTimeout(600);
+    await c(C, '#refresh'); await C.waitForTimeout(800); const t = await C.textContent('#app'); if(!/session has ended/.test(t)) throw new Error(t.slice(0, 200));
+    await C.goto('about:blank'); await C.goto('http://localhost:8080/track.html' + link.slice(link.indexOf('#'))); await C.waitForTimeout(900);
+    if(!/cancelled/.test(await C.textContent('#app'))) throw new Error('cancelled link still opens');
   });
   if(errors.length) console.log(errors.length + ' FAILED', errors); else console.log('NO ERRORS');
   await browser.close(); mock.srv.close();

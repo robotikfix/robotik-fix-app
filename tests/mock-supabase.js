@@ -6,14 +6,42 @@ const nameKey = p => String(p || '').toLowerCase().replace(/&/g, 'and').replace(
 const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map();
 let seq = 0;
 const tok = u => 'tok_' + u.id;
-const userByTok = h => { const m = /Bearer (tok_\S+)/.exec(h || ''); return m ? users.find(u => 'tok_' + u.id === m[1]) : null; };
-const role = u => { const s = u && staff.find(s => s.user_id === u.id && s.active); return s ? s.role : null; };
-function canWrite(u, kind, data){ const r = role(u); if(!r) return false; if(r === 'admin') return true; if(r === 'cashier') return !['labour','bundle','setting'].includes(kind);
+const userByTok = h => { const m = /Bearer tok2?_(\S+)/.exec(h || ''); return m ? users.find(u => u.id === m[1]) : null; };
+// v10.6.4 two-step sign-in (Supabase Auth MFA stand-in): real TOTP codes; access needs a code-confirmed session when required
+const mfa = {required:false, factors:[], challenges:new Map()}; let curAal = 'aal1';
+const b32 = s => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '', out = []; for(const c of s.replace(/=+$/, '')) bits += A.indexOf(c).toString(2).padStart(5, '0'); for(let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+const totp = (secret, t) => { const c = Math.floor((t || Date.now()) / 30000), buf = Buffer.alloc(8); buf.writeUInt32BE(Math.floor(c / 2 ** 32), 0); buf.writeUInt32BE(c % 2 ** 32, 4);
+  const h = require('crypto').createHmac('sha1', b32(secret)).update(buf).digest(), o = h[19] & 15; return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0'); };
+const mfaBlocked = u => curAal !== 'aal2' && (mfa.required || mfa.factors.some(f => f.user_id === u.id && f.status === 'verified'));
+const role = u => { const s = u && staff.find(s => s.user_id === u.id && s.active); return s && !mfaBlocked(u) ? s.role : null; };
+function canWrite0(u, kind, data){ const r = role(u); if(!r) return false; if(r === 'admin') return true; if(r === 'cashier') return !['labour','bundle','setting'].includes(kind);
   if(kind === 'doc') return ['JOB CARD','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes((data||{}).type || ''); if(kind === 'timelog') return (data||{}).userId === u.id; return ['appt','photo','truck','tyreevent','toolmove','comeback','joblink','jobtrack','assetlog','diag','vehspec','jobupdate'].includes(kind); }
-const canRead = (u, kind, data) => { const r = role(u); if(!r) return false; if(r !== 'technician') return true; if(['expense','po','payconfirm','income','transfer','jobpart','supplier','supbill','suppay','worker','staffpay','corp','msglog'].includes(kind)) return false; return kind !== 'doc' || ['JOB CARD','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes((data||{}).type || ''); };
+const canRead0 = (u, kind, data) => { const r = role(u); if(!r) return false; if(r !== 'technician') return true; if(['expense','po','payconfirm','income','transfer','jobpart','supplier','supbill','suppay','worker','staffpay','corp','msglog'].includes(kind)) return false; return kind !== 'doc' || ['JOB CARD','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes((data||{}).type || ''); };
+
+// v11.2 multi-branch stand-in (same rules as 25-team-db-branches-11.2.sql)
+const BRS = ['setting','role','staffrole','branch','customer','vehspec','truck','corp','supplier','item','part','labour','bundle','worker','crmtask','crmnote','deal','lcust','consent','ppartner','reminder','service','counter'];
+const addon = {row:null, garageId:'7716553410469945622', keys:new Set()};
+const myBr = u => { const s = u && staff.find(x => x.user_id === u.id && x.active); return s && Array.isArray(s.branches) && s.branches.length ? s.branches : null; };
+const brOk = (br, kind, data) => !br || BRS.includes(kind) || ((kind === 'bxfer' || kind === 'bcharge') && (br.includes((data||{}).from) || br.includes((data||{}).to))) || br.includes((data||{}).branch || 'main');
+const brWriteOk = (br, kind, data) => !br || (!['setting','role','staffrole','branch','labour','bundle','corp'].includes(kind) && brOk(br, kind, data));
+const addonActive = () => !!(addon.row && new Date(addon.row.expires + 'T00:00:00Z').getTime() + 30 * 864e5 >= Date.now() - 864e5);
+const canRead = (u, kind, data) => canRead0(u, kind, data) && brOk(myBr(u), kind, data);
+function canWrite(u, kind, data){ return canWrite0(u, kind, data) && brWriteOk(myBr(u), kind, data); }
 const META = ['_rev','_baseRev','_base','_at','_by','_srv'];
 const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => !META.includes(k)).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v == null ? null : v);
 const staffName = u => (staff.find(s => s.user_id === (u && u.id)) || {}).name;
+const portal = {links:[], sessions:[], code:null}; const sha = t => require('crypto').createHash('sha256').update(String(t)).digest('hex');
+function mockJobs(rk, nk){
+      const since = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10), del30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const jobs = [...records.values()].filter(d => d.kind === 'doc' && !d.deleted && d.data.type === 'JOB CARD' && d.data.status !== 'Cancelled' && regKey(d.data.vehReg) === rk && (nameKey(d.data.custName).includes(nk) || (nameKey(d.data.custName).length >= 3 && nk.includes(nameKey(d.data.custName)))) && String(d.data.date || '') >= since)
+        .map(d => { const t = records.get('jt_' + d.id); const td = t && !t.deleted ? t.data : {}; if(td.stage === 'Delivered' && String(td.deliveredAt || '') < del30) return null;
+          const q = td.portalQuote && records.get(td.portalQuote); const ap = q && [...approvals.values()].filter(a => a.doc_id === q.id && a.status !== 'cancelled').pop();
+          return {docNo:d.data.docNo, date:d.data.date, reg:d.data.vehReg, vehicle:d.data.vehMakeModel, company:d.data.companyName, complaint:d.data.jcComplaint, stage:td.stage || 'Received', promised:td.promised || d.data.jcEta || null, deliveredAt:td.deliveredAt || null,
+            updates:[...records.values()].filter(x => x.kind === 'jobupdate' && !x.deleted && x.data.rootId === d.id).sort((a, b) => String(b.data.at).localeCompare(String(a.data.at))).map(x => ({at:x.data.at, text:x.data.text, media:x.data.media || []})),
+            sheets:(() => { const fam = mockFamily(d.id); return [...records.values()].filter(w => w.kind === 'wsheet' && !w.deleted && fam.has(w.data.rootId)).map(w => ({type:w.data.type, date:w.data.date, note:(w.data.extra || {}).note, rows:(w.data.rows || []).filter(r => r.res).map(r => ({label:r.label, res:r.res, bad:!!r.bad}))})); })(),
+            invoices:(() => { const fam = mockFamily(d.id); return [...records.values()].filter(i => i.kind === 'doc' && !i.deleted && String(i.data.type).toUpperCase() === 'INVOICE' && i.data.status !== 'Cancelled' && fam.has(i.id)).map(i => ({docNo:i.data.docNo, date:i.data.date, grand:+i.data.grand || 0, paid:(i.data.paymentEntries || []).reduce((s, x) => s + (+x.amount || 0), 0)})); })(),
+            quote:q && !q.deleted ? {docNo:q.data.docNo, date:q.data.date, parts:q.data.parts, labour:q.data.labour, discount:q.data.discountAmt, vat:q.data.vat, grand:q.data.grand, notes:q.data.notes, approval:ap ? {token:ap.token, status:ap.status} : null} : null}; }).filter(Boolean);
+      return jobs; }
 function writeRec(u, r){ const old = records.get(r.id); const data = Object.assign({}, r.data || {});
   if(!old){ data._rev = 1; delete data._baseRev; const row = {id:r.id, kind:r.kind, data, deleted:!!r.deleted, rev:1, updated_at:ts(), updated_by:u.id}; records.set(r.id, row); return row; }
   if(canon(data) === canon(old.data) && !!r.deleted === !!old.deleted) return old;
@@ -29,6 +57,27 @@ const srv = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'); let body = null; try{ body = b ? JSON.parse(b) : null; }catch(e){ body = null; } const p = url.pathname;
     if(process.env.OFFLINE === '1' || global.offline) { req.socket.destroy(); return; }
     if(p === '/auth/v1/settings') return send(res, 200, {});
+    curAal = /Bearer tok2_/.test(req.headers.authorization || '') ? 'aal2' : 'aal1';
+    { const um = userByTok(req.headers.authorization), fm = /^\/auth\/v1\/factors(?:\/([^/]+))?(?:\/(challenge|verify))?$/.exec(p);
+      const sess = (u, aal) => ({access_token:(aal === 'aal2' ? 'tok2_' : 'tok_') + u.id, refresh_token:(aal === 'aal2' ? 'r2_' : 'r_') + u.id, expires_in:3600, user:{id:u.id, email:u.email}});
+      if(p === '/auth/v1/user' && req.method === 'GET'){ if(!um) return send(res, 401, {msg:'Invalid token'}); return send(res, 200, {id:um.id, email:um.email, factors:mfa.factors.filter(f => f.user_id === um.id).map(f => ({id:f.id, factor_type:'totp', friendly_name:f.name, status:f.status}))}); }
+      if(fm){ if(!um) return send(res, 401, {msg:'Invalid token'});
+        if(!fm[1] && req.method === 'POST'){ const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', secret = [...require('crypto').randomBytes(20)].map(x => A[x % 32]).join(''), f = {id:'fac-' + (++seq), user_id:um.id, secret, status:'unverified', name:(body || {}).friendly_name || 'App'};
+          mfa.factors.push(f); const uri = 'otpauth://totp/Robotik:' + encodeURIComponent(um.email) + '?secret=' + secret + '&issuer=Robotik';
+          return send(res, 200, {id:f.id, type:'totp', friendly_name:f.name, totp:{qr_code:'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', secret, uri}}); }
+        const f = mfa.factors.find(x => x.id === fm[1] && x.user_id === um.id); if(!f) return send(res, 404, {msg:'Factor not found'});
+        if(req.method === 'DELETE'){ if(f.status === 'verified' && curAal !== 'aal2') return send(res, 403, {msg:'AAL2 required to unenroll verified factor'}); mfa.factors.splice(mfa.factors.indexOf(f), 1); return send(res, 200, {id:f.id}); }
+        if(fm[2] === 'challenge'){ const c = 'ch-' + (++seq); mfa.challenges.set(c, f.id); return send(res, 200, {id:c, expires_at:Math.floor(Date.now() / 1000) + 300}); }
+        if(fm[2] === 'verify'){ if(mfa.challenges.get((body || {}).challenge_id) !== f.id) return send(res, 422, {msg:'Challenge not found'});
+          const ok = [-1, 0, 1].some(d => totp(f.secret, Date.now() + d * 30000) === String((body || {}).code || '')); mfa.challenges.delete(body.challenge_id);
+          if(!ok) return send(res, 422, {msg:'Invalid TOTP code entered'}); f.status = 'verified'; return send(res, 200, sess(um, 'aal2')); } }
+      if(/^\/rest\/v1\/rpc\/(fc|rf)_mfa_status$/.test(p)){ if(mfa.absent) return send(res, 404, {code:'PGRST202', message:'Could not find the function'}); if(!um) return send(res, 401, {message:'JWT invalid'}); const s0 = staff.find(x => x.user_id === um.id && x.active);
+        return send(res, 200, {required:mfa.required, enrolled:mfa.factors.some(f => f.user_id === um.id && f.status === 'verified'), aal:curAal, access:!!(s0 && !mfaBlocked(um))}); }
+      if(/^\/rest\/v1\/rpc\/(fc|rf)_mfa_require$/.test(p)){ if(!um || role(um) !== 'admin') return send(res, 400, {message:'Only an admin can change two-step sign-in.', code:'P0001'});
+        if(body.p_on && curAal !== 'aal2') return send(res, 400, {message:'Switch on two-step sign-in for your own account first and sign in with a code, so that you are not locked out.', code:'P0001'});
+        mfa.required = !!body.p_on; return send(res, 200, mfa.required); }
+      if(p === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token' && /^r2_/.test((body || {}).refresh_token || '')){ const u2 = users.find(x => 'r2_' + x.id === body.refresh_token); if(u2) return send(res, 200, sess(u2, 'aal2')); }
+    }
     if(process.env.FC === '1'){   // Robotik Fleet Cloud stand-in (one fleet; separation between fleets is tested on real Postgres)
       if(p === '/rest/v1/rpc/fc_code_status'){ const c = fc.codes.get(String(body.p_code || '').toUpperCase()); return send(res, 200, !c ? 'unknown' : !c.active ? 'off' : c.claimed ? 'used' : 'available'); }
       if(p === '/rest/v1/rpc/fc_register_code'){ if(body.p_key !== fc.reg) return send(res, 400, {message:'Wrong registration key.'}); const k = String(body.p_code).toUpperCase(), c = fc.codes.get(k) || {claimed:false};
@@ -115,6 +164,7 @@ const srv = http.createServer((req, res) => {
       users.push(u); const first = staff.length === 0; staff.push({user_id:u.id, email:u.email, name:u.name || u.email.split('@')[0], role:first ? 'admin' : 'technician', active:first, created_at:ts()});
       return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
     if(p === '/auth/v1/token'){ const gt = url.searchParams.get('grant_type');
+      if(gt === 'password' && /^busy@/.test((body || {}).email || '')) return send(res, 429, {code:'over_request_rate_limit', msg:'Request rate limit reached'});   // Supabase per-address limit
       const u = gt === 'password' ? users.find(u => u.email === body.email && u.pw === body.password) : users.find(u => 'r_' + u.id === body.refresh_token);
       if(!u) return send(res, 400, {error_description:'Invalid login credentials'});
       return send(res, 200, {access_token:tok(u), refresh_token:'r_' + u.id, expires_in:3600, user:{id:u.id, email:u.email}}); }
@@ -150,22 +200,47 @@ const srv = http.createServer((req, res) => {
     if(p === '/storage/v1/object/rf-media' && req.method === 'DELETE'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); (body.prefixes || []).forEach(k => media.delete(k)); return send(res, 200, []); }
     if(p.startsWith('/storage/v1/object/rf-media/') && req.method === 'POST'){ if(!role(u)) return send(res, 403, {message:'new row violates row-level security policy'}); if(raw.length > 52428800) return send(res, 413, {message:'Payload too large'});
       media.set(p.slice('/storage/v1/object/rf-media/'.length), {type:req.headers['content-type'], data:raw}); return send(res, 200, {Key:'rf-media/' + p}); }
-    if(p === '/rest/v1/rpc/rf_customer_track'){ const rk = regKey(body.p_reg), nk = nameKey(body.p_name);
-      if(rk.length < 4 || nk.length < 3) return send(res, 200, {error:'Enter the plate number and the name on your job card.'});
-      const since = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10), del30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-      const jobs = [...records.values()].filter(d => d.kind === 'doc' && !d.deleted && d.data.type === 'JOB CARD' && d.data.status !== 'Cancelled' && regKey(d.data.vehReg) === rk && (nameKey(d.data.custName).includes(nk) || (nameKey(d.data.custName).length >= 3 && nk.includes(nameKey(d.data.custName)))) && String(d.data.date || '') >= since)
-        .map(d => { const t = records.get('jt_' + d.id); const td = t && !t.deleted ? t.data : {}; if(td.stage === 'Delivered' && String(td.deliveredAt || '') < del30) return null;
-          const q = td.portalQuote && records.get(td.portalQuote); const ap = q && [...approvals.values()].filter(a => a.doc_id === q.id && a.status !== 'cancelled').pop();
-          return {docNo:d.data.docNo, date:d.data.date, reg:d.data.vehReg, vehicle:d.data.vehMakeModel, company:d.data.companyName, complaint:d.data.jcComplaint, stage:td.stage || 'Received', promised:td.promised || d.data.jcEta || null, deliveredAt:td.deliveredAt || null,
-            updates:[...records.values()].filter(x => x.kind === 'jobupdate' && !x.deleted && x.data.rootId === d.id).sort((a, b) => String(b.data.at).localeCompare(String(a.data.at))).map(x => ({at:x.data.at, text:x.data.text, media:x.data.media || []})),
-            quote:q && !q.deleted ? {docNo:q.data.docNo, date:q.data.date, parts:q.data.parts, labour:q.data.labour, discount:q.data.discountAmt, vat:q.data.vat, grand:q.data.grand, notes:q.data.notes, approval:ap ? {token:ap.token, status:ap.status} : null} : null}; }).filter(Boolean);
-      portalHits.push({rk, ok:jobs.length > 0});
-      return send(res, 200, jobs.length ? {jobs} : {error:'We could not find a current job for that plate number and name. Use the name on your job card, or call us.'}); }
+    if(p === '/rest/v1/rpc/rf_customer_book'){ const rk = regKey(body.p_reg), nk = nameKey(body.p_name);   // 11.0 portal booking request
+      const j = [...records.values()].find(d => d.kind === 'doc' && d.data.type === 'JOB CARD' && regKey(d.data.vehReg) === rk && nameKey(d.data.custName).includes(nk));
+      if(!j) return send(res, 200, {error:'We could not find your earlier visit with that plate number and name. Please call us to book.'});
+      const id = 'ap_web_' + Math.random().toString(36).slice(2); records.set(id, {id, kind:'appt', deleted:false, rev:1, updated_at:ts(), data:{date:body.p_date, time:body.p_time, duration:60, custName:j.data.custName, vehReg:j.data.vehReg, service:body.p_note || '', status:'Requested', source:'portal'}});
+      return send(res, 200, {ok:true, date:body.p_date, time:body.p_time}); }
+    if(p === '/rest/v1/rpc/rf_customer_track' || p === '/rest/v1/rpc/rf_customer_book') return send(res, 200, {error:'For your privacy, tracking now uses the private link the workshop sends you by WhatsApp or SMS, or a code sent to your email. Please open that link, or ask the workshop for one.', moved:true});
+    if(p === '/rest/v1/rpc/rf_portal_link_create'){ if(!role(u)) return send(res, 401, {message:'Sign in first.'}); const d = records.get(body.p_root);
+      if(!d || d.data.type !== 'JOB CARD') return send(res, 400, {message:'Tracking links are made from a job card.'}); if(!canRead(u, d.kind, d.data)) return send(res, 400, {message:'You cannot share this job.'});
+      const tok = require('crypto').randomBytes(24).toString('base64url'), days = Math.min(Math.max(+body.p_days || 30, 1), 180), id = require('crypto').randomUUID();
+      portal.links.push({id, hash:sha(tok), root_id:d.id, rk:regKey(d.data.vehReg), nk:nameKey(d.data.custName), via:'link', created_name:staffName(u), created_at:new Date().toISOString(), expires_at:new Date(Date.now() + days * 864e5).toISOString(), revoked_at:null, last_used_at:null, uses:0});
+      return send(res, 200, {id, token:tok, expires_at:new Date(Date.now() + days * 864e5).toISOString()}); }
+    if(p === '/rest/v1/rf_portal_links'){ if(!role(u)) return send(res, 200, []); const r0 = (url.searchParams.get('root_id') || '').replace('eq.', '');
+      return send(res, 200, portal.links.filter(l => l.root_id === r0 && records.get(l.root_id) && canRead(u, 'doc', records.get(l.root_id).data)).map(l => ({id:l.id, via:l.via, email:l.email, created_name:l.created_name, created_at:l.created_at, expires_at:l.expires_at, revoked_at:l.revoked_at, last_used_at:l.last_used_at, uses:l.uses})).reverse()); }
+    if(p === '/rest/v1/rpc/rf_portal_link_revoke'){ if(!role(u)) return send(res, 401, {message:'Sign in first.'}); const l = portal.links.find(x => x.id === body.p_id); if(!l) return send(res, 400, {message:'Link not found.'});
+      l.revoked_at = new Date().toISOString(); portal.sessions.filter(x => x.link === l.id).forEach(x => { x.revoked = true; }); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rpc/rf_portal_open'){ const l = portal.links.find(x => x.hash === sha(body.p_link || '') && x.via === 'link');
+      if(!l) return send(res, 200, {error:'This tracking link is not valid. Ask the workshop for a new one.'}); if(l.revoked_at) return send(res, 200, {error:'This tracking link was cancelled. Ask the workshop for a new one.'});
+      if(new Date(l.expires_at) < new Date()) return send(res, 200, {error:'This tracking link has expired. Ask the workshop for a new one.'});
+      const tok = require('crypto').randomBytes(24).toString('base64url'); portal.sessions.push({hash:sha(tok), link:l.id, exp:Date.now() + 12 * 3600e3}); l.uses++; l.last_used_at = new Date().toISOString();
+      return send(res, 200, {session:tok, expires_at:new Date(Date.now() + 12 * 3600e3).toISOString()}); }
+    if(['/rest/v1/rpc/rf_portal_view', '/rest/v1/rpc/rf_portal_book', '/rest/v1/rpc/rf_portal_logout'].includes(p)){
+      const se = portal.sessions.find(x => x.hash === sha(body.p_session || '')), l = se && portal.links.find(x => x.id === se.link);
+      if(p.endsWith('logout')){ if(se) se.revoked = true; return send(res, 200, {ok:true}); }
+      if(!se || se.revoked || se.exp < Date.now() || !l || l.revoked_at) return send(res, 200, {error:'Your tracking session has ended. Open the link from the workshop again.', expired:true});
+      if(p.endsWith('view')) return send(res, 200, {jobs:mockJobs(l.rk, l.nk), vehicle:l.rk});
+      const j = records.get(l.root_id); portal.books = (portal.books || 0) + 1; if(portal.books > 3) return send(res, 200, {error:'You have already sent 3 booking requests today. We will call you to confirm.'});
+      const id = 'ap_web_' + Math.random().toString(36).slice(2); records.set(id, {id, kind:'appt', deleted:false, rev:1, updated_at:ts(), data:{date:body.p_date, time:body.p_time, duration:60, custName:j.data.custName, vehReg:j.data.vehReg, service:body.p_note || '', status:'Requested', source:'portal'}});
+      return send(res, 200, {ok:true, date:body.p_date, time:body.p_time}); }
+    if(p === '/functions/v1/portal-email'){ const rk = regKey(body.reg), em = String(body.email || '').toLowerCase().trim();
+      const d = [...records.values()].find(x => x.kind === 'doc' && x.data.type === 'JOB CARD' && regKey(x.data.vehReg) === rk && [...records.values()].some(c => c.kind === 'customer' && String(c.data.email || '').toLowerCase() === em && nameKey(c.data.name) === nameKey(x.data.custName)));
+      if(d){ portal.code = {rk, em, code:String(100000 + Math.floor(Math.random() * 899999)), root:d.id, nk:nameKey(d.data.custName), tries:0}; }
+      return send(res, 200, {ok:true, message:'If these details match a current job, a 6-digit code is on its way to that email. It works for 10 minutes.'}); }
+    if(p === '/rest/v1/rpc/rf_portal_code_check'){ const c = portal.code; if(!c || c.rk !== regKey(body.p_reg) || c.em !== String(body.p_email || '').toLowerCase().trim()) return send(res, 200, {error:'The code has expired. Ask for a new one.'});
+      if(c.tries >= 5) return send(res, 200, {error:'Too many wrong codes. Ask for a new one.'}); if(c.code !== String(body.p_code)){ c.tries++; return send(res, 200, {error:'That code is not right.'}); }
+      portal.code = null; const id = require('crypto').randomUUID(); portal.links.push({id, hash:'x' + id, root_id:c.root, rk:c.rk, nk:c.nk, via:'email', email:c.em, created_at:new Date().toISOString(), expires_at:new Date(Date.now() + 12 * 3600e3).toISOString(), uses:0});
+      const tok = require('crypto').randomBytes(24).toString('base64url'); portal.sessions.push({hash:sha(tok), link:id, exp:Date.now() + 12 * 3600e3}); return send(res, 200, {session:tok}); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
       if(!role(u)) return send(res, 200, []);
       if(req.method === 'GET'){ const kind = url.searchParams.get('kind'); return send(res, 200, pkeys.filter(k => !kind || k.kind === kind.replace('eq.', ''))); }
-      if(req.method === 'PATCH'){ if(role(u) !== 'admin') return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
+      if(req.method === 'PATCH'){ if(role(u) !== 'admin' || myBr(u)) return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
     }
     if(p === '/rest/v1/rf_partner_quotes'){
       if(!role(u)) return send(res, req.method === 'GET' ? 200 : 403, req.method === 'GET' ? [] : {message:'rls'});
@@ -224,7 +299,7 @@ const srv = http.createServer((req, res) => {
         const st = body.p_action === 'approve' ? 'requested' : 'declined'; put(b.id, Object.assign({status:st, lineBy:me.data.name, lineAt:ts(), lineDecision:body.p_action, lineNote:body.p_note || '', lineLog:log}, st === 'declined' ? {note:'Line manager: ' + body.p_note} : {})); return send(res, 200, {ok:true, status:st}); }
       return send(res, 200, {ok:false, error:'Unknown action.'});
     }
-    if(p === '/rest/v1/rpc/rf_adverts_live'){ const t = new Date().toISOString().slice(0, 10); return send(res, 200, adverts.filter(a => a.active && a.starts <= t && (!a.ends || a.ends >= t) && (a.audience === 'all' || body.p_code)).sort((a, b) => b.priority - a.priority).map(a => ({id:a.id, title:a.title, body:a.body, image:a.image, cta:a.cta, link:a.link, price:a.price, ends:a.ends, updated_at:a.updated_at}))); }
+    if(p === '/rest/v1/rpc/rf_adverts_live'){ const t = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Lagos'}).format(new Date());   /* 10.6.4: Lagos date, as the database */ return send(res, 200, adverts.filter(a => a.active && a.starts <= t && (!a.ends || a.ends >= t) && (a.audience === 'all' || body.p_code)).sort((a, b) => b.priority - a.priority).map(a => ({id:a.id, title:a.title, body:a.body, image:a.image, cta:a.cta, link:a.link, price:a.price, ends:a.ends, updated_at:a.updated_at}))); }
     if(p === '/rest/v1/rpc/rf_advert_hit'){ const a = adverts.find(x => x.id === body.p_id); if(a && a.active){ if(body.p_kind === 'view') a.views++; if(body.p_kind === 'click') a.clicks++; } return send(res, 204); }
     if(p === '/rest/v1/rpc/rf_partner_track'){ const mine = porders.filter(o => body.p_code ? o.code === String(body.p_code).toUpperCase() : (body.p_refs || []).includes((o.data || {}).ref));
       const pick = o => ({ref:o.data.ref, track_no:o.track_no, status:o.status, created_at:o.created_at, updated_at:o.updated_at, pickup_at:o.pickup_at || null, pickup_note:o.pickup_note || null, collected_at:o.collected_at || null, collected_from:o.collected_from || null, collected_items:o.collected_items || null, evidence:!!o.collection_photo, returned_at:o.returned_at || null, invoice_no:o.invoice_no || null, invoice_total:o.invoice_total == null ? null : o.invoice_total, invoice_paid:o.invoice_paid == null ? null : o.invoice_paid});
@@ -232,13 +307,15 @@ const srv = http.createServer((req, res) => {
       return send(res, 200, {orders:mine.map(pick), verified:false}); }
     if(p === '/rest/v1/rpc/rf_approval_get'){ const a = approvals.get(body.p_token); if(!a) return send(res, 200, {error:'This approval link is not valid.'}); if(!a.seen_at) a.seen_at = ts(); return send(res, 200, {data:a.data, status:a.status, expired:false, decided_name:a.decided_name, decided_at:a.decided_at}); }
     if(p === '/rest/v1/rpc/rf_approval_decide'){ const a = approvals.get(body.p_token); if(!a) return send(res, 400, {message:'This approval link is not valid.'}); if(a.status !== 'pending') return send(res, 400, {message:'This quotation was already ' + a.status + '.'}); if(!body.p_name || body.p_name.length < 2) return send(res, 400, {message:'Please type your full name.'});
-      Object.assign(a, {status:body.p_decision, decided_name:body.p_name, decided_note:body.p_note, decided_at:ts()}); return send(res, 200, {status:a.status, decided_at:a.decided_at}); }
-    if(p === '/rest/v1/rf_approvals'){ const u2 = userByTok(req.headers.authorization); if(!role(u2)) return send(res, 401, {message:'permission denied'});
+      if(body.p_lines && body.p_decision === 'approved' && !body.p_lines.some(x => x.ok)) return send(res, 400, {message:'Tick at least one line to approve, or decline the quotation.'});
+      Object.assign(a, {status:body.p_decision, decided_name:body.p_name, decided_note:body.p_note, decided_at:ts(), decided_lines:body.p_decision === 'approved' ? (body.p_lines || null) : null}); return send(res, 200, {status:a.status, decided_at:a.decided_at, lines:a.decided_lines}); }
+    if(p === '/rest/v1/rf_approvals'){ const u2 = userByTok(req.headers.authorization); if(!u2) return send(res, 401, {message:'JWT invalid'}); if(!role(u2)) return send(res, req.method === 'GET' ? 200 : 403, req.method === 'GET' ? [] : {message:'permission denied', code:'42501'});   // as row security: no rows
       if(req.method === 'POST'){ approvals.set(body.token, Object.assign({status:'pending', created_at:ts()}, body)); return send(res, 201); }
       let rows = [...approvals.values()]; const tq = url.searchParams.get('token'); if(tq) rows = rows.filter(a => 'eq.' + a.token === tq);
-      if(url.searchParams.get('status')) rows = rows.filter(a => a.status !== 'pending'); return send(res, 200, rows); }
+      const dq = url.searchParams.get('doc_id'); if(dq) rows = rows.filter(a => 'eq.' + a.doc_id === dq);
+      const sq = url.searchParams.get('status'); if(sq) rows = rows.filter(a => /^eq\./.test(sq) ? 'eq.' + a.status === sq : a.status !== 'pending'); return send(res, 200, rows); }
     if(p === '/functions/v1/reconcile-payments'){ pay.reconcileCalls++; const w = pay.intents.filter(i => i.status === 'pending'); w.forEach(i => { if(i.paidOnPaystack){ i.status = 'posted'; pay.ledger.push({reference:i.reference, doc_id:i.doc_id, doc_no:i.doc_no, amount_kobo:i.amount_kobo, currency:'NGN', posted_at:ts(), posted_via:'reconcile', channel:'card'}); } }); return send(res, 200, {ok:true, checked:w.length, posted:w.filter(i => i.status === 'posted').length, waiting:w.filter(i => i.status === 'pending').length, review:0, abandoned:0, failed:0}); }
-    if(p.startsWith('/functions/v1/')) return send(res, 404, {message:'not deployed'});
+    if(p.startsWith('/functions/v1/') && !['/functions/v1/addon-licence', '/functions/v1/licence-shop'].includes(p)) return send(res, 404, {message:'not deployed'});
     if(p === '/auth/v1/logout') return send(res, 204);
     if(p === '/rest/v1/rf_public'){
       if(req.method === 'GET'){ const k = (url.searchParams.get('key') || '').replace('eq.', ''); return send(res, 200, pub.has(k) ? [pub.get(k)] : []); }
@@ -266,6 +343,17 @@ const srv = http.createServer((req, res) => {
       if(body.p_choice === 'server'){ Object.assign(c, {status:'kept_server', resolved_name:staffName(u)}); return send(res, 200, {ok:true}); }
       const cur = records.get(c.record_id); const chosen = Object.assign({}, body.p_choice === 'incoming' ? c.incoming_data : body.p_data, {_baseRev:cur.rev, _by:staffName(u), _at:new Date().toISOString()});
       writeRec(u, {id:cur.id, kind:cur.kind, data:chosen, deleted:body.p_choice === 'incoming' ? c.incoming_deleted : false}); Object.assign(c, {status:body.p_choice === 'incoming' ? 'used_incoming' : 'merged', resolved_name:staffName(u)}); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rpc/rf_addon_status'){ if(!role(u)) return send(res, 200, null); const a = addon.row; return send(res, 200, {garageId:addon.garageId, myBranches:myBr(u), multibranch:a ? {expires:a.expires, graceUntil:a.expires, source:a.source, branches:0, active:addonActive(), inGrace:false} : null}); }
+    if(p === '/rest/v1/rpc/rf_vehicle_history'){ if(!role(u)) return send(res, 400, {message:'Sign in first.'}); const k = String(body.p_plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const rows = [...records.values()].filter(r => r.kind === 'doc' && !r.deleted && String((r.data||{}).vehReg || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === k && ['JOB CARD','INVOICE','INSPECTION REPORT','DIAGNOSTIC REPORT'].includes(r.data.type))
+        .map(r => ({date:r.data.date, type:r.data.type, no:r.data.docNo, branch:r.data.branch || 'main', branchName:((records.get(r.data.branch || 'main') || {}).data || {}).name || 'Main', km:r.data.vehKm, complaint:r.data.jcComplaint, work:(r.data.labour || []).concat(r.data.parts || []).map(l => l.desc)}));
+      return send(res, 200, rows); }
+    if(p === '/functions/v1/addon-licence'){ const s0 = u && staff.find(x => x.user_id === u.id && x.active); if(!s0 || s0.role !== 'admin' || myBr(u)) return send(res, 403, {ok:false, error:'Only head office (an Admin not limited to a branch) can add a licence.'});
+      const m = /^RBK1\.TEST-(\d{4}-\d{2}-\d{2})-([a-z]+)$/.exec(String(body.key || '')); if(!m) return send(res, 400, {ok:false, error:'This key was not issued by Robotik, or it was changed.'});
+      addon.row = {expires:m[1], source:m[2] === 'online' ? 'online' : 'key'}; return send(res, 200, {ok:true, expires:m[1], branches:0}); }
+    if(p === '/functions/v1/licence-shop'){ if(body.action === 'price') return send(res, 200, {ok:true, price:250000});
+      if(body.action === 'start'){ addon.shopRef = 'RBL-' + body.garageId + '-1'; addon.paid = false; return send(res, 200, {ok:true, url:'https://checkout.paystack.com/test', reference:addon.shopRef}); }
+      if(body.action === 'fetch') return addon.paid ? send(res, 200, {ok:true, key:'RBK1.TEST-' + new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10) + '-online'}) : send(res, 200, {ok:false, pending:true, error:'Paystack has not confirmed this payment yet.'}); }
     if(p === '/rest/v1/rf_staff'){
       if(req.method === 'GET'){ const f = url.searchParams.get('user_id'); let rows = staff.filter(s => s.user_id === u.id || role(u)); if(f) rows = rows.filter(s => s.user_id === f.replace('eq.', '')); return send(res, 200, rows); }
       if(req.method === 'PATCH'){ if(role(u) !== 'admin') return send(res, 200, []); const id = url.searchParams.get('user_id').replace('eq.', ''); const s = staff.find(s => s.user_id === id);
@@ -285,6 +373,9 @@ const srv = http.createServer((req, res) => {
       }
       if(req.method === 'POST'){
         for(const r of body){ const old = records.get(r.id);
+          if(r.kind === 'branch' && r.id !== 'main' && !old && !r.deleted && !addonActive()) return send(res, 400, {code:'P0001', message:'More than one branch needs the Multi-branch add-on. Settings → Branches shows how to get it.'});
+          if(r.kind === 'bxfer' && !old && !addonActive()) return send(res, 400, {code:'P0001', message:'Transfers between branches need the Multi-branch add-on.'});
+          { const br = myBr(u); if(br && !BRS.includes(r.kind) && r.kind !== 'bxfer' && r.kind !== 'bcharge' && !(r.data || {}).branch) r.data = Object.assign({}, r.data, {branch:old && old.data.branch || br[0]}); }
           if((old && !canWrite(u, old.kind, old.data)) || !canWrite(u, r.kind, r.data) || (r.deleted && r.kind === 'doc' && role(u) !== 'admin')) return send(res, 403, {code:'42501', message:'new row violates row-level security policy for table "rf_records"'}); }
         const out = body.map(r => writeRec(u, r));
         if(/return=representation/.test(req.headers.prefer || '')) return send(res, 201, out.filter(r => canRead(u, r.kind, r.data)).map(r => ({id:r.id, kind:r.kind, data:r.data, deleted:r.deleted, updated_at:r.updated_at, rev:r.rev})));
@@ -296,4 +387,5 @@ const srv = http.createServer((req, res) => {
 });
 srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
 const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
-module.exports = {fc, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
+function mockFamily(root){ const fam = new Set([root]); let grew = true; while(grew){ grew = false; [...records.values()].filter(l => l.kind === 'joblink' && !l.deleted).forEach(l => { const a = l.data.from, b = l.data.to; if(fam.has(a) && !fam.has(b)){ fam.add(b); grew = true; } if(fam.has(b) && !fam.has(a)){ fam.add(a); grew = true; } }); } return fam; }
+module.exports = {portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};

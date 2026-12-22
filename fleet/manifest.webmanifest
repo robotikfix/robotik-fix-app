@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Robotik Fleet Manager",
-  "short_name": "Fleet Manager",
-  "description": "Free fleet management: vehicles, papers & expiry, drivers, daily checks, fuel & trips, tyres, service, reports \u2014 and jobs to Robotik Fix.",
+  "name": "WakaFleet by Robotik",
+  "short_name": "WakaFleet",
+  "description": "Free fleet management: vehicles, papers & expiry, drivers, daily checks, fuel & trips, tyres, service, reports — and jobs to Robotik Fix.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -1,4 +1,4 @@
-# Robotik AI server — privacy, logging and retention policy (v1.1, December 2026)
+# Robotik AI server (MechSabi by Robotik) — privacy, logging and retention policy (v1.2, December 2026)
 
 Operator: Robotik Fix Automobile Services Ltd., 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos. Contact: robotikfix@gmail.com.
 
@@ -15,7 +15,7 @@ Only after the user ticks consent in the app (each session, with a separate tick
 |---|---|
 | Questions, records, manual passages, photos, answers | **No.** Processed in memory to answer, then discarded. Not written to disk or logs. Ollama runs with no history and keeps no conversation. |
 | Sign-in token | **No.** Only a SHA-256 hash, in memory, for at most 5 minutes, to avoid re-checking every request. |
-| Account ID and network address | In memory only, as timestamps for the rate limits (at most 24 hours). Lost on restart. Never written to disk. |
+| Account ID, project and network address | In memory only, as timestamps for the rate limits (at most 24 hours). Lost on restart. Never written to disk. |
 | Counts (answered, refused, busy, errors, unauthorised) | In memory only, at `/health`. No personal data. |
 | Web server logs (Caddy) | Turned off (`log { output discard }`). |
 | AI models | Stored on the server (public open-source models; no user data). |
@@ -27,6 +27,13 @@ Only after the user ticks consent in the app (each session, with a separate tick
 4. Server access is limited to Robotik Fix's administrator with SSH keys (no password log-in). Keep the operating system and containers updated (`docker compose pull && docker compose up -d` monthly).
 5. Breaches are handled under the MyGarage incident process: the Nigeria Data Protection Commission (NDPC) is notified within 72 hours where required.
 6. The legal basis is the user's consent (Nigeria Data Protection Act 2023). Users can withdraw it at any time by unticking the box or using the built-in assistant.
+
+## Access and account isolation (v1.2)
+- Production always checks sign-in with the project's own auth server; the gateway will not start without it.
+- For a company database, only **active members** may use the AI (`rf_ai_allowed`, which also honours two-step sign-in); a person who signs up but is not approved gets nothing.
+- Quotas: per network address (default 30 a minute, 600 a day), per account (10 a minute, 100 a day) and per company project (3,000 a day), so one company cannot use up the server for others. Failed sign-in checks are limited per address (30 a minute).
+- Each account is identified as project + user ID; nothing of one account is kept or shown to another (no history is kept at all).
+- A token stays accepted for at most 5 minutes after the account is switched off (cache), then it is checked again.
 
 ## Retention summary
 Content: none. Token hashes: 5 minutes. Rate-limit timestamps: 24 hours, in memory. Counts: until restart.

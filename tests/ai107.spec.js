@@ -17,7 +17,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
       if(u.endsWith('/api/chat')){ const last = body.messages[body.messages.length - 1], sys = body.messages[0].content;
         if(last.images && last.images.length) return json({message:{content:'PHOTO-OK: worn brake pad, check soon'}});
         if(/JSON array of tool ids/.test(sys)) return json({message:{content:'["receivables"]'}});
-        return json({message:{content:'MOCK-ANSWER ' + (/Manual passages/.test(last.content) ? 'cites [1]' : 'no manuals') + (/AC Gauge Doctor report/.test(last.content) ? ' AC-REPORT-SEEN' : '') + (/DRAFT/.test(last.content) ? ' DRAFT letter' : '')}}); }
+        return json({message:{content:'MOCK-ANSWER ' + (/Manual passages/.test(last.content) ? 'cites [1]' : 'no manuals') + (/(AC Gauge Doctor|CoolKampe) report/.test(last.content) ? ' AC-REPORT-SEEN' : '') + (/DRAFT/.test(last.content) ? ' DRAFT letter' : '')}}); }
       return route.fulfill({status:404, body:'{}'});
     });
   }
@@ -98,7 +98,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     const A = await c2.newPage(); A.on('pageerror', e => errors.push('ac server pageerror: ' + e.message));
     await A.goto(BASE + '/ac/', {waitUntil:'domcontentloaded'}); await A.waitForTimeout(800);
     const r = await A.evaluate(() => [RAI.remote(), RAI.fixed, RAI.cfg().server, document.getElementById('raiAcWhere').textContent]);
-    if(!r[0] || !r[1] || r[2] !== 'https://ai.test.robotik' || !/Robotik AI server/.test(r[3])) throw new Error(JSON.stringify(r));
+    if(!r[0] || !r[1] || r[2] !== 'https://ai.test.robotik' || !/MechSabi AI server/.test(r[3])) throw new Error(JSON.stringify(r));
     await A.evaluate(() => { try{ RAI.setCfg({server:'http://localhost:11434'}); }catch(e){} });
     if(await A.evaluate(() => RAI.cfg().server) !== 'https://ai.test.robotik') throw new Error('a user could switch away from the company server');
     await A.click('[data-s="under"]'); await A.click('#go'); await A.waitForTimeout(300); await A.click('#raiAc summary'); await A.click('#raiAcGo'); await A.waitForTimeout(800);

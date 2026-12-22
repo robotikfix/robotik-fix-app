@@ -11,7 +11,7 @@
      ⚙ AI settings    — models and a connection test */
 (function(){
   if(typeof RAI === 'undefined') return;
-  // online AI (Robotik AI server): the signed-in team account's token (HQ, Partner or Fleet Cloud); without a sign-in the server is not used
+  // online AI (MechSabi AI server): the signed-in team account's token (HQ, Partner or Fleet Cloud); without a sign-in the server is not used
   RAI.setAuth(async () => { try{ const C = window.RF && window.RF.Cloud; return C && C.sess ? await C.token() : null; }catch(e){ return null; } });
   let X = null;   // the app's own helpers, handed over by rf-ops each time the assistant opens
   const modal = h => X.modal(h), closeModal = () => X.closeModal(), esc = s => X.esc(s), can = l => X.can(l);
@@ -19,8 +19,8 @@
   const ICON = s => '<span aria-hidden="true">' + s + '</span> ';
 
   function settings(back){
-    const c = RAI.cfg(), box = modal(`<h2 style="margin-top:0">⚙ Robotik AI settings</h2>
-      ${RAI.fixed ? `<p class="rf-note">This app uses the <b>Robotik AI server</b> run by Robotik Fix (${esc(c.server)}). Nothing to install.</p>` : `<p class="rf-note">Ollama runs on this computer. Install it from ollama.com, then in a terminal run the three lines below once. Set OLLAMA_ORIGINS to this app's address (see the AI setup guide).</p>
+    const c = RAI.cfg(), box = modal(`<h2 style="margin-top:0">⚙ MechSabi AI settings</h2>
+      ${RAI.fixed ? `<p class="rf-note">This app uses the <b>MechSabi AI server</b> run by Robotik Fix (${esc(c.server)}). Nothing to install.</p>` : `<p class="rf-note">Ollama runs on this computer. Install it from ollama.com, then in a terminal run the three lines below once. Set OLLAMA_ORIGINS to this app's address (see the AI setup guide).</p>
       <pre style="white-space:pre-wrap;background:#0b1220;color:#e2e8f0;padding:10px;border-radius:10px;font-size:13px">ollama pull ${esc(c.chat)}\nollama pull ${esc(c.vision)}\nollama pull ${esc(c.embed)}</pre>`}
       <div class="field"><label for="raiSrv">AI address</label><input id="raiSrv" value="${esc(c.server)}" maxlength="120"${RAI.fixed ? ' readonly' : ''}></div>
       <div class="grid2"><div class="field"><label for="raiChat">Text model</label><input id="raiChat" value="${esc(c.chat)}" maxlength="80"></div>
@@ -67,11 +67,11 @@
     RAI.init({ns:String(X.EDITION || 'rf')});
     try{ const old = localStorage.getItem(X.AI_MODEL_KEY); if(old && !localStorage.getItem('rai_' + X.EDITION + '_cfg')) RAI.setCfg({chat:old}); }catch(e){}
     const tech = !FLEET && tabAllowed('tech');
-    const box = modal(`<h2 style="margin-top:0">✦ Robotik AI</h2>
+    const box = modal(`<h2 style="margin-top:0">✦ MechSabi AI</h2>
       <p class="rf-note">Answers come from your own records, your manuals library and your photos. Check before you act — the assistant drafts, it never saves, sends or changes anything.</p>
-      <div class="field"><label for="rfAiMode">How to answer</label><select id="rfAiMode"><option value="rules">Built-in analysis — any device, nothing leaves it</option><option value="ollama">${esc(RAI.remote() ? 'Robotik AI server (online)' : 'Local AI on this computer (Ollama)')}</option></select></div>
+      <div class="field"><label for="rfAiMode">How to answer</label><select id="rfAiMode"><option value="rules">Built-in analysis — any device, nothing leaves it</option><option value="ollama">${esc(RAI.remote() ? 'MechSabi AI server (online)' : 'Local AI on this computer (Ollama)')}</option></select></div>
       <div id="rfAiLocal" style="display:none">
-        <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfAiConsent" style="width:20px;height:20px;margin-top:2px"> <span>${RAI.remote() ? 'Send the records I can see, my question and any photo to the Robotik AI server run by Robotik Fix, for this session. They are used only to answer and are not stored on the server. Your manuals library stays on this device; only the passages that match your question are sent.' : 'Let the local AI on this computer read the records I can see, for this session. Nothing is sent outside this computer.'}</span></label>
+        <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfAiConsent" style="width:20px;height:20px;margin-top:2px"> <span>${RAI.remote() ? 'Send the records I can see, my question and any photo to the MechSabi AI server run by Robotik Fix, for this session. They are used only to answer and are not stored on the server. Your manuals library stays on this device; only the passages that match your question are sent.' : 'Let the local AI on this computer read the records I can see, for this session. Nothing is sent outside this computer.'}</span></label>
         <div class="rf-tools" style="align-items:center"><label class="rf-btn grey sm" style="cursor:pointer">${ICON('📷')}Photo check<input id="rfAiPhoto" type="file" accept="image/*" capture="environment" style="display:none"></label>
           <span id="rfAiPhotoInfo" class="rf-note"></span></div>
         <img id="rfAiThumb" alt="Photo to check" style="display:none;max-width:160px;max-height:120px;border-radius:10px;margin:4px 0">
@@ -129,7 +129,7 @@
               evidence = pick.map(k => ({tool:k, result:String(rfAiRun(k, text)).slice(0, 3500)}));
             }
             status.textContent = 'Writing the answer…';
-            ans = await RAI.chat({signal:ctl.signal, messages:[{role:'system', content:'You are Robotik AI, an assistant for vehicle workshops and fleets. Use ONLY the tool evidence for any business fact, figure or total. ' + (hits.length ? 'For technical facts use the numbered manual passages and cite them like [1]; if they do not cover it, say so. ' : '') + RAI.RULES + ' Be concise.'},
+            ans = await RAI.chat({signal:ctl.signal, messages:[{role:'system', content:'You are MechSabi AI, an assistant for vehicle workshops and fleets. Use ONLY the tool evidence for any business fact, figure or total. ' + (hits.length ? 'For technical facts use the numbered manual passages and cite them like [1]; if they do not cover it, say so. ' : '') + RAI.RULES + ' Be concise.'},
               ...prior, {role:'user', content:JSON.stringify({question:text, toolEvidence:evidence}) + manualBlock}]});
           }
           if(!live()) return;

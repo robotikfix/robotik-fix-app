@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
   /* ================= Robotik Fix: divisions ================= */
   const R = await mk('http://localhost:8080/index.html', 'RF');
-  const T = await R.evaluate(() => new Date().toISOString().slice(0, 10));
+  const T = await R.evaluate(() => new Date().toLocaleDateString('en-CA'));
   await R.evaluate(T => {
     const D = o => Object.assign({id:'doc_' + Math.random().toString(36).slice(2), status:'Sent', parts:[], labour:[], vat:0, discountAmt:0, paymentEntries:[], companyIdx:0, savedAt:new Date().toISOString(), date:T}, o);
     RF.Store.put('customer', {key:'dangotelogistics', name:'Dangote Logistics', tags:['Fleet']});
@@ -77,7 +77,7 @@ const { chromium } = require('playwright');
 
   /* ================= Fleet Manager ================= */
   const F = await mk('http://localhost:8080/fleet/', 'FL');
-  const ids = await F.evaluate(() => { const S = RF.Store, t = new Date().toISOString().slice(0, 10);
+  const ids = await F.evaluate(() => { const S = RF.Store, t = new Date().toLocaleDateString('en-CA');
     const a = S.put('fdriver', {name:'Tunde Bello', licExp:'2030-01-01', licClass:'E'}), b = S.put('fdriver', {name:'Musa Ali', licExp:'2030-01-01', licClass:'B'}), x = S.put('fdriver', {name:'Old Licence', licExp:'2020-01-01', licClass:'E'});
     const v1 = S.put('truck', {plate:'KJA 101 AA', fleetNo:'T-1', type:'Truck', status:'active', addedKm:10000, addedDate:'2026-01-01', reqClass:'E', authDrivers:[a.id], fuelCard:'7001 2345 6789 1234'});
     const v2 = S.put('truck', {plate:'KJA 202 BB', fleetNo:'C-2', type:'Car', status:'active', addedKm:50000, addedDate:'2026-01-01', cost:6000000, purchaseDate:'2017-01-01', lifeYears:5});
@@ -139,7 +139,7 @@ const { chromium } = require('playwright');
     await F.evaluate(i => { const S = RF.Store, d0 = new Date(); for(let k = 0; k < 6; k++){ const d = new Date(d0 - k * 864e5).toISOString().slice(0, 10); if(d.slice(0, 7) === i.t.slice(0, 7)) S.put('ftrip', {vehicleId:i.v1, driverId:i.a, date:d, startKm:10200 + k, endKm:10200 + k}); } }, ids);
     await F.evaluate(() => { window.showTab('freports'); }); await F.waitForTimeout(300); await F.click('#view-freports [data-k="util"]'); await F.waitForTimeout(400);
     const t = (await F.textContent('#view-freports')).replace(/\s+/g, ' '); if(!/FLEET UTILISATION/.test(t) || !/Days used/.test(t) || !/Average utilisation/.test(t)) throw new Error(t.slice(0, 300));
-    const rows = await F.evaluate(() => { const p = new Date().toISOString().slice(0, 8) + '01'; return RF.utilRows(p, new Date().toISOString().slice(0, 10)).map(r => [r.v.fleetNo, r.used, r.util == null ? null : Math.round(r.util * 100)]); });
+    const rows = await F.evaluate(() => { const p = new Date().toISOString().slice(0, 8) + '01'; return RF.utilRows(p, new Date().toLocaleDateString('en-CA')).map(r => [r.v.fleetNo, r.used, r.util == null ? null : Math.round(r.util * 100)]); });
     const t1 = rows.find(r => r[0] === 'T-1'), c2 = rows.find(r => r[0] === 'C-2'); if(!t1 || t1[1] < 1 || !(t1[2] > 0) || c2[1] !== 0) throw new Error(JSON.stringify(rows));
     await F.click('#view-freports [data-k="report"]'); await F.waitForTimeout(300); if(/FLEET UTILISATION/.test(await F.textContent('#view-freports'))) throw new Error('segment did not switch back');
   });

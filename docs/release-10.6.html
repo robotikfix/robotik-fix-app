@@ -41,4 +41,13 @@
 <li><b>Limits</b> on request links hold even when many attempts arrive at once.</li>
 <li><b>Databases:</b> each knows what it is (team database, Fleet Cloud or Partner Cloud) and on which server — scripts stop on the wrong one; new functions start closed to visitors; a privilege check shows what visitors could reach; request links 40× faster on large Fleet Clouds.</li>
 <li>Tested: simultaneous allocations over real database connections, 3.9 million records, a 30-minute load run, crash recovery and restore, and all browser tests.</li></ul>
+<h2>8. 10.6.4 (9 December 2026) — release candidate</h2>
+<ul><li><b>Two-step sign-in</b> (System → Security): anyone can switch on codes from Google or Microsoft Authenticator; an admin can require it for everyone. Without the code there is no access to company data. Off by default.</li>
+<li><b>Approval rules:</b> "always all the levels" (no request until the chain of line managers is complete) and "requests only for people on the staff list".</li>
+<li><b>Re-route:</b> a request waiting for a line manager who left can be sent on to today's line managers, keeping approvals already given; the alerts list such requests. Re-routing can never skip the line-manager step: set a new line manager first.</li>
+<li><b>Shared office and mobile networks:</b> a correct request link or company code always works, even if someone else on the same network typed wrong ones. If Supabase limits sign-ins from a busy network, the app says so in plain words.</li>
+<li><b>Partner codes</b> are longer (12 random characters) and limited against guessing; advert counts can no longer be inflated; registration-code checks are limited.</li>
+<li><b>Databases:</b> a daily security check of what visitors could reach, kept for 400 days, new problems reported to Robotik.</li>
+<li><b>Before the code is given</b> the app shows nothing about the company, not even its name.</li>
+<li>Tested: an independent penetration test in two rounds (no open High or Medium findings), approval requests without staff identifiers, 1,500 app users, shared office networks, a 2-hour endurance run on 3.9 million records (24-hour kit included), all browser tests.</li></ul>
 </body></html>

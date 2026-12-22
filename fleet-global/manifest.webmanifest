@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Robotik Fleet Manager",
-  "short_name": "Fleet Manager",
+  "name": "WakaFleet Global by Robotik",
+  "short_name": "WakaFleet Global",
   "description": "Free fleet management for fleets anywhere: vehicles, papers & expiry, drivers, daily checks, fuel & trips, tyres, maintenance, reports. Works offline.",
   "start_url": "./index.html",
   "scope": "./",

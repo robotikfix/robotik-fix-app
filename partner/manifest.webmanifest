@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Garage Manager \u2014 powered by Robotik Fix",
-  "short_name": "Garage Manager",
+  "name": "AikiBridge by Robotik",
+  "short_name": "AikiBridge",
   "description": "Job cards, quotations and invoices for your garage, plus one-tap orders to Robotik Fix.",
   "start_url": "./index.html",
   "scope": "./",

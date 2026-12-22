@@ -49,8 +49,8 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
     await A.waitForSelector('#rfJobTrack [data-stg="Ready for pickup"]'); await click(A, '#rfJobTrack [data-stg="Ready for pickup"]'); await A.waitForTimeout(300);
     if(!(await A.isVisible('#qcOk'))) throw new Error('no QC modal');
     await click(A, '#qcOk'); if(!(await A.isVisible('#qcOk'))) throw new Error('QC accepted without ticks');
-    for(const cb of await A.$$('.qcc')) await cb.check(); await A.fill('#qcBy', 'Bola'); await click(A, '#qcOk'); await A.waitForTimeout(500);
-    const t = await A.evaluate(id => RF.Store.get('jobtrack', 'jt_' + id), id); if(!t || t.stage !== 'Ready for pickup' || !t.qc || t.qc.by !== 'Bola') throw new Error(JSON.stringify(t));
+    for(const cb of await A.$$('.qcc')) await cb.check(); await click(A, '#qcOk'); await A.waitForTimeout(500); // 10.8: signed off as the signed-in person (no typed name)
+    const t = await A.evaluate(id => RF.Store.get('jobtrack', 'jt_' + id), id); if(!t || t.stage !== 'Ready for pickup' || !t.qc || !t.qc.passed || !t.qc.by) throw new Error(JSON.stringify(t));
     const ex = await A.textContent('#rfJtExtra'); if(!ex.includes('Reception checklist') || !ex.includes('QC passed')) throw new Error(ex);
   });
   await step('approved quotation reserves stock; approval tied to the priced revision', async () => {

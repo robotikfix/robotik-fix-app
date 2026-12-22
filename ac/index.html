@@ -4,7 +4,7 @@
 <head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AC Gauge Doctor</title>
+<title>CoolKampe by Robotik</title>
 <meta name="theme-color" content="#1f6fe0">
 <meta name="description" content="AC manifold gauge diagnosis for Robotik Fix technicians">
 <link rel="manifest" href="manifest.webmanifest">
@@ -879,7 +879,7 @@ document.querySelectorAll('[data-send]').forEach(b=>b.addEventListener('click',(
 addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='acdoc-prefill')return;const v=e.data;
  if(v.veh&&!$('veh').value)$('veh').value=v.veh;if(v.cust&&!DOC.cust.name)DOC.cust.name=v.cust;if(v.plate&&!DOC.cust.plate)DOC.cust.plate=v.plate;render()});
 if(EMB)try{parent.postMessage({type:'acdoc-ready'},location.origin)}catch(e){}
-if(navigator.share){$('share').hidden=false;$('share').addEventListener('click',()=>{const t=reportText();if(t)navigator.share({title:'AC Gauge Doctor report',text:t}).catch(()=>{})})}
+if(navigator.share){$('share').hidden=false;$('share').addEventListener('click',()=>{const t=reportText();if(t)navigator.share({title:'CoolKampe report',text:t}).catch(()=>{})})}
 let dip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('inst').hidden=false});
 $('inst').addEventListener('click',()=>{if(!dip)return;dip.prompt();dip.userChoice.finally(()=>{dip=null;$('inst').hidden=true})});
 addEventListener('appinstalled',()=>{$('inst').hidden=true});
@@ -887,7 +887,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
 let saved=null;try{saved=JSON.parse(localStorage.getItem(KP+'acgd2'))}catch(e){}
 if(saved){setAll(saved);Object.assign(MARKS,saved.marks||{});prevU=U()}
 
-/* v10.1 Robotik AI: plain-words explanation of the diagnosis for the customer (built in, offline, nothing leaves the phone) */
+/* v10.1 MechSabi AI: plain-words explanation of the diagnosis for the customer (built in, offline, nothing leaves the phone) */
 function aiPlain(){const d=last;if(!d||!d.list||!d.list.length)return '';const t=d.list[0],two=d.list[1];
   const clean=x=>String(x||'').replace(/<[^>]+>/g,'').trim();const first=s=>clean(s).split(/(?<=[.!?])\s/)[0];
   const L=[];L.push(`${d.veh?d.veh+': ':''}we tested your air conditioning with pressure gauges${d.amb!=null?' at '+d.amb+' °C outside':''}.`);
@@ -904,8 +904,8 @@ $('aiCopy').addEventListener('click',async()=>{try{await navigator.clipboard.wri
 render();
 /* v10.7: second opinion from the local AI (Ollama). The built-in diagnosis above stays the reference; the AI only comments on it. */
 (function(){ if(typeof RAI==='undefined')return; RAI.init({ns:'ac'});
-  $('raiAcWhere').textContent=RAI.remote()?'(Robotik AI server)':'(Ollama on this computer)';
-  $('raiAcAbout').innerHTML=RAI.remote()?'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to the Robotik AI server run by Robotik Fix. They are used only to answer and are not stored there. Tapping <b>Ask</b> means you agree.':'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to Ollama running on this computer. Nothing goes to the internet. Set up once: install Ollama, run <b>ollama pull phi4-mini</b> and <b>ollama pull qwen2.5vl:7b</b>, and allow this app in OLLAMA_ORIGINS (see the AI setup guide).';
+  $('raiAcWhere').textContent=RAI.remote()?'(MechSabi AI server)':'(Ollama on this computer)';
+  $('raiAcAbout').innerHTML=RAI.remote()?'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to the MechSabi AI server run by Robotik Fix. They are used only to answer and are not stored there. Tapping <b>Ask</b> means you agree.':'Sends this diagnosis, and a photo if you add one (gauges, condenser, leak dye, compressor clutch), to Ollama running on this computer. Nothing goes to the internet. Set up once: install Ollama, run <b>ollama pull phi4-mini</b> and <b>ollama pull qwen2.5vl:7b</b>, and allow this app in OLLAMA_ORIGINS (see the AI setup guide).';
   let photo=null,ctl=null;const st=$('raiAcSt'),out=$('raiAcOut');
   const clear=()=>{photo=null;$('raiAcThumb').hidden=true;$('raiAcNoPhoto').hidden=true};
   $('raiAcPhoto').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{photo=await RAI.shrinkImage(f);$('raiAcThumb').src=photo.dataUrl;$('raiAcThumb').hidden=false;$('raiAcNoPhoto').hidden=false}catch(err){clear();st.textContent=err.message}});
@@ -915,8 +915,8 @@ render();
   $('raiAcCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(out.textContent);st.textContent='Copied'}catch(e){st.textContent='Select the text and copy it by hand.'}});
   $('raiAcGo').addEventListener('click',async()=>{const rep=reportText();if(!rep||!last||last.low==null||last.high==null){st.textContent='Run the diagnosis first: enter the low and high side readings and tap Run diagnosis.';return}
     if(ctl)return;ctl=new AbortController();const timer=setTimeout(()=>ctl&&ctl.abort(),180000);out.textContent='';st.textContent=photo?'Looking at the photo…':'Thinking…';$('raiAcGo').disabled=true;
-    try{const sys='You are Robotik AI, a senior automotive air-conditioning technician in Lagos, Nigeria (hot, humid, dusty conditions). You are given an AC Gauge Doctor report made by fixed rules'+(photo?' and a photo from the job':'')+'. Give a short second opinion: 1) do you agree with the most likely fault and why, 2) anything in the readings or photo that does not fit, 3) the next two tests to confirm before replacing parts, 4) safety notes (refrigerant handling, never open a hot system). Keep it under 200 words. '+RAI.RULES;
-      const ans=await RAI.chat({signal:ctl.signal,images:photo?[photo.b64]:null,messages:[{role:'system',content:sys},{role:'user',content:'AC Gauge Doctor report:\n'+rep+($('raiAcQ').value.trim()?'\n\nTechnician question: '+$('raiAcQ').value.trim():'')}]});
+    try{const sys='You are MechSabi AI, a senior automotive air-conditioning technician in Lagos, Nigeria (hot, humid, dusty conditions). You are given an CoolKampe report made by fixed rules'+(photo?' and a photo from the job':'')+'. Give a short second opinion: 1) do you agree with the most likely fault and why, 2) anything in the readings or photo that does not fit, 3) the next two tests to confirm before replacing parts, 4) safety notes (refrigerant handling, never open a hot system). Keep it under 200 words. '+RAI.RULES;
+      const ans=await RAI.chat({signal:ctl.signal,images:photo?[photo.b64]:null,messages:[{role:'system',content:sys},{role:'user',content:'CoolKampe report:\n'+rep+($('raiAcQ').value.trim()?'\n\nTechnician question: '+$('raiAcQ').value.trim():'')}]});
       const sf=RAI.safety(rep,ans);out.textContent=(sf?sf.text+'\n\n':'')+ans+'\n\n— Second opinion from the '+RAI.where()+' ('+(photo?RAI.cfg().vision:RAI.cfg().chat)+'). The built-in diagnosis and your own tests come first.';st.textContent='Done · check before acting'}
     catch(e){st.textContent=e.name==='AbortError'?'Stopped':RAI.where()+' not reachable: '+(e.message||e)+(RAI.remote()?'. Check your internet connection.':'. Is Ollama running on this computer?')}
     finally{clearTimeout(timer);ctl=null;$('raiAcGo').disabled=false}});

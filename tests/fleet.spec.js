@@ -37,7 +37,7 @@ const HQ = 'https://api-hq.robotikfix.com';
     const k = await F.evaluate(() => localStorage.getItem('fleet:rf3_partner_code') || localStorage.getItem('rf3_partner_code')); if(k !== code) throw new Error('code ' + k);
     if(new URL(F.url()).search) throw new Error('code left in address bar');
     if(!(await F.isVisible('#view-sync'))) throw new Error('setup not first');
-    if((await F.title()).indexOf('Fleet Manager') < 0) throw new Error(await F.title());
+    if((await F.title()).indexOf('WakaFleet by Robotik') < 0) throw new Error(await F.title());
   });
   await step('setup asks only for company information; fleet company name shown', async () => {
     const cards = await F.$$eval('#view-sync .card', l => l.filter(x => x.offsetParent).map(x => (x.querySelector('h2') || {}).textContent).join('|'));

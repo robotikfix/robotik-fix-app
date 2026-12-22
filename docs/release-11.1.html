@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 11.0 and 11.1 — Customers, partners and workshop intelligence</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Robotik Garage Manager 11.0 (Customers and partners) and 11.1 (Workshop intelligence)</h1>
+<p>Releases three and four of <code>AUDIT-AND-PLAN.md</code>. 11.0 covers workstreams 11–14; 11.1 covers 15, 16, 17 and 19. Each builds on the one before (10.8 → 10.9 → 11.0 → 11.1).</p>
+<h2>11.0: Customers and partners</h2>
+<h3>🛡️ Insurance and accident repair (Workshop → Insurance; job status box → ＋ Insurance claim)</h3>
+<ul>
+<li><strong>The claim file:</strong></li>
+<li>insurer, policy number, claim number;</li>
+<li>assessor and visit date;</li>
+<li>amount approved, supplementary estimates (each approved or not), excess.</li>
+<li><strong>Stages:</strong> Reported → Assessor booked → Estimate sent → Approved → In repair → Invoiced → Paid (or Declined). Each change is kept in the claim history.</li>
+<li><strong>The split is worked out.</strong> The insurer pays the approved amount (with approved supplementaries) less the excess; the customer pays the rest of the invoice.</li>
+<li><strong>Money stays on the invoice.</strong> <strong>Record insurer payment</strong> opens the job's invoice with the payment filled in ("Insurer: AIICO", the claim number, the amount owed). The cashier adds it and saves, so Money, VAT, receipts and ERPNext all see it as a normal payment.</li>
+<li><strong>Insurer statement:</strong> per insurer, the insurer share, paid, owed and the oldest unpaid invoice in days.</li>
+</ul>
+<h3>🤝 Corporate retainers (Workshop → Retainers)</h3>
+<ul>
+<li><strong>Set on the existing corporate account:</strong></li>
+<li>monthly fee;</li>
+<li>services included each month (e.g. "Wheel alignment = 10");</li>
+<li>turnaround promised (hours from received to ready) and response time;</li>
+<li>vehicles covered.</li>
+<li><strong>Monthly view:</strong></li>
+<li>jobs and amount invoiced;</li>
+<li>each included service used against its allowance (flagged when over);</li>
+<li>the share of jobs finished within the SLA, from job tracking.</li>
+<li>A printable monthly report for the customer.</li>
+</ul>
+<h3>🔁 Outsourcing to partner garages (Workshop → Outsourcing; job status box → ＋ Outsource)</h3>
+<ul>
+<li>Send part of a job (painting, machine shop, an alignment you can't do) to a partner, with the agreed price and due date. The status shows on the job; give a rating when it comes back.</li>
+<li><strong>The agreed price counts as a cost of the job</strong>, so profit per job and every profit report stay true.</li>
+<li><strong>Partner directory:</strong> services, number of jobs, value and average rating.</li>
+</ul>
+<h3>🌐 Customer portal (tracking page)</h3>
+<ul>
+<li>After plate number and name, the customer now also sees:</li>
+<li><strong>service reports</strong> (results only, never staff names or raw readings);</li>
+<li><strong>invoices</strong> with total, paid and balance.</li>
+<li><strong>Book a visit:</strong> a customer with an earlier job asks for a date and time. It arrives in <strong>Bookings</strong> as a highlighted "booking request" with <strong>Confirm</strong> and <strong>Decline</strong>.</li>
+<li><strong>Limits:</strong> at most 3 requests a day per plate; dates from today to 90 days ahead; the same attempt limit as tracking.</li>
+</ul>
+<h2>11.1: Workshop intelligence (Workshop → Insights, managers)</h2>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Profit</strong></td>
+<td>Sales and gross profit by department, by customer type (corporate account, insurance, walk-in) and by technician, with margin and labour share. Uses the same job costing as Profit per job, including outsourced work. Also: work in progress (quoted or approved, not invoiced) and who owes, aged 0–30 / 31–60 / 61–90 / over 90 days.</td>
+</tr>
+<tr>
+<td><strong>Parts</strong></td>
+<td>Reorder suggestions from what was actually used in 90 days and each item's lead time (plus 14 days' cover), with days of stock left; one tap makes a purchase request. Supplier price history from purchase orders, with the change in %.</td>
+</tr>
+<tr>
+<td><strong>Equipment</strong></td>
+<td>Calibration and service register on the existing tools list: how often, last done, by whom, certificate number, next due, history. <strong>Overdue equipment is marked "do not use"</strong>, also on the Floor.</td>
+</tr>
+<tr>
+<td><strong>Fix library</strong></td>
+<td>Search past job cards, diagnostic reports and invoices by make and model, fault code or complaint, and see what was found, the work done and the parts used. A link to the workshop's own licensed technical data service can be set; maker data is never copied into the app.</td>
+</tr>
+</tbody>
+</table>
+<h2>For the administrator</h2>
+<h3>Database</h3>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>24-team-db-portal-11.0.sql</code> (team databases)</td>
+<td>Extends <code>rf_customer_track</code> (service-sheet results and invoices of the job family) and adds <code>rf_customer_book</code>.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Claims, retainers, outsourcing and insights are ordinary records (<code>claim</code>, <code>outsrc</code>, <code>ppartner</code>, and <code>corp.retainer</code>, <code>tool.cal*</code>) and need no database change.</li>
+<li>Service sheets now also store each row's result (<code>res</code>, <code>bad</code>), which the portal shows.</li>
+<li>Undo: <code>rollback/24-undo-team-db-11.0.sql</code>. Tested to return a structure identical to 10.9.</li>
+</ul>
+<h3>Tests</h3>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>6-security-tests/hq-portal-test.sql</code></td>
+<td>12 checks: report results without readings or staff names, only this job's invoices, wrong names see nothing, booking rules and limits</td>
+</tr>
+<tr>
+<td><code>tests/custpartners.spec.js</code></td>
+<td>8 steps</td>
+</tr>
+<tr>
+<td><code>tests/insights.spec.js</code></td>
+<td>4 steps</td>
+</tr>
+<tr>
+<td><code>tests/portal.spec.js</code></td>
+<td>approval line by line, and the portal</td>
+</tr>
+<tr>
+<td>All earlier tests</td>
+<td>run again on 11.1</td>
+</tr>
+</tbody>
+</table>
+<h2>Not done yet: next release (workstream 18)</h2>
+<p><strong>Multi-branch enterprise administration and financial controls:</strong></p>
+<ul>
+<li>a branch on every record;</li>
+<li>branch managers limited to their branch;</li>
+<li>inter-branch transfers and charges;</li>
+<li>consolidated reports;</li>
+<li>approval limits for discounts, write-offs and refunds by role.</li>
+</ul>
+<p>This changes the row-security rules of every table, so it gets its own release with its own security tests, rather than being squeezed into this one.</p>
+</body></html>

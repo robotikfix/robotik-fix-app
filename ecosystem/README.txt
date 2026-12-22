@@ -1,4 +1,10 @@
-ROBOTIK ECOSYSTEM V2.0 — static website
-Upload the contents of this directory to the document root of ecosystem.robotikfix.com, not the existing corporate website root. Configure DNS and HTTPS with your host. index.html is the entry point. All internal links use .html and require no rewrite rules. No database or build process required.
-Logo: original Robotik Fix application icon from supplied v10.6.3 source; favicon from MyGarage v5.5.1. Product illustrations are symbolic, not application screenshots.
-Free Fleet core; ERP and Logistics are paid integrated extensions. No invented prices or payment checkout. Access buttons use the public WhatsApp number shown on the corporate homepage. Replace with verified application URLs once deployment and release status are confirmed. Review free-core labels for other applications before publishing. Fuel Connect and AC integration are marked in development; AI in validation. No tracking or data collection on this static site.
+ROBOTIK ECOSYSTEM WEBSITE V3.0 — static website (21 December 2026)
+Upload the contents of this folder to the document root of ecosystem.robotikfix.com (not the corporate website root).
+index.html is the home page; every product has its own page (motami.html, wakafleet.html, … coolkampe.html) and
+plans.html explains what is free and what is paid. No database, build step, cookies, tracking or third-party requests.
+Fonts: Barlow and Barlow Condensed (SIL Open Font Licence 1.1), bundled. Logo: the original Robotik Fix logo.
+The pages are generated from one product list: dev/website-v3/gen.py in the app source (edit it and run it to change text).
+Product names are provisional and subject to brand clearance; statuses on the site must stay honest: nothing is shown as
+working until it is (fuel card partnerships and digital AC gauges are marked as planned).
+Recommended server headers (a <meta> cannot set them): Content-Security-Policy frame-ancestors 'none'; X-Content-Type-Options nosniff;
+Strict-Transport-Security max-age=31536000.

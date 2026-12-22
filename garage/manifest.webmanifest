@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Robotik Garage Manager",
-  "short_name": "Garage Manager",
+  "name": "AikiPro by Robotik",
+  "short_name": "AikiPro",
   "description": "Free workshop software for auto repair garages: job cards, quotations, invoices, receipts, stock, money, customers and bookings. Works offline.",
   "start_url": "./index.html",
   "scope": "./",

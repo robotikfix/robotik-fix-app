@@ -9,6 +9,10 @@ Ollama has no sign-in of its own, so it is never exposed directly. This small ga
   • passes on only /api/chat, /api/embed and /api/tags, only for the approved models, never streaming;
   • refuses big requests (photos are shrunk by the apps first) and limits each address per minute and per day;
   • never writes questions, records, photos or answers to disk or to the log — only counts.
+  • v1.2 (ROBOTIK 11.2): production refuses to start without sign-in checking; a project can also require the account to be
+    an ACTIVE member (an RPC such as rf_ai_allowed, which honours two-step sign-in), so a self-made sign-up gets nothing;
+    each project has its own daily ceiling, so one company cannot use up the server; failed sign-ins are limited per
+    address before the auth server is asked.
 Caddy in front of it provides HTTPS. Settings come from environment variables (see .env.example)."""
 import json, os, time, threading, urllib.request, urllib.error, hashlib, base64
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -25,11 +29,16 @@ BUSY = threading.BoundedSemaphore(int(os.environ.get('MAX_PARALLEL', '2')))   # 
 MAX_ANSWER = int(os.environ.get('MAX_ANSWER_CHARS', '6000'))
 AUTH_MODE = os.environ.get('AUTH_MODE', 'supabase').strip().lower()          # 'supabase' (default) or 'none' (testing only)
 # SUPABASE_PROJECTS: url=anon-key pairs separated by ';' — every project whose signed-in users may use the AI (MyGarage, HQ, Fleet Cloud…)
-PROJECTS = {}
+# v1.2: optionally url=anon-key|member-rpc — the RPC (e.g. rf_ai_allowed) must answer true for the signed-in user
+PROJECTS, MEMBER_RPC = {}, {}
 for item in os.environ.get('SUPABASE_PROJECTS', '').split(';'):
     if '=' in item:
-        u, k = item.split('=', 1); u = u.strip().rstrip('/')
-        if u.startswith('https://') or u.startswith('http://127.0.0.1') or u.startswith('http://localhost'): PROJECTS[u] = k.strip()
+        u, k = item.split('=', 1); u = u.strip().rstrip('/'); k, _, rpc = k.partition('|')
+        if u.startswith('https://') or u.startswith('http://127.0.0.1') or u.startswith('http://localhost'):
+            PROJECTS[u] = k.strip()
+            if rpc.strip(): MEMBER_RPC[u] = ''.join(ch for ch in rpc.strip() if ch.isalnum() or ch == '_')
+PROJECT_DAY = int(os.environ.get('PROJECT_LIMIT_PER_DAY', '3000'))      # all accounts of one project together
+BAD_PER_MIN = int(os.environ.get('UNAUTH_LIMIT_PER_MINUTE', '30'))      # failed sign-in checks per address
 USER_MIN = int(os.environ.get('USER_LIMIT_PER_MINUTE', '10'))
 USER_DAY = int(os.environ.get('USER_LIMIT_PER_DAY', '100'))
 PATHS = {'/api/chat', '/api/embed', '/api/tags'}
@@ -69,20 +78,28 @@ def account(auth_header):
             if uid: proj = c; break
         except Exception: continue
     if not uid: return None
+    if proj in MEMBER_RPC:                                        # v1.2: only active members of the company (two-step sign-in honoured)
+        try:
+            req = urllib.request.Request(proj + '/rest/v1/rpc/' + MEMBER_RPC[proj], data=b'{}', method='POST',
+                                         headers={'apikey': PROJECTS[proj], 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req, timeout=10) as r: okm = json.loads(r.read() or b'false')
+        except Exception: return None
+        if okm is not True: return None
     acct = proj.split('//', 1)[1].split('.', 1)[0] + ':' + uid
     with _lock:
         if len(_tok) > 20000: _tok.clear()
         _tok[h] = (acct, min(float(pl['exp']), now + 300))
     return acct
 
-def allow(ip, per_min=None, per_day=None):
+def allow(ip, per_min=None, per_day=None, count=True):
     per_min, per_day = per_min or PER_MIN, per_day or PER_DAY
     now = time.time()
     with _lock:
         h = [t for t in _hits.get(ip, []) if now - t < 86400]
         if len(h) >= per_day or sum(1 for t in h if now - t < 60) >= per_min:
             _hits[ip] = h; return False
-        h.append(now); _hits[ip] = h
+        if count: h.append(now)
+        _hits[ip] = h
         if len(_hits) > 50000:                                  # forget idle addresses
             for k in [k for k, v in _hits.items() if not v or now - v[-1] > 86400]: _hits.pop(k, None)
         return True
@@ -115,7 +132,7 @@ def clean(path, body):
     return out
 
 class H(BaseHTTPRequestHandler):
-    server_version = 'RobotikAI/1.0'; sys_version = ''
+    server_version = 'RobotikAI/1.2'; sys_version = ''
     def log_message(self, *a): pass                              # no request lines, no content in logs
     def ip(self): return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
     def origin(self):
@@ -147,8 +164,10 @@ class H(BaseHTTPRequestHandler):
         if self.path not in PATHS: return self.refuse(404, 'not found', o)
         if not o: return self.refuse(403, 'this server only answers the Robotik apps')
         if (method == 'GET') != (self.path == '/api/tags'): return self.refuse(405, 'method not allowed', o)
+        if not allow('bad:' + self.ip(), BAD_PER_MIN, 100000, count=False): return self.refuse(429, 'too many failed sign-ins from this network — try again in a minute', o)
         acct = account(self.headers.get('Authorization') or '')
         if not acct:
+            allow('bad:' + self.ip(), BAD_PER_MIN, 100000)            # count the failure
             with _lock: _stats['unauthorised'] += 1
             return self.send(401, {'error': 'sign in to your Robotik account to use the online AI'}, o)
         if method == 'POST' and not allow(self.ip()): return self.refuse(429, 'too many questions from this network — try again in a minute', o)
@@ -160,6 +179,7 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, TypeError, json.JSONDecodeError) as e: return self.refuse(400, str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError) else 'bad request', o)
         # an account's quota is only charged for valid requests (invalid ones are still counted against the network address)
         if method == 'POST' and acct != 'anonymous' and not allow('acct:' + acct, USER_MIN, USER_DAY): return self.refuse(429, 'you have reached your AI limit for now — try again later', o)
+        if method == 'POST' and acct != 'anonymous' and not allow('proj:' + acct.split(':', 1)[0], 100000, PROJECT_DAY): return self.refuse(429, 'your company has reached its AI limit for today — try again tomorrow', o)
         if not BUSY.acquire(timeout=60):
             with _lock: _stats['busy'] += 1
             return self.send(503, {'error': 'the AI server is busy — try again shortly'}, o)
@@ -181,6 +201,9 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', '8090'))
+    host = '127.0.0.1' if AUTH_MODE == 'none' else '0.0.0.0'
     if AUTH_MODE != 'none' and not PROJECTS: raise SystemExit('Set SUPABASE_PROJECTS (url=anon-key;…) or AUTH_MODE=none for testing.')
-    print('Robotik AI gateway 1.1 on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
-    ThreadingHTTPServer(('0.0.0.0', port), H).serve_forever()
+    if AUTH_MODE == 'none' and os.environ.get('ALLOW_INSECURE_TEST') != '1': raise SystemExit('AUTH_MODE=none is for local tests only: set ALLOW_INSECURE_TEST=1 as well (never in production).')
+    if AUTH_MODE not in ('supabase', 'none'): raise SystemExit('AUTH_MODE must be supabase.')
+    print('Robotik AI gateway 1.2 on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
+    ThreadingHTTPServer((host, port), H).serve_forever()

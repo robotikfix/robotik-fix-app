@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html --><html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robotik apps 10.9 — Specialist services</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:820px;margin:0 auto;padding:20px 18px 60px;line-height:1.55;color:#111}h1{color:#1F3864;font-size:26px;margin-bottom:4px}h2{color:#1F3864;font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d8dde8;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}.v{color:#555}code{background:#f1f4fa;padding:1px 5px;border-radius:4px}</style></head><body>
+<h1>Robotik Garage Manager 10.9: Specialist services</h1>
+<p>The second of the four releases in <code>AUDIT-AND-PLAN.md</code>. It covers workstreams 6–10 and 20, and builds on 10.8 Workshop floor.</p>
+<h2>For the workshop (user guide)</h2>
+<h3>Service sheets</h3>
+<p>Open a saved job card, quotation, invoice, quick invoice or inspection report. The job status box under it now has <strong>Service sheets</strong>.</p>
+<p>Each sheet records the actual measurements, works out the result for every line, belongs to the job (all its documents), and prints as a report for the customer or the partner garage.</p>
+<table>
+<thead>
+<tr>
+<th>Sheet</th>
+<th>What is recorded</th>
+<th>What is worked out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🛞 Brake resurfacing</td>
+<td>Per disc or drum (add rows for a partner garage's batch): thickness before and after, minimum thickness, run-out before and after; machine and operator</td>
+<td><strong>Below minimum → replace, not safe to resurface</strong>; run-out above 0.05 mm (setting) → check the hub; how much was cut off; "after thicker than before" caught as a typing error</td>
+</tr>
+<tr>
+<td>⚙️ Tyres, balancing, TPMS</td>
+<td>Per position: brand, size, DOT, tread, pressure in and out, balance weights inner and outer, TPMS sensor ID and battery, what was done; <strong>tyre hotel</strong>: stored, rack, quantity, collected on</td>
+<td>Tread below the low-tread setting, tyre age from the DOT code (6 years, setting), weak or faulty TPMS sensor</td>
+</tr>
+<tr>
+<td>📐 3D alignment</td>
+<td>Per wheel: camber, toe and front caster, before and after; the vehicle's specification; thrust angle; steering wheel centred; odometer</td>
+<td>In or out of specification after adjustment</td>
+</tr>
+<tr>
+<td>✨ Alloy wheel refurbishment</td>
+<td>Per wheel: size, damage, the steps done (straighten, weld, machine, diamond-cut, coat), run-out after, QC</td>
+<td>Crack not welded, bend not straightened, run-out above 0.5 mm, QC failed</td>
+</tr>
+<tr>
+<td>❄️ AC service and refrigerant</td>
+<td>Low and high side pressures, vent and outside temperature, before and after; refrigerant type, recovered and charged (kg), oil added, leak test</td>
+<td>Not cooling well (vent above 10 °C after); refrigerant used each month</td>
+</tr>
+<tr>
+<td>🎨 Bodywork and paint</td>
+<td>Per panel: damage, work, paint litres, materials cost, done; paint code; outsourced painter and cost; booth hours</td>
+<td>Outsourced painting without a cost</td>
+</tr>
+<tr>
+<td>🔩 Machine shop</td>
+<td>Per operation: measured before and after, limit, pass or fail</td>
+<td>Failed operations</td>
+</tr>
+<tr>
+<td>🧽 Car wash and detailing</td>
+<td>Each service done, by whom, minutes; package; wash bay</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3>Machine reports (workstream 20)</h3>
+<p>On any sheet you can attach:</p>
+<ul>
+<li><strong>a photo of the machine printout</strong>, or <strong>a PDF</strong>: kept with the job (in the cloud, or on the phone when not connected);</li>
+<li><strong>the aligner's or balancer's CSV/text export</strong>: the figures are <strong>read into the sheet</strong> (camber and toe before and after per wheel; balance weights, tread, pressure), and the original text is kept as evidence.</li>
+</ul>
+<p>Exports separated by commas, semicolons or tabs are read, including decimal commas.</p>
+<h3>Workshop → Service sheets</h3>
+<ul>
+<li>This month's figures:</li>
+<li>discs and drums resurfaced, and how many were below minimum;</li>
+<li>alignments;</li>
+<li>wheels refurbished;</li>
+<li>tyres in the tyre hotel;</li>
+<li>refrigerant charged.</li>
+<li>The <strong>tyre hotel</strong> list: tyres stored and not yet collected, with rack.</li>
+<li>Every sheet, filtered by type, with Open, Print and Job.</li>
+</ul>
+<h2>For the administrator (technical)</h2>
+<h3>Records</h3>
+<ul>
+<li>New record kind <code>wsheet</code>: <code>{rootId, docId, type, date, vehReg, vehMakeModel, custName, rows[{label, …readings}], extra{…}, files[{name, type, url|data|text}], bad, by, byId}</code>.</li>
+<li>It is synced, works offline and is protected like other records.</li>
+<li>Settings: <code>maxRunout</code>, <code>tyreMaxAge</code>, <code>wheelMaxRunout</code>, <code>acMaxVent</code>, <code>alignUnits</code>.</li>
+</ul>
+<h3>Database</h3>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>23-team-db-services-10.9.sql</code></td>
+<td>Adds <code>application/pdf</code> to the <code>rf-media</code> bucket's allowed types, so PDF machine reports can be stored.</td>
+</tr>
+<tr>
+<td><code>07-partner-cloud-services-10.9.sql</code></td>
+<td>The same for the Partner Cloud.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>No new tables are needed.</li>
+<li>Undo scripts remove PDF again. PDFs already stored stay.</li>
+</ul>
+<h3>Tests</h3>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/sheets.spec.js</code> (11 steps)</td>
+<td>Every result rule, rows and saving, tyre hotel, alignment specification, report printing, the job's sheet list, the Workshop list and figures, AC and paint rules, CSV import with decimal commas, attached printout</td>
+</tr>
+<tr>
+<td><code>tests/workshopfloor.spec.js</code> (10.8)</td>
+<td>Still passes with 10.9</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Upgrade applied twice, the undo, and the wrong-database guard</td>
+</tr>
+</tbody>
+</table>
+<h2>Not in 10.9 (later releases)</h2>
+<ul>
+<li>Showing service sheets to customers in the tracking portal (11.0, with the customer portal).</li>
+<li>Reading PDF reports into figures. Only CSV/text exports are read; a PDF is attached as it is.</li>
+</ul>
+</body></html>

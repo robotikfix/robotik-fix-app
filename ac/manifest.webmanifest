@@ -1,6 +1,6 @@
 {
-  "name": "AC Gauge Doctor",
-  "short_name": "AC Doctor",
+  "name": "CoolKampe by Robotik",
+  "short_name": "CoolKampe",
   "description": "Free AC diagnosis tool for technicians: manifold gauge readings, live refrigerant circuit, diagnosis report, quotation and invoice.",
   "id": "./",
   "start_url": "./",

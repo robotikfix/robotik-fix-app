@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Robotik Fix Workshop Manager",
-  "short_name": "ROBOTIK FIX",
+  "name": "AikiPro by Robotik — Robotik Fix Workshop",
+  "short_name": "AikiPro",
   "description": "Job cards, quotations, invoices, quick invoices, stock, bookings and fleet tyres for Robotik Fix.",
   "start_url": "./index.html",
   "scope": "./",
