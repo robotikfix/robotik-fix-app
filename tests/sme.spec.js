@@ -35,12 +35,13 @@ const HQ = 'https://api-hq.robotikfix.com';
     if((await S.inputValue('#smeCode')) !== code) throw new Error('code not prefilled');
     if(!/European Union/.test(await S.textContent('#smeGate'))) throw new Error('no data location');
     if(!/gree/.test(await S.textContent('#smeGate'))) throw new Error('not Pidgin');
+    if(/fund/i.test(await S.textContent('#smeGate'))) throw new Error('funders mentioned at sign-up');
   });
   await step('consent is required, then the garage starts', async () => {
     await c(S, '#smeGo'); if(!(await S.isVisible('#smeGate'))) throw new Error('started without consent');
     await S.check('#smeC1'); await S.check('#smeC2'); await S.fill('#smeArea', 'Ajah'); await c(S, '#smeGo'); await S.waitForTimeout(800);
     if(await S.isVisible('#smeGate')) throw new Error('still on consent');
-    const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || !k.consent_share || k.area !== 'Ajah') throw new Error(JSON.stringify(k));
+    const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || k.consent_share || k.area !== 'Ajah') throw new Error(JSON.stringify(k));
   });
   await step('Lite home: big buttons and only the SME tabs', async () => {
     const n = await S.$$eval('#view-home [data-smego]', b => b.length); if(n !== 6) throw new Error('buttons ' + n);
@@ -135,7 +136,11 @@ const HQ = 'https://api-hq.robotikfix.com';
   await step('HQ switches the dashboard ON: tab appears, the phone sends its monthly totals, the dashboard shows them', async () => {
     await R.bringToFront(); await c(R, '#smeDashToggle'); await R.waitForTimeout(1200);
     if(!(await R.$('[data-seg=partners][data-k=smedash]'))) throw new Error('no dashboard tab');
-    await S.bringToFront(); await S.evaluate(() => window.smeSync()); await S.waitForTimeout(1500);
+    await S.bringToFront(); await S.evaluate(() => window.smeSync()); await S.waitForTimeout(1200);
+    if(!(await S.isVisible('#smeShareQ'))) throw new Error('no sharing question after switch-on');
+    if(mock.smestats.length) throw new Error('totals sent before the garage agreed');
+    await c(S, '#smeShareYes'); await S.waitForTimeout(1800);
+    if(!mock.pkeys.find(x => x.code === code).consent_share) throw new Error('sharing consent not recorded');
     const row = mock.smestats.find(x => x.code === code && x.month === new Date().toISOString().slice(0, 7)); if(!row || !(row.receipts_sent >= 1)) throw new Error('totals not sent ' + JSON.stringify(mock.smestats));
     if(JSON.stringify(row).match(/Tunde|0803/)) throw new Error('personal data in totals');
     await R.bringToFront(); await c(R, '[data-seg=partners][data-k=smedash]'); await R.waitForTimeout(1500);

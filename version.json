@@ -1,1 +1,1 @@
-{"version": "11.5.0", "notes": "v11.5.0 AikiBridge SME: offline queue (orders re-sent when the network returns) and a funder dashboard tab that Robotik Fix switches on when ready (off by default; no totals sent while off)."}
+{"version": "11.5.1", "notes": "v11.5.1 AikiBridge SME: sign-up asks only about storing data and credit; sharing monthly totals is asked separately, once, only after Robotik Fix switches the dashboard on."}

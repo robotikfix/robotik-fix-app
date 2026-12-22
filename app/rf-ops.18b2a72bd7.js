@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.4.0';
+const RF_VERSION = '11.5.1';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2419,7 +2419,7 @@ async function renderPartners(noFetch){
   const v = $('view-partners'); if(!v) return;
   if(mode !== 'cloud'){ v.innerHTML = wrap('PARTNER GARAGES', '<p>Partner orders arrive through the team database. Connect it in <b>Setup → Team database</b> first.</p>', true); return; }
   const pNew = pOrders.filter(o => o.status === 'new' && !isFleetOrder(o)).length;
-  let h = seg('partners', [['orders', 'Orders' + (pNew ? ' (' + pNew + ')' : '')], ['garages', 'Garages'], ['prices', 'Trade prices', 'need-admin'], ['invite', 'Invite a garage']], segState.partners || 'orders');
+  let h = seg('partners', [['orders', 'Orders' + (pNew ? ' (' + pNew + ')' : '')], ['garages', 'Garages'], ['prices', 'Trade prices', 'need-admin'], ['invite', 'Invite a garage']].concat(smeDashFlag ? [['smedash', '📊 SME dashboard', 'need-cashier']] : []), segState.partners || 'orders');
   const s = segState.partners || 'orders';
   if(!noFetch && s !== 'invite') { v.innerHTML = h + '<div class="rf-empty">Loading…</div>'; try{ await fetchPartnerOrders(); }catch(e){ v.innerHTML = h + wrap('PARTNER GARAGES', '<p>' + esc(e.status === 0 ? 'No internet connection.' : /rf_partner_orders|does not exist|schema cache/i.test(e.message) ? 'Partner orders are not set up yet — run partner-orders.sql in the Supabase SQL Editor (one time).' : e.message) + '</p>'); return; } }
   if(s === 'orders'){
@@ -17012,17 +17012,19 @@ const SME_T = {
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit go open after field officer verify your garage.', creditSoon:'Balance and due date go show here soon.',
     refresh:'Check again', chat:'Chat field officer for WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
-    c2:'I gree say Robotik Fix fit share total numbers only (no name, no phone) with people wey dey fund dis programme, and use my records for credit.',
+    c2:'I gree say Robotik Fix fit use my records to decide my credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
     wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.',
+    shareQ:'One question from Robotik Fix', shareTxt:'You gree make Robotik Fix share your total numbers every month (how many jobs, total money, WhatsApp receipts — no customer name, no phone) with organisations wey dey support dis programme? You fit change your mind anytime: call 0803 251 6258.', yes:'Yes, I gree', no:'No',
     used:'Wetin you don use', avail:'Wetin remain', due:'Next date to pay', overdue:'E don pass due date', stopped:'Credit don pause because one bill don pass due date reach 7 days. Pay am make credit open again. Call 0803 251 6258.', rules:'You fit use credit for Robotik service and parts. Pay each bill before the date.', checked:'Last check', dueSoon:'Your Robotik bill go due on'},
   en:{hi:'Welcome back', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Verified', notVer:'Not yet verified',
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit opens after a field officer verifies your garage.', creditSoon:'Balance and due date will show here soon.',
     refresh:'Check again', chat:'Chat the field officer on WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
-    c2:'I agree that Robotik Fix may share total figures only (no names or phone numbers) with programme funders, and use my records for credit.',
+    c2:'I agree that Robotik Fix may use my records to decide my credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
     wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.',
+    shareQ:'One question from Robotik Fix', shareTxt:'Do you agree that Robotik Fix may share your monthly totals (number of jobs, total money, WhatsApp receipts — no customer names or phone numbers) with organisations that support this programme? You can change your mind at any time: call 0803 251 6258.', yes:'Yes, I agree', no:'No',
     used:'Used', avail:'Available', due:'Next payment due', overdue:'Overdue', stopped:'Credit is paused because a bill is more than 7 days overdue. Pay it to reopen your credit. Call 0803 251 6258.', rules:'Use credit for Robotik services and parts. Pay each bill by its due date.', checked:'Last checked', dueSoon:'Your Robotik bill is due on'}
 };
 function smeT(k){ const l = smeState().lang === 'en' ? 'en' : 'pcm'; return SME_T[l][k] || SME_T.en[k] || k; }
@@ -17062,10 +17064,10 @@ function smeGate(){
       if(!/^[A-Z0-9-]{6,40}$/.test(code)){ toast(smeT('badCode'), true); return; }
       $('smeGo').disabled = true;
       try{
-        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:c2, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION})});
+        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:false, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION + (c2 ? ' credit:yes' : ' credit:no')})});
         if(!r || !r.ok){ toast(smeT('badCode'), true); $('smeGo').disabled = false; return; }
         localStorage.setItem(PCODE_KEY, code);
-        smeSave({consent:{store:true, share:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
+        smeSave({consent:{store:true, share:false, credit:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
         smeBrand(r.garage, tin); d.remove(); showTab('home');
       }catch(e){ toast(e.status === 0 || e instanceof TypeError ? smeT('noNet') : e.message, true); $('smeGo').disabled = false; }
     };
@@ -17132,10 +17134,97 @@ if(SME){
       openWhatsApp(d.phone, d.text); };
     share.parentNode.insertBefore(b, share);
   };
-  const smeStart = () => { smeWaBtn(); smeGate(); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
+  /* v11.5 (Day 5) offline queue: when the network comes back, re-send Book Robotik orders that did not go through,
+     and (only after Robotik Fix switches the dashboard on, and only if the garage agreed) this month's and last month's totals */
+  window.smeMonthTotals = function(m){
+    const inv = Store.list('doc').filter(d => !d._deleted && isInv(d) && d.status !== 'Cancelled' && String(d.date || '').slice(0, 7) === m);
+    let paid = 0, dig = 0;
+    Store.list('doc').filter(d => !d._deleted && isInv(d)).forEach(d => brPay(d).forEach(pp => { if(pp.date.slice(0, 7) === m && !/^write-off$/i.test(pp.method)){ paid += pp.amount; if(!brCashy(pp.method)) dig += pp.amount; } }));
+    const exp = Store.list('expense').filter(e => !e._deleted && String(e.date || '').slice(0, 7) === m).reduce((t, e) => t + N(e.amount), 0), st = smeState();
+    return {jobs:inv.length, receipts_sent:N((st.sent || {})[m]), revenue:Math.round(inv.reduce((t, d) => t + N(d.grand), 0)), expenses:Math.round(exp),
+      digital_share:paid ? Math.round(100 * dig / paid) / 100 : 0, people:Math.max(1, N(st.people)), women:N(st.women), youth:N(st.youth), videos_watched:0};
+  };
+  let smeSyncing = false;
+  window.smeSync = async function(){
+    if(smeSyncing || !navigator.onLine || !partnerCode()) return; smeSyncing = true;
+    try{
+      for(const o of Store.list('porder').filter(x => !x.delivered && !x.error)) await sendOrder(o, false);   // duplicates are ignored at HQ
+      const st = smeState(); if(!st.consent) return;
+      let on = false; try{ const r = await hqFetch('rf_public?select=value&key=eq.sme_dashboard'); on = !!(r && r[0] && r[0].value && r[0].value.on); }catch(e){ return; }
+      if(!on) return;
+      if(!st.consent.share){ if(!st.shareAsked) smeSharePrompt(); return; }   // asked once, only after Robotik Fix switches the dashboard on
+      const now = new Date(), m0 = now.toISOString().slice(0, 7), m1 = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString().slice(0, 7), done = st.statsSent || {};
+      for(const m of [m1, m0]){
+        if(m === m1 && done[m1] && done[m1] >= m1 + '-31') continue;   // last month already sent after it ended
+        const r = await hqFetch('rpc/rf_sme_share_stats', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_month:m, p_data:window.smeMonthTotals(m)})});
+        if(r && r.ok){ done[m] = today(); smeSave({statsSent:done}); }
+      }
+    }catch(e){} finally{ smeSyncing = false; }
+  };
+  function smeSharePrompt(){
+    if($('smeShareQ')) return;
+    const d = document.createElement('div'); d.id = 'smeShareQ';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<div style="background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 24px;max-width:480px;width:100%"><h3 style="margin:0 0 8px;color:#1F3864">${esc(smeT('shareQ'))}</h3><p style="margin:0 0 14px">${esc(smeT('shareTxt'))}</p>
+      <button id="smeShareYes" class="rf-btn" style="width:100%;min-height:52px;font-size:17px">${esc(smeT('yes'))}</button><button id="smeShareNo" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeT('no'))}</button></div>`;
+    document.body.appendChild(d);
+    $('smeShareNo').onclick = () => { smeSave({shareAsked:today()}); d.remove(); };
+    $('smeShareYes').onclick = async () => { $('smeShareYes').disabled = true;
+      try{ const st = smeState(), r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:true, p_tin:st.tin || null, p_area:st.area || null, p_app:'sme-' + RF_VERSION + ' share:yes'})});
+        if(r && r.ok){ smeSave({shareAsked:today(), consent:Object.assign({}, st.consent, {share:true, shareAt:nowIso()})}); d.remove(); smeSyncing = false; setTimeout(window.smeSync, 300); }
+        else { toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } }catch(e){ toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } };
+  }
+  window.addEventListener('online', () => setTimeout(window.smeSync, 1500));
+  setInterval(() => { if(document.visibilityState === 'visible') window.smeSync(); }, 10 * 60 * 1000);
+  const smeStart = () => { smeWaBtn(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
 }
 
+/* v11.5 (Day 5) HQ: funder dashboard for SME garages — a Partners tab that Robotik Fix switches on when ready.
+   While it is off, the tab is hidden and SME phones send no totals. */
+var smeDashFlag = false, smeDashAt = 0;
+async function smeDashLoad(force){
+  if(EDITION !== 'robotik' || mode !== 'cloud') return false;
+  if(!force && Date.now() - smeDashAt < 60000) return smeDashFlag;
+  try{ const r = await Cloud.rest('GET', 'rf_public?select=value&key=eq.sme_dashboard'); smeDashFlag = !!(r && r[0] && r[0].value && r[0].value.on); smeDashAt = Date.now(); }catch(e){}
+  return smeDashFlag;
+}
+async function smeDashSet(on){
+  await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'sme_dashboard', value:{on:!!on, by:myName(), at:nowIso()}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal');
+  smeDashFlag = !!on; smeDashAt = Date.now();
+}
+let smeDashMonth = '';
+async function renderSmeDash(v){
+  const bar = v.querySelector('.rf-seg'); v.innerHTML = ''; if(bar) v.appendChild(bar);
+  const box = document.createElement('div'); box.className = 'card'; box.innerHTML = '<div class="rf-empty">Loading…</div>'; v.appendChild(box);
+  let keys = [], stats = [];
+  try{ keys = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true') || []; stats = await Cloud.rest('GET', 'rf_sme_stats?select=*&order=month.desc') || []; }
+  catch(e){ box.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
+  const months = [...new Set([today().slice(0, 7)].concat(stats.map(x => x.month)))].sort().reverse(), m = smeDashMonth || months[0];
+  const sm = stats.filter(x => x.month === m), byCode = Object.fromEntries(sm.map(x => [x.code, x]));
+  const signed = keys.filter(k => k.consent_at), ver = keys.filter(k => k.verified_at), active = sm.filter(x => N(x.jobs) > 0);
+  const sum = f => sm.reduce((t, x) => t + N(x[f]), 0), rev = sum('revenue');
+  const dig = rev ? sm.reduce((t, x) => t + N(x.digital_share) * N(x.revenue), 0) / rev : 0;
+  const credit = ver.map(k => ({k, c:partnerCreditState(k.garage)})), owed = credit.reduce((t, x) => t + x.c.owed, 0), limits = credit.reduce((t, x) => t + (x.c.terms ? N(x.c.terms.limit) : 0), 0);
+  const clean = credit.filter(x => x.c.terms && !(x.c.overdue > 0.5)).length, withTerms = credit.filter(x => x.c.terms).length;
+  const names = new Set(keys.map(k => lc(k.garage))), books = (pOrders || []).filter(o => names.has(lc(o.garage)) && String(o.created_at || '').slice(0, 7) === m).length;
+  const kpi = (l, val) => `<div class="rf-kpi"><div class="l">${l}</div><div class="v">${val}</div></div>`;
+  const rows = keys.map(k => { const x = byCode[k.code] || {}, c = k.verified_at ? partnerCreditState(k.garage) : null;
+    return {Garage:k.garage, Area:k.area || '', Verified:k.verified_at ? 'Yes' : 'No', 'Shares totals':k.consent_share ? 'Yes' : 'No', TIN:k.tin ? 'Yes' : 'No', Jobs:N(x.jobs), 'Receipts sent':N(x.receipts_sent),
+      'Revenue (NGN)':N(x.revenue), 'Digital payments %':Math.round(100 * N(x.digital_share)), 'Credit owed (NGN)':c ? Math.round(c.owed) : 0, 'Overdue (NGN)':c ? Math.round(c.overdue) : 0}; });
+  box.innerHTML = `<h2 class="red">AIKIBRIDGE SME — FUNDER DASHBOARD</h2>
+    <div class="rf-tools"><select id="smeDashM">${months.map(x => `<option ${x === m ? 'selected' : ''}>${x}</option>`).join('')}</select><button class="rf-btn ghost" id="smeDashCsv">⬇ CSV</button><button class="rf-btn ghost" id="smeDashCopy">Copy</button></div>
+    <div class="rf-kpis">${kpi('Garages signed up', signed.length)}${kpi('Verified', ver.length)}${kpi('Active this month', active.length)}${kpi('With a TIN', keys.filter(k => k.tin).length)}
+      ${kpi('Jobs invoiced', sum('jobs'))}${kpi('WhatsApp receipts', sum('receipts_sent'))}${kpi('Revenue recorded', money(rev))}${kpi('Digital payments', Math.round(100 * dig) + '%')}
+      ${kpi('Credit limits', money(limits))}${kpi('Credit owed', money(owed))}${kpi('No overdue bill', withTerms ? Math.round(100 * clean / withTerms) + '%' : '—')}${kpi('Robotik bookings', books)}</div>
+    <p class="rf-note">Monthly totals come only from garages that agreed to share them, and contain no customer names or phone numbers. Credit figures come from this app's invoices.</p>
+    <div class="scroll"><table class="rf-table" style="width:100%;font-size:13px"><thead><tr>${Object.keys(rows[0] || {Garage:1}).map(h => `<th style="text-align:left">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${Object.entries(r).map(([k, val]) => `<td>${/NGN/.test(k) ? money(val) : esc(String(val))}</td>`).join('')}</tr>`).join('') || '<tr><td>No SME garages yet.</td></tr>'}</tbody></table></div>`;
+  const csv = () => { const hs = Object.keys(rows[0] || {}); return [hs.join(',')].concat(rows.map(r => hs.map(h => '"' + String(r[h]).replace(/"/g, '""') + '"').join(','))).join('\n'); };
+  $('smeDashM').onchange = e => { smeDashMonth = e.target.value; renderSmeDash(v); };
+  $('smeDashCopy').onclick = () => { try{ navigator.clipboard.writeText(csv()).then(() => toast('Copied.'), () => toast('Copy not allowed here.', true)); }catch(e){ toast('Copy not allowed here.', true); } };
+  $('smeDashCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], {type:'text/csv'})); a.download = 'aikibridge-sme-' + m + '.csv'; document.body.appendChild(a); a.click(); a.remove(); };
+}
 /* v11.4 (Day 4) HQ: SME credit rules. Credit terms and invoices live in the HQ app (as for every partner garage);
    the HQ app publishes a small snapshot to each SME garage's code so the garage's phone can show it. */
 const SME_CREDIT_DEF = {start_limit:50000, days:14, stop_after_days_overdue:7, cap:0};
@@ -17172,11 +17261,19 @@ function smeReminders(keys){   // unpaid SME invoices due within 3 days, or alre
 if(EDITION === 'robotik'){
   const prevRenderPartnersSme = renderPartners;
   renderPartners = async function(noFetch){
+    await smeDashLoad();
+    if(segState.partners === 'smedash' && !smeDashFlag) segState.partners = 'invite';
     await prevRenderPartnersSme.apply(this, arguments);
-    const v = $('view-partners'); if(!v || mode !== 'cloud' || (segState.partners || 'orders') !== 'invite' || $('smeCard')) return;
+    const v = $('view-partners'); if(!v || mode !== 'cloud') return;
+    if(segState.partners === 'smedash'){ await renderSmeDash(v); return; }
+    if((segState.partners || 'orders') !== 'invite' || $('smeCard')) return;
     const c = document.createElement('div'); c.id = 'smeCard'; c.className = 'card';
     c.innerHTML = `<h2 class="red">AIKIBRIDGE SME GARAGES</h2><p class="rf-note">Small garages on the Lite app. Create a code, send the link, and mark the garage verified after the field officer's visit. Only verified garages get credit and count for funders.</p>
-      <div class="rf-tools"><input id="smeNewG" placeholder="Garage name"><button class="rf-btn" id="smeNew">+ New SME code</button></div><div id="smeList" class="rf-empty">Loading…</div>`;
+      <div class="rf-tools"><input id="smeNewG" placeholder="Garage name"><button class="rf-btn" id="smeNew">+ New SME code</button></div>
+      <div class="rf-row need-admin"><div class="t"><span>📊 Funder dashboard tab</span><span class="rf-badge ${smeDashFlag ? 'green' : ''}">${smeDashFlag ? 'On' : 'Off'}</span></div>
+        <div class="m">${smeDashFlag ? 'The SME dashboard tab is showing, and SME phones that agreed send their monthly totals.' : 'Hidden until you are ready. While it is off, SME phones send no totals.'}</div>
+        <div class="acts"><button class="rf-btn ${smeDashFlag ? 'ghost' : ''}" id="smeDashToggle">${smeDashFlag ? 'Switch off' : 'Switch on'}</button></div></div>
+      <div id="smeList" class="rf-empty">Loading…</div>`;
     v.appendChild(c);
     const smeLink = code => { try{ return new URL('sme/', HQ.appUrl).href + '?k=' + encodeURIComponent(code); }catch(e){ return HQ.appUrl + 'sme/?k=' + encodeURIComponent(code); } };
     const load = async () => {
@@ -17193,6 +17290,9 @@ if(EDITION === 'robotik'){
             toast(smeStartCredit(g, st) ? 'Verified. Starting credit: ' + money(st.start_limit) + ', ' + N(st.days) + ' days.' : 'Verified.'); load(); }catch(e){ toast(e.message, true); } });
       }catch(e){ $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
     };
+    $('smeDashToggle').onclick = async () => { const on = !smeDashFlag;
+      if(on && !(await askConfirm('Switch on the SME funder dashboard? The tab appears in Partners, and SME phones that agreed start sending their monthly totals.'))) return;
+      try{ await smeDashSet(on); toast(on ? 'Funder dashboard switched on.' : 'Funder dashboard switched off.'); renderPartners(true); }catch(e){ toast(e.message, true); } };
     async function smeCreditBox(rows){
       const st = await smeCreditSettings(); await smePublishCredit(rows, st);
       const ver = rows.filter(k => k.verified_at), limits = ver.reduce((t, k) => t + (partnerTerms(k.garage) ? N(partnerTerms(k.garage).limit) : 0), 0);
