@@ -47,6 +47,7 @@ const HQ = 'https://api-hq.robotikfix.com';
     const tabs = await S.$$eval('.tabs button', b => b.map(x => x.textContent.trim()));
     if(tabs.length !== 6 || tabs.some(t => /Stock|Workshop|Team/.test(t))) throw new Error(tabs.join('|'));
     if(!/Mama Chidi Auto Works/.test(await S.textContent('#view-home'))) throw new Error('garage name');
+    if(!/Mama Chidi Auto Works/.test(await S.evaluate(() => JSON.stringify(RF.Store.setting().brand || {})))) throw new Error('garage name not saved for documents');
     await S.screenshot({path:__dirname + '/shots/sme-home.png'});
   });
   await step('language switch to English', async () => {
@@ -60,9 +61,31 @@ const HQ = 'https://api-hq.robotikfix.com';
     await S.bringToFront(); await c(S, '[data-smego=credit]'); await c(S, '#smeRef'); await S.waitForTimeout(800);
     const t = await S.textContent('#view-home'); if(!/Verified/.test(t) || !/50,000/.test(t)) throw new Error(t.slice(0, 300));
   });
-  await step('New Job opens the quick invoice; Help offers WhatsApp', async () => {
+  await step('Help offers WhatsApp to the field officer', async () => {
     await c(S, '#rfTab_home'); await c(S, '[data-smego=help]'); if(!(await S.isVisible('#smeWa'))) throw new Error('no help');
-    await c(S, '[data-smego=quick]'); if(!(await S.isVisible('#view-quick'))) throw new Error('quick not open');
+  });
+  await step('New Job opens the Lite job card with an NRS-ready number', async () => {
+    await c(S, '#rfTab_home'); await c(S, '[data-smego=doc]'); if(!(await S.isVisible('#view-doc'))) throw new Error('job card not open');
+    if(await S.isVisible('#jcTech')) throw new Error('workshop-only field still shown');
+    const no = await S.inputValue('#docNo'); if(!/^[A-Z2-9]{6}-JC-\d{4}-\d{3}$/.test(no)) throw new Error('number ' + no);
+    if(no.includes(code.slice(3, 9))) throw new Error('secret code on the receipt');
+  });
+  await step('WhatsApp receipt: needs a phone and a line, then opens WhatsApp with the summary', async () => {
+    await S.selectOption('#docType', 'INVOICE'); await S.waitForTimeout(300);
+    await c(S, '#smeWaDoc'); if(await S.evaluate(() => window.__opened.length)) throw new Error('sent without phone');
+    await S.fill('#custName', 'Tunde A.'); await S.fill('#custPhone', '0803 111 2222'); await S.fill('#vehReg', 'LND 452 KJ');
+    await S.evaluate(() => { const tr = document.querySelector('#partsTable tbody tr') || (addRow('parts'), document.querySelector('#partsTable tbody tr'));
+      tr.querySelector('.desc-input').value = 'Brake pads (front)'; tr.querySelector('.qty').value = '1'; tr.querySelector('.price').value = '18000'; calcAll(); });
+    await c(S, '#smeWaDoc');
+    const u = await S.evaluate(() => window.__opened[0] || ''); const t = decodeURIComponent(u);
+    if(!/wa\.me\/2348031112222/.test(u) || !/Brake pads \(front\) x1/.test(t) || !/Receipt \/ Invoice [A-Z2-9]{6}-INV-/.test(t)) throw new Error(t.slice(0, 300));
+    const sent = await S.evaluate(() => JSON.parse(localStorage.getItem('rf3_sme')).sent); if(!sent || !Object.values(sent)[0]) throw new Error('not counted');
+    await S.screenshot({path:__dirname + '/shots/sme-jobcard.png'});
+  });
+  await step('My Money and My Jobs open from the home buttons', async () => {
+    await c(S, '#rfTab_home'); await c(S, '[data-smego=money]'); if(!(await S.isVisible('#view-money'))) throw new Error('money not open');
+    await S.screenshot({path:__dirname + '/shots/sme-money.png'});
+    await c(S, '#rfTab_home'); await c(S, '[data-smego=search]'); if(!(await S.isVisible('#view-search'))) throw new Error('records not open');
   });
   const P = await mk('http://localhost:8080/partner/index.html', 'PARTNER');
   await step('AikiBridge (partner) app is unchanged: no SME screen, full tabs', async () => {
