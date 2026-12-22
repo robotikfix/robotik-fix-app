@@ -10,7 +10,7 @@ Ollama has no sign-in of its own, so it is never exposed directly. This small ga
   • refuses big requests (photos are shrunk by the apps first) and limits each address per minute and per day;
   • never writes questions, records, photos or answers to disk or to the log — only counts.
 Caddy in front of it provides HTTPS. Settings come from environment variables (see .env.example)."""
-import json, os, time, threading, urllib.request, urllib.error, hashlib, base64
+import json, os, time, threading, queue, urllib.request, urllib.error, hashlib, base64
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 UPSTREAM = os.environ.get('OLLAMA_URL', 'http://ollama:11434').rstrip('/')
@@ -110,6 +110,7 @@ def clean(path, body):
             x['images'] = imgs
         keep.append(x)
     out['messages'] = keep
+    out['stream'] = body.get('stream') is True               # v1.2: the answer is sent word by word (keeps phone connections alive)
     o = body.get('options') if isinstance(body.get('options'), dict) else {}
     out['options'] = {'temperature': min(1.0, max(0.0, float(o.get('temperature', 0.2)))), 'num_predict': min(MAX_TOKENS, max(16, int(o.get('num_predict', 800))))}
     return out
@@ -163,6 +164,9 @@ class H(BaseHTTPRequestHandler):
         if not BUSY.acquire(timeout=60):
             with _lock: _stats['busy'] += 1
             return self.send(503, {'error': 'the AI server is busy — try again shortly'}, o)
+        if self.path == '/api/chat' and body.get('stream'):
+            try: return self.stream_chat(body, o)
+            finally: BUSY.release()
         try:
             req = urllib.request.Request(UPSTREAM + self.path, data=json.dumps(body).encode() if body is not None else None, method=method, headers={'Content-Type': 'application/json'})
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r: data = json.loads(r.read())
@@ -179,8 +183,52 @@ class H(BaseHTTPRequestHandler):
             self.send(502, {'error': 'the AI could not answer'}, o)
         finally: BUSY.release()
 
+    def stream_chat(self, body, o):
+        """Pass Ollama's answer on word by word as NDJSON lines {"message":{"content":…},"done":…}.
+        A {"ping":1} line every 8 s while the AI is still thinking keeps mobile connections from timing out.
+        Nothing is logged or stored; the answer is still capped at MAX_ANSWER_CHARS."""
+        q, hold = queue.Queue(), {}
+        def pump():
+            try:
+                req = urllib.request.Request(UPSTREAM + '/api/chat', data=json.dumps(body).encode(), method='POST', headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                    hold['r'] = r
+                    for line in r:
+                        q.put(('line', line))
+                q.put(('end', None))
+            except urllib.error.HTTPError as e: q.put(('http', e.code))
+            except Exception: q.put(('fail', None))
+        threading.Thread(target=pump, daemon=True).start()
+        self.send_response(200); self.send_header('Content-Type', 'application/x-ndjson'); self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('X-Accel-Buffering', 'no'); self.send_header('Connection', 'close')
+        if o: self.send_header('Access-Control-Allow-Origin', o); self.send_header('Vary', 'Origin')
+        self.end_headers()
+        def out(obj):
+            self.wfile.write((json.dumps(obj) + '\n').encode()); self.wfile.flush()
+        total, ok = 0, False
+        try:
+            while True:
+                try: kind, val = q.get(timeout=8)
+                except queue.Empty: out({'ping': 1}); continue
+                if kind == 'line':
+                    try: d = json.loads(val)
+                    except Exception: continue
+                    t = str((d.get('message') or {}).get('content', ''))
+                    if t:
+                        t = t[:max(0, MAX_ANSWER - total)]; total += len(t)
+                        if t: out({'message': {'role': 'assistant', 'content': t}, 'done': False})
+                    if d.get('done') or total >= MAX_ANSWER: out({'done': True}); ok = True; break
+                elif kind == 'end': out({'done': True}); ok = True; break
+                elif kind == 'http': out({'error': 'model not installed on the server' if val == 404 else 'the AI could not answer'}); break
+                else: out({'error': 'the AI could not answer'}); break
+        except (BrokenPipeError, ConnectionResetError):            # the phone closed the connection (Stop or left the page)
+            try: hold['r'].close()                              # tells Ollama to stop writing
+            except Exception: pass
+        with _lock: _stats['ok' if ok else 'errors'] += 1
+        self.close_connection = True
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', '8090'))
     if AUTH_MODE != 'none' and not PROJECTS: raise SystemExit('Set SUPABASE_PROJECTS (url=anon-key;…) or AUTH_MODE=none for testing.')
-    print('Robotik AI gateway 1.1 on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
+    print('Robotik AI gateway 1.2 on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), H).serve_forever()

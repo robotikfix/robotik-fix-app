@@ -110,7 +110,7 @@
           { const sf = RAI.safety(text, a); out.textContent = a + (sf ? '\n\n' + sf.text : ''); } status.textContent = 'Built-in analysis · from your records' + (hits.length ? ' and manuals' : ''); return;
         }
         if(!consent.checked) throw new Error('Tick the box to let the local AI read your records.');
-        ctl = new AbortController(); const timer = setTimeout(() => ctl && ctl.abort(), 180000), prior = history.slice(-4);
+        ctl = new AbortController(); const timer = setTimeout(() => ctl && ctl.abort(), 300000), prior = history.slice(-4);
         try{
           status.textContent = libEl.checked ? 'Searching your manuals…' : 'Working…';
           const hits = await manuals(text, ctl.signal); if(!live()) return;
@@ -118,7 +118,7 @@
           let ans, evidence = [];
           if(photo){
             status.textContent = 'Looking at the photo…';
-            ans = await RAI.chat({images:[photo.b64], signal:ctl.signal, messages:[{role:'system', content:RAI.PHOTO + (hits.length ? ' ' + RAI.MANUAL.replace('only ', 'also ') : '')},
+            ans = await RAI.chat({images:[photo.b64], signal:ctl.signal, maxTokens:500, onToken:t => { if(live()) out.textContent = t; }, messages:[{role:'system', content:RAI.PHOTO + (hits.length ? ' ' + RAI.MANUAL.replace('only ', 'also ') : '')},
               {role:'user', content:'Question: ' + text + manualBlock}]});
           } else {
             const tools = Object.fromEntries(rfAiTopics());
@@ -129,7 +129,7 @@
               evidence = pick.map(k => ({tool:k, result:String(rfAiRun(k, text)).slice(0, 3500)}));
             }
             status.textContent = 'Writing the answer…';
-            ans = await RAI.chat({signal:ctl.signal, messages:[{role:'system', content:'You are Robotik AI, an assistant for vehicle workshops and fleets. Use ONLY the tool evidence for any business fact, figure or total. ' + (hits.length ? 'For technical facts use the numbered manual passages and cite them like [1]; if they do not cover it, say so. ' : '') + RAI.RULES + ' Be concise.'},
+            ans = await RAI.chat({signal:ctl.signal, maxTokens:500, onToken:t => { if(live()) out.textContent = t; }, messages:[{role:'system', content:'You are Robotik AI, an assistant for vehicle workshops and fleets. Use ONLY the tool evidence for any business fact, figure or total. ' + (hits.length ? 'For technical facts use the numbered manual passages and cite them like [1]; if they do not cover it, say so. ' : '') + RAI.RULES + ' Be concise.'},
               ...prior, {role:'user', content:JSON.stringify({question:text, toolEvidence:evidence}) + manualBlock}]});
           }
           if(!live()) return;
