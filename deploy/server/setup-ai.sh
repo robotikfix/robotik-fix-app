@@ -98,6 +98,7 @@ volumes: {ollama: {}}
 EOF
 docker network inspect supabase_default >/dev/null 2>&1 || fail "the main database network (supabase_default) is missing."
 docker compose up -d >/dev/null 2>&1 || { docker compose ps; fail "the AI containers did not start."; }
+docker compose restart gateway >/dev/null 2>&1 || true     # picks up a new gateway.py
 sleep 5
 docker ps --format '{{.Names}}' | grep -q '^robotik-ai-gateway$' || { docker compose logs --tail 20 gateway; fail "the AI gateway did not start."; }
 docker port robotik-ai-ollama 2>/dev/null | grep -q . && fail "Ollama has a public port; it must not."
@@ -120,13 +121,15 @@ ai.robotikfix.com {
  log {
   output discard
  }
- reverse_proxy robotik-ai-gateway:8090
+ reverse_proxy robotik-ai-gateway:8090 {
+  flush_interval -1
+ }
 }
 EOF
-if ! grep -q '^ai.robotikfix.com {' /srv/robotik/Caddyfile; then
-  cp /srv/robotik/Caddyfile /srv/robotik/Caddyfile.bak-ai
-  cat /srv/robotik/Caddyfile.site-ai >> /srv/robotik/Caddyfile
-fi
+cp /srv/robotik/Caddyfile /srv/robotik/Caddyfile.bak-ai
+# replace any earlier ai.robotikfix.com block (keeps the file's inode, which the web server reads)
+awk 'BEGIN{s=0} /^ai\.robotikfix\.com \{/{s=1} s==0{print} s==1 && /^\}/{s=0}' /srv/robotik/Caddyfile.bak-ai > /tmp/Caddyfile.noai
+cat /tmp/Caddyfile.noai /srv/robotik/Caddyfile.site-ai > /srv/robotik/Caddyfile
 docker network connect supabase_default caddy 2>/dev/null || true
 if ! docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-ai.log 2>&1; then
   [ -f /srv/robotik/Caddyfile.bak-ai ] && cp /srv/robotik/Caddyfile.bak-ai /srv/robotik/Caddyfile
