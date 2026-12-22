@@ -185,5 +185,22 @@
     "band": "DAILY CHECKS WITH DRIVER PIN"
    }
   ]
+ },
+ {
+  "date": "2026-12-22",
+  "posts": [
+   {
+    "id": "2026-12-22-a-roadworthy",
+    "band": "ROADWORTHINESS DUE? YOU'LL KNOW"
+   },
+   {
+    "id": "2026-12-22-b-trips",
+    "band": "EVERY TRIP ON RECORD"
+   },
+   {
+    "id": "2026-12-22-c-story",
+    "band": "LONG SHIFTS FLAGGED"
+   }
+  ]
  }
 ]
