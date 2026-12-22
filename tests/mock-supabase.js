@@ -3,7 +3,7 @@ const http = require('http');
 const media = new Map(), portalHits = [];
 const regKey = p => String(p || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const nameKey = p => String(p || '').toLowerCase().replace(/&/g, 'and').replace(/\b(limited|ltd|plc|nig|nigeria)\b/g, '').replace(/[^a-z0-9]/g, '');
-const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map();
+const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map(), smestats = [];
 let seq = 0;
 const tok = u => 'tok_' + u.id;
 const userByTok = h => { const m = /Bearer tok2?_(\S+)/.exec(h || ''); return m ? users.find(u => u.id === m[1]) : null; };
@@ -237,6 +237,10 @@ const srv = http.createServer((req, res) => {
       portal.code = null; const id = require('crypto').randomUUID(); portal.links.push({id, hash:'x' + id, root_id:c.root, rk:c.rk, nk:c.nk, via:'email', email:c.em, created_at:new Date().toISOString(), expires_at:new Date(Date.now() + 12 * 3600e3).toISOString(), uses:0});
       const tok = require('crypto').randomBytes(24).toString('base64url'); portal.sessions.push({hash:sha(tok), link:id, exp:Date.now() + 12 * 3600e3}); return send(res, 200, {session:tok}); }
     // v11.3 AikiBridge SME
+    if(p === '/rest/v1/rpc/rf_sme_share_stats'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.sme); if(!k) return send(res, 200, {ok:false});
+      if(!k.consent_share) return send(res, 200, {ok:false, error:'no consent'}); const i = smestats.findIndex(x => x.code === k.code && x.month === body.p_month);
+      const row = Object.assign({code:k.code, month:body.p_month, updated_at:ts()}, body.p_data || {}); if(i >= 0) smestats[i] = row; else smestats.push(row); return send(res, 200, {ok:true}); }
+    if(p === '/rest/v1/rf_sme_stats' && req.method === 'GET') return send(res, 200, smestats.slice().sort((a, b) => a.month < b.month ? 1 : -1));
     if(p === '/rest/v1/rpc/rf_sme_consent'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active !== false); if(!k) return send(res, 200, {ok:false, error:'unknown or inactive code'});
       if(!body.p_store) return send(res, 200, {ok:false, error:'storage consent is required'});
       Object.assign(k, {sme:true, consent_at:ts(), consent_share:!!body.p_share, tin:body.p_tin || k.tin || null, area:body.p_area || k.area || null});
@@ -395,4 +399,4 @@ const srv = http.createServer((req, res) => {
 srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
 const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
 function mockFamily(root){ const fam = new Set([root]); let grew = true; while(grew){ grew = false; [...records.values()].filter(l => l.kind === 'joblink' && !l.deleted).forEach(l => { const a = l.data.from, b = l.data.to; if(fam.has(a) && !fam.has(b)){ fam.add(b); grew = true; } if(fam.has(b) && !fam.has(a)){ fam.add(a); grew = true; } }); } return fam; }
-module.exports = {portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
+module.exports = {smestats, portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
