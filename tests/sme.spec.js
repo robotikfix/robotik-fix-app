@@ -118,6 +118,34 @@ const HQ = 'https://api-hq.robotikfix.com';
     await S.screenshot({path:__dirname + '/shots/sme-money.png'});
     await c(S, '#rfTab_home'); await c(S, '[data-smego=search]'); if(!(await S.isVisible('#view-search'))) throw new Error('records not open');
   });
+  await step('funder dashboard is OFF by default: no tab at HQ and the phone sends no totals', async () => {
+    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1200);
+    if(await R.$('[data-seg=partners][data-k=smedash]')) throw new Error('dashboard tab visible while off');
+    if(!/Off/.test(await R.textContent('#smeCard'))) throw new Error('switch not shown as Off');
+    await S.bringToFront(); await S.evaluate(() => window.smeSync()); await S.waitForTimeout(800);
+    if(mock.smestats.length) throw new Error('totals sent while off');
+  });
+  await step('offline queue: a Book Robotik order that failed is re-sent when the network returns', async () => {
+    const before = mock.porders.length;
+    await S.evaluate(() => { RF.Store.put('porder', {id:'po-sme-q1', garage:'Mama Chidi Auto Works', service:'brake', qty:1, vehicles:'Toyota Corolla', created:new Date().toISOString(), delivered:false, error:''}); });
+    await S.evaluate(() => window.dispatchEvent(new Event('online'))); await S.waitForTimeout(2500);
+    if(mock.porders.length <= before) throw new Error('order not re-sent');
+    if(!(await S.evaluate(() => RF.Store.get('porder', 'po-sme-q1').delivered))) throw new Error('not marked delivered');
+  });
+  await step('HQ switches the dashboard ON: tab appears, the phone sends its monthly totals, the dashboard shows them', async () => {
+    await R.bringToFront(); await c(R, '#smeDashToggle'); await R.waitForTimeout(1200);
+    if(!(await R.$('[data-seg=partners][data-k=smedash]'))) throw new Error('no dashboard tab');
+    await S.bringToFront(); await S.evaluate(() => window.smeSync()); await S.waitForTimeout(1500);
+    const row = mock.smestats.find(x => x.code === code && x.month === new Date().toISOString().slice(0, 7)); if(!row || !(row.receipts_sent >= 1)) throw new Error('totals not sent ' + JSON.stringify(mock.smestats));
+    if(JSON.stringify(row).match(/Tunde|0803/)) throw new Error('personal data in totals');
+    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=smedash]'); await R.waitForTimeout(1500);
+    const t = await R.textContent('#view-partners'); if(!/FUNDER DASHBOARD/.test(t) || !/Garages signed up/.test(t) || !/Mama Chidi Auto Works/.test(t)) throw new Error(t.slice(0, 300));
+    await R.screenshot({path:__dirname + '/shots/sme-dashboard.png'});
+  });
+  await step('HQ switches the dashboard OFF again: tab hidden', async () => {
+    await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1200); await c(R, '#smeDashToggle'); await R.waitForTimeout(1200);
+    if(await R.$('[data-seg=partners][data-k=smedash]')) throw new Error('tab still shown');
+  });
   const P = await mk('http://localhost:8080/partner/index.html', 'PARTNER');
   await step('AikiBridge (partner) app is unchanged: no SME screen, full tabs', async () => {
     if(await P.$('#smeGate')) throw new Error('SME gate in partner app');
