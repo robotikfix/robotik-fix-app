@@ -82,6 +82,17 @@ const HQ = 'https://api-hq.robotikfix.com';
     const sent = await S.evaluate(() => JSON.parse(localStorage.getItem('rf3_sme')).sent); if(!sent || !Object.values(sent)[0]) throw new Error('not counted');
     await S.screenshot({path:__dirname + '/shots/sme-jobcard.png'});
   });
+  await step('after closing and reopening the app: still signed up, numbers keep the garage ID', async () => {
+    await S.reload(); await S.waitForTimeout(1500);
+    if(await S.isVisible('#smeGate')) throw new Error('asked for consent again');
+    await c(S, '[data-smego=doc]'); const no = await S.inputValue('#docNo'); if(!/^[A-Z2-9]{6}-(JC|QT|INV)-\d{4}-\d{3}$/.test(no)) throw new Error('number ' + no);
+  });
+  await step('Share PDF on a phone: if the share sheet is refused, a fresh "Tap to share" button opens it', async () => {
+    await S.evaluate(() => { window.__shares = 0; navigator.canShare = () => true; navigator.share = async () => { window.__shares++; };
+      const blob = new Blob(['%PDF-1.4'], {type:'application/pdf'}); smeShareReady(new File([blob], 'X.pdf', {type:'application/pdf'}), blob, 'X.pdf', 'X', 'X'); });
+    if(!(await S.isVisible('#smeShareGo'))) throw new Error('no tap-to-share button');
+    await c(S, '#smeShareGo'); if(await S.evaluate(() => window.__shares) !== 1 || await S.$('#smeShareBox')) throw new Error('share not opened');
+  });
   await step('My Money and My Jobs open from the home buttons', async () => {
     await c(S, '#rfTab_home'); await c(S, '[data-smego=money]'); if(!(await S.isVisible('#view-money'))) throw new Error('money not open');
     await S.screenshot({path:__dirname + '/shots/sme-money.png'});
