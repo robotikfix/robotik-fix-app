@@ -1644,6 +1644,25 @@ async function generatePdfBlob(){
   return { blob, filename };
 }
 
+function smeShareReady(file, blob, filename, docNo, shareText){
+  const old = document.getElementById('smeShareBox'); if(old) old.remove();
+  const box = document.createElement('div'); box.id = 'smeShareBox';
+  box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:90px;z-index:9998;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);padding:16px;text-align:center';
+  box.innerHTML = '<div style="font-weight:700;margin-bottom:10px">PDF ready: ' + filename.replace(/[<>&"]/g, '') + '</div>' +
+    '<button id="smeShareGo" style="width:100%;min-height:52px;border:0;border-radius:12px;background:#128C7E;color:#fff;font-size:17px;font-weight:700">📤 Tap to share PDF</button>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><button id="smeShareDl" style="flex:1;min-height:44px;border-radius:12px;border:1px solid #ccc;background:#fff">⬇ Download</button>' +
+    '<button id="smeShareX" style="flex:1;min-height:44px;border-radius:12px;border:1px solid #ccc;background:#fff">Close</button></div>';
+  document.body.appendChild(box);
+  const download = () => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('PDF downloaded — attach it in WhatsApp from your Downloads.'); box.remove(); };
+  document.getElementById('smeShareGo').onclick = async () => {
+    try{ await navigator.share({ files: [file], title: docNo, text: shareText }); box.remove(); }
+    catch(e){ if(e && e.name === 'AbortError') return; download(); }
+  };
+  document.getElementById('smeShareDl').onclick = download;
+  document.getElementById('smeShareX').onclick = () => box.remove();
+}
 async function sharePdf(){
   if(typeof html2pdf === 'undefined'){
     toast('PDF library did not load — check your internet connection and try again.', true);
@@ -1659,7 +1678,10 @@ async function sharePdf(){
     const file = new File([blob], filename, { type: 'application/pdf' });
 
     if(navigator.canShare && navigator.canShare({ files: [file] })){
-      await navigator.share({ files: [file], title: docNo, text: shareText });
+      // Phones only open the share sheet straight after a tap. Making the PDF takes a few seconds, so if the phone
+      // refuses, show a "Tap to share" button: that new tap opens WhatsApp / the share sheet straight away.
+      try{ await navigator.share({ files: [file], title: docNo, text: shareText }); }
+      catch(e){ if(e && e.name === 'AbortError') return; smeShareReady(file, blob, filename, docNo, shareText); }
     } else {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2738,7 +2760,7 @@ body.fl-tv-on .fl-tv .fl-cols{grid-template-columns:repeat(auto-fill,minmax(300p
 .ws-sheet td.ws-res{min-width:150px;}
 </style>
 <script>window.RF_BUILD={edition:'partner',hq:true,sme:true};</script>
-<script src="../app/rf-ops.a2f8c4e257.js"></script>
+<script src="../app/rf-ops.0d26a19082.js"></script>
 <script src="../app/ai-config.js?v=10.7.4"></script>
 <script src="../app/ai-core.js?v=10.7.4"></script>
 <script src="../app/rf-ai.js?v=10.7.4"></script>
