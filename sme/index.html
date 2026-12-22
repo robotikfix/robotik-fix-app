@@ -1142,7 +1142,13 @@ function toggleZeroLine(id, isZero){
 function refreshDocNoDisplay(num, type){
   const yr = new Date(document.getElementById('docDate').value || todayISO()).getFullYear();
   const prefix = TYPE_PREFIX[type] || 'DOC';
-  document.getElementById('docNo').value = `${prefix}-${yr}-${String(num).padStart(3,'0')}`;
+  // AikiBridge SME: numbers start with a short garage ID, so every receipt number is unique nationally (NRS-ready).
+  // The ID is a one-way fingerprint of the garage code: the secret code itself never appears on paper.
+  const pc = String(localStorage.getItem('rf3_partner_code') || '').toUpperCase().trim();
+  let gc = '';
+  if(pc){ let h = 2166136261; for(let i = 0; i < pc.length; i++){ h ^= pc.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; for(let i = 0; i < 6; i++){ gc += A[h % A.length]; h = (Math.floor(h / A.length) ^ Math.imul(h, 2654435761)) >>> 0; } }
+  document.getElementById('docNo').value = `${gc ? gc + '-' : ''}${prefix}-${yr}-${String(num).padStart(3,'0')}`;
 }
 function refreshDocNoPreview(){
   // Non-committal preview using current local counters (does not consume a number)
@@ -2732,7 +2738,7 @@ body.fl-tv-on .fl-tv .fl-cols{grid-template-columns:repeat(auto-fill,minmax(300p
 .ws-sheet td.ws-res{min-width:150px;}
 </style>
 <script>window.RF_BUILD={edition:'partner',hq:true,sme:true};</script>
-<script src="../app/rf-ops.0996b066a1.js"></script>
+<script src="../app/rf-ops.a2f8c4e257.js"></script>
 <script src="../app/ai-config.js?v=10.7.4"></script>
 <script src="../app/ai-core.js?v=10.7.4"></script>
 <script src="../app/rf-ai.js?v=10.7.4"></script>

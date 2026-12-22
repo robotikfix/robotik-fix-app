@@ -9,12 +9,13 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.2.0';
+const RF_VERSION = '11.3.1';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
 const GARAGE = EDITION !== 'robotik';   // partner + global editions: the garage's own app, own branding
 const GLOBAL = EDITION === 'global';
+const SME = EDITION === 'partner' && !!(window.RF_BUILD || {}).sme;   // v11.3: AikiBridge SME, the Lite edition of AikiBridge
 const HQ_JOBS = (window.RF_BUILD || {}).hq !== false;   // false in the global Fleet Manager: no Robotik Fix workshop tab
 const INTL = GLOBAL || !HQ_JOBS;   // international editions: currency, tax and phone numbers are not assumed Nigerian
 /* v10.6.4: the Robotik databases are moving from Supabase cloud to Robotik Fix's own server.
@@ -905,10 +906,20 @@ const TABS = EDITION === 'fleet'
 const NEW_VIEWS = EDITION === 'fleet' ? ['home', 'fvehicles', 'fdrivers', 'fchecks', 'fhealth', 'fincidents', 'ffuel', 'fservice', 'fleet', 'freports', 'frobotik', 'system', 'team'] : GLOBAL ? ['home', 'crm', 'letters', 'sales', 'quick', 'system', 'assets', 'tech', 'stock', 'book', 'workshop', 'money', 'fleet', 'team'] : EDITION === 'partner' ? ['home', 'crm', 'letters', 'sales', 'quick', 'send', 'system', 'assets', 'tech', 'stock', 'workshop', 'money', 'team'] : ['home', 'crm', 'letters', 'sales', 'system', 'plugins', 'assets', 'tech', 'quick', 'stock', 'book', 'workshop', 'money', 'partners', 'fleet', 'team'];
 if(!HQ_JOBS) [TABS, NEW_VIEWS].forEach(a => { const i = a.findIndex(x => (Array.isArray(x) ? x[0] : x) === 'frobotik'); if(i >= 0) a.splice(i, 1); });   // global Fleet Manager: no Robotik Fix tab
 if(EDITION !== 'fleet') NEW_VIEWS.push('acdoc');   // CoolKampe (all apps except fleet)
+function smeTrimTabs(){   // v11.3 AikiBridge SME: only the screens a small garage needs (run when the menu is built, after every add-on has added its tabs)
+  if(!SME) return;
+  const keep = ['home', 'doc', 'search', 'money', 'send', 'sync'];   // v11.3.1: New Job is the job card (JOB CARD → QUOTATION → INVOICE)
+  for(let i = TABS.length - 1; i >= 0; i--) if(!keep.includes(TABS[i][0])) TABS.splice(i, 1);
+  const pcm = (() => { try{ return (JSON.parse(localStorage.getItem('rf3_sme') || '{}').lang || 'pcm') === 'pcm'; }catch(e){ return true; } })();
+  const L = pcm ? {home:'🏠 Home', doc:'🧾 New Job', search:'📁 My Jobs', money:'💵 My Money', send:'🛞 Book Robotik', sync:'⚙ Setup'}
+                : {home:'🏠 Home', doc:'🧾 New Job', search:'📁 My Jobs', money:'💵 My Money', send:'🛞 Book Robotik', sync:'⚙ Setup'};
+  TABS.forEach(t => { if(L[t[0]]) t[1] = L[t[0]]; });
+}
 let curTab = 'doc';
 const segState = {partners:'orders', stock:'items', book:'day', money:'reports', fleet:'trucks', team:'clock', workshop:'jobs'};
 function buildNav(){
   const bar = document.querySelector('.tabs'); if(!bar) return;
+  smeTrimTabs();
   bar.innerHTML = TABS.map(([k, l, cls]) => {
     const id = k === 'doc' ? 'tabDocBtn' : k === 'search' ? 'tabSearchBtn' : k === 'sync' ? 'tabSyncBtn' : 'rfTab_' + k;
     return `<button id="${id}" class="${cls || ''}" onclick="showTab('${k}')">${l}</button>`;
@@ -16985,5 +16996,164 @@ async function plDraw(box, root){
     try{ await Cloud.rest('POST', 'rpc/rf_portal_link_revoke', {p_id:b.dataset.plx}); delete plCache[root]; toast('Link cancelled.'); plDraw(box, root); }catch(e){ toast(e.message, true); } });
 }
 Object.assign(window.RF = window.RF || {}, {plMake, plMsg, plList});
+
+/* ===================== v11.3: AikiBridge SME — the Lite edition of AikiBridge =====================
+   Switched on only by RF_BUILD.sme (the sme/ app page). Every other edition skips this block.
+   SME garages keep their jobs and money on the phone, like AikiBridge. HQ gets only: the consent
+   record, the garage's verification and credit settings, and (later) monthly totals. */
+const SME_KEY = 'rf3_sme';
+function smeState(){ try{ return JSON.parse(localStorage.getItem(SME_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function smeSave(o){ try{ localStorage.setItem(SME_KEY, JSON.stringify(Object.assign(smeState(), o))); }catch(e){} }
+const SME_FO = '2348032516258';   // field officer / Robotik Fix WhatsApp
+const SME_T = {
+  pcm:{hi:'How far', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Dem don verify', notVer:'Dem never verify',
+    limit:'Credit limit', days:'Days to pay', creditNote:'Credit go open after field officer verify your garage.', creditSoon:'Balance and due date go show here soon.',
+    refresh:'Check again', chat:'Chat field officer for WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
+    tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
+    c2:'I gree say Robotik Fix fit share total numbers only (no name, no phone) with people wey dey fund dis programme, and use my records for credit.',
+    start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
+    wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.'},
+  en:{hi:'Welcome back', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Verified', notVer:'Not yet verified',
+    limit:'Credit limit', days:'Days to pay', creditNote:'Credit opens after a field officer verifies your garage.', creditSoon:'Balance and due date will show here soon.',
+    refresh:'Check again', chat:'Chat the field officer on WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
+    tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
+    c2:'I agree that Robotik Fix may share total figures only (no names or phone numbers) with programme funders, and use my records for credit.',
+    start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
+    wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.'}
+};
+function smeT(k){ const l = smeState().lang === 'en' ? 'en' : 'pcm'; return SME_T[l][k] || SME_T.en[k] || k; }
+
+async function smeRefresh(){
+  const code = partnerCode(); if(!code) return;
+  try{ const r = await hqFetch('rpc/rf_sme_status', {method:'POST', body:JSON.stringify({p_code:code})});
+    if(r && r.ok) smeSave({garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days), checked:nowIso()}); }catch(e){}
+}
+
+/* First run: put the garage's name (and TIN) on its documents, unless the owner has already set business details */
+function smeBrand(garage, tin){
+  try{ if(!garage || brandSetting()) return;
+    Store.saveSetting({brand:{short:garage, companies:[{name:garage, branch:'', currency:'NGN', taxName:'VAT', taxRate:7.5, bankName:'', bankAcctNo:'', bankAcctName:'', tin:tin || ''}], logo:'', footerTitle:'', footerLogos:[]}});
+    applyBrand();
+  }catch(e){}
+}
+function smeGate(){
+  if($('smeGate')) return;
+  const st = smeState(); if(st.consent && partnerCode()) return;
+  const d = document.createElement('div'); d.id = 'smeGate';
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;padding:20px 16px 40px';
+  const draw = () => {
+    d.innerHTML = `<div style="max-width:460px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;color:#1F3864">${esc(smeT('welcome'))}</h2><button id="smeLang" class="rf-btn ghost">${esc(smeT('lang'))}</button></div>
+      <label style="display:block;margin:16px 0 4px;font-weight:600">${esc(smeT('code'))}</label><input id="smeCode" value="${esc(partnerCode())}" style="width:100%;min-height:48px;font-size:16px;text-transform:uppercase" placeholder="RF-…">
+      <label style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('area'))}</label><input id="smeArea" value="${esc(st.area || '')}" style="width:100%;min-height:48px;font-size:16px">
+      <label style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('tin'))}</label><input id="smeTin" inputmode="numeric" value="${esc(st.tin || '')}" style="width:100%;min-height:48px;font-size:16px">
+      <label style="display:flex;gap:10px;margin:16px 0 8px;align-items:flex-start"><input type="checkbox" id="smeC1" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c1'))}</span></label>
+      <label style="display:flex;gap:10px;margin:8px 0;align-items:flex-start"><input type="checkbox" id="smeC2" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c2'))}</span></label>
+      <button id="smeGo" class="rf-btn" style="width:100%;min-height:52px;margin-top:12px;font-size:17px">${esc(smeT('start'))}</button>
+      <p class="rf-note" style="margin-top:12px">${esc(smeT('chat'))}: 0803 251 6258</p></div>`;
+    $('smeLang').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); draw(); };
+    $('smeGo').onclick = async () => {
+      const code = $('smeCode').value.trim().toUpperCase(), area = $('smeArea').value.trim(), tin = $('smeTin').value.trim(), c2 = $('smeC2').checked;
+      if(!$('smeC1').checked){ toast(smeT('needC1'), true); return; }
+      if(!/^[A-Z0-9-]{6,40}$/.test(code)){ toast(smeT('badCode'), true); return; }
+      $('smeGo').disabled = true;
+      try{
+        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:c2, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION})});
+        if(!r || !r.ok){ toast(smeT('badCode'), true); $('smeGo').disabled = false; return; }
+        localStorage.setItem(PCODE_KEY, code);
+        smeSave({consent:{store:true, share:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
+        smeBrand(r.garage, tin); d.remove(); showTab('home');
+      }catch(e){ toast(e.status === 0 || e instanceof TypeError ? smeT('noNet') : e.message, true); $('smeGo').disabled = false; }
+    };
+  };
+  document.body.appendChild(d); draw();
+}
+
+if(SME){
+  document.documentElement.classList.add('rf-sme');
+  renderHome = function(){
+    const v = $('view-home'); if(!v) return;
+    const st = smeState(), nm = st.garage || (COMPANIES[curCoIdx()] || {}).name || brandVals().bizFull;
+    const big = (k, ic, label, bg) => `<button class="rf-btn" data-smego="${k}" style="min-height:96px;border-radius:16px;font-size:18px;font-weight:800;background:${bg};color:#fff;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:14px;text-align:left"><span style="font-size:26px">${ic}</span>${esc(label)}</button>`;
+    v.innerHTML = `<div class="card" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div class="rf-note">${esc(smeT('hi'))}</div><div style="font-size:22px;font-weight:800">${esc(nm)}</div></div><button id="smeLangH" class="rf-btn ghost">${esc(smeT('lang'))}</button></div>
+      <div style="margin:8px 0 14px"><span class="rf-badge ${st.verified ? 'green' : ''}">${st.verified ? '✓ ' + esc(smeT('verified')) : esc(smeT('notVer'))}</span></div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+        ${big('doc', '🧾', smeT('newJob'), '#E84A6F')}${big('money', '💵', smeT('money'), '#1F3864')}${big('send', '🛞', smeT('book'), '#1F3864')}${big('credit', '💳', smeT('credit'), '#1F3864')}
+        ${big('search', '📁', smeT('jobs'), '#3d5a80')}${big('help', '❓', smeT('help'), '#3d5a80')}
+      </div><div id="smePanel" style="margin-top:14px"></div></div>`;
+    $('smeLangH').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); renderHome(); };
+    v.querySelectorAll('[data-smego]').forEach(b => b.onclick = () => {
+      const k = b.dataset.smego, p = $('smePanel');
+      if(k === 'credit'){ const s = smeState();
+        p.innerHTML = s.verified ? `<div class="rf-row"><div class="t"><span>${esc(smeT('limit'))}</span><span>${money(N(s.credit_limit))}</span></div></div><div class="rf-row"><div class="t"><span>${esc(smeT('days'))}</span><span>${N(s.credit_days)}</span></div></div><p class="rf-note">${esc(smeT('creditSoon'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`
+          : `<p>${esc(smeT('creditNote'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
+        $('smeRef').onclick = async () => { await smeRefresh(); renderHome(); $('smePanel') && document.querySelector('[data-smego="credit"]').click(); };
+      } else if(k === 'help'){
+        p.innerHTML = `<button id="smeWa" class="rf-btn" style="width:100%;min-height:52px">${esc(smeT('chat'))}</button><p class="rf-note">0803 251 6258</p>`;
+        $('smeWa').onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, I need help with AikiBridge SME – ' + (smeState().garage || '') + ' (' + partnerCode() + ')');
+      } else showTab(k);
+    });
+  };
+  /* Lite job card: hide the workshop-only fields (completion date, fuel level, technician) */
+  const smeCss = document.createElement('style');
+  smeCss.textContent = 'html.rf-sme .field:has(#jcEta),html.rf-sme .field:has(#jcFuel),html.rf-sme .field:has(#jcTech),html.rf-sme .bottombar .btn-pdf{display:none!important}';
+  document.head.appendChild(smeCss);
+  /* WhatsApp quotation / receipt from the open job card: a plain-text summary to the customer's number */
+  window.smeDocText = function(){
+    const g = id => (document.getElementById(id) || {}).value || '';
+    const lines = [];
+    ['partsTable', 'labourTable'].forEach(t => document.querySelectorAll('#' + t + ' tbody tr').forEach(tr => {
+      const d = (tr.querySelector('.desc-input') || {}).value || '', q = N((tr.querySelector('.qty') || {}).value), pr = N((tr.querySelector('.price') || {}).value);
+      if(d.trim() && q * pr > 0) lines.push(d.trim() + ' x' + q + ': ' + money(q * pr));
+    }));
+    const type = g('docType'), title = type === 'INVOICE' ? 'Receipt / Invoice' : type === 'QUOTATION' ? 'Quotation' : 'Job card';
+    const st = smeState(), biz = st.garage || brandVals().bizFull;
+    const total = (document.getElementById('grandOut') || {}).value || (document.getElementById('grandOut') || {}).textContent || '';
+    return {lines, phone:g('custPhone'), text:[biz + ' – ' + title + ' ' + g('docNo'), g('docDate'), [g('vehMakeModel'), g('vehReg')].filter(Boolean).join(' '), g('custName') ? 'Customer: ' + g('custName') : '', '', ...lines, '', 'Total: ' + total,
+      st.tin ? 'TIN: ' + st.tin : '', 'Sent with AikiBridge SME by Robotik'].filter((x, i, a) => x !== '' || (a[i - 1] !== '' && i > 0)).join('\n')};
+  };
+  const smeWaBtn = () => {
+    const share = document.querySelector('.bottombar .btn-share'); if(!share || $('smeWaDoc')) return;
+    const b = document.createElement('button'); b.id = 'smeWaDoc'; b.type = 'button'; b.className = 'btn-share'; b.style.background = '#25D366'; b.textContent = smeT('wa');
+    b.onclick = () => { const d = window.smeDocText();
+      if(!d.phone.trim()){ toast(smeT('needPhone'), true); return; }
+      if(!d.lines.length){ toast(smeT('needLine'), true); return; }
+      const m = new Date().toISOString().slice(0, 7), sent = smeState().sent || {}; sent[m] = N(sent[m]) + 1; smeSave({sent});
+      openWhatsApp(d.phone, d.text); };
+    share.parentNode.insertBefore(b, share);
+  };
+  const smeStart = () => { smeWaBtn(); smeGate(); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
+  if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
+}
+
+/* HQ (Robotik Fix's own app): SME garages list — create codes, send the SME link, verify */
+if(EDITION === 'robotik'){
+  const prevRenderPartnersSme = renderPartners;
+  renderPartners = async function(noFetch){
+    await prevRenderPartnersSme.apply(this, arguments);
+    const v = $('view-partners'); if(!v || mode !== 'cloud' || (segState.partners || 'orders') !== 'invite' || $('smeCard')) return;
+    const c = document.createElement('div'); c.id = 'smeCard'; c.className = 'card';
+    c.innerHTML = `<h2 class="red">AIKIBRIDGE SME GARAGES</h2><p class="rf-note">Small garages on the Lite app. Create a code, send the link, and mark the garage verified after the field officer's visit. Only verified garages get credit and count for funders.</p>
+      <div class="rf-tools"><input id="smeNewG" placeholder="Garage name"><button class="rf-btn" id="smeNew">+ New SME code</button></div><div id="smeList" class="rf-empty">Loading…</div>`;
+    v.appendChild(c);
+    const smeLink = code => { try{ return new URL('sme/', HQ.appUrl).href + '?k=' + encodeURIComponent(code); }catch(e){ return HQ.appUrl + 'sme/?k=' + encodeURIComponent(code); } };
+    const load = async () => {
+      try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true&order=created_at.desc') || [];
+        $('smeList').className = '';
+        $('smeList').innerHTML = rows.length ? rows.map(k => `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${k.verified_at ? 'green' : ''}">${k.verified_at ? '✓ verified' : k.consent_at ? 'signed up' : 'waiting'}</span></div>
+          <div class="m">${esc(k.code)}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.consent_at ? ' · consent ' + esc(String(k.consent_at).slice(0, 10)) + (k.consent_share ? ' (shares totals)' : ' (no sharing)') : ''}${k.verified_at ? ' · by ' + esc(k.verified_by || '') : ''}</div>
+          <div class="rf-tools"><button class="rf-btn ghost" data-smew="${esc(k.code)}" data-g="${esc(k.garage)}">Send link</button>${!k.verified_at && k.consent_at ? `<button class="rf-btn" data-smev="${esc(k.code)}">Mark verified</button>` : ''}</div></div>`).join('') : 'No SME garages yet.';
+        bind(c, '[data-smew]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your AikiBridge SME app from Robotik Fix, with your garage code built in:\n${smeLink(el.dataset.smew)}\n\nOpen it on your phone, tick the boxes and tap Start. Help: 0803 251 6258`));
+        bind(c, '[data-smev]', 'click', async el => { if(!(await askConfirm('Mark this garage verified? Do this only after the field officer has visited or video-called them.'))) return;
+          try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal'); toast('Verified.'); load(); }catch(e){ toast(e.message, true); } });
+      }catch(e){ $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
+    };
+    $('smeNew').onclick = async () => { const g = $('smeNewG').value.trim(); if(!g){ toast('Type the garage name.', true); return; }
+      try{ await Cloud.rest('POST', 'rf_partner_keys', {code:newCode(), garage:g, created_by:myName(), sme:true}, 'return=minimal'); $('smeNewG').value = ''; toast('SME code created.'); load(); }catch(e){ toast(e.message, true); } };
+    load();
+  };
+}
+Object.assign(window.RF = window.RF || {}, {smeState});
 
 })();
