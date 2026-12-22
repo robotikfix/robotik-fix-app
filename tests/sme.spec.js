@@ -1,0 +1,74 @@
+// v11.3 AikiBridge SME: Lite edition of AikiBridge (consent gate, Lite home, HQ SME codes and verification); partner app unchanged
+const { chromium } = require('playwright');
+const mock = require('./mock-supabase.js');
+const HQ = 'https://api-hq.robotikfix.com';
+(async () => {
+  const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
+  const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); sessionStorage.setItem('rf_start','doc'); });
+  await ctx.route(HQ + '/**', async route => { const r = route.request(); const u = r.url().replace(HQ, 'http://localhost:54321');
+    let resp; try{ resp = await fetch(u, {method:r.method(), headers:r.headers(), body:['GET', 'HEAD'].includes(r.method()) ? undefined : r.postData()}); }catch(e){ return route.abort('connectionreset'); }
+    await route.fulfill({status:resp.status, headers:Object.fromEntries(resp.headers), body:Buffer.from(await resp.arrayBuffer())}); });
+  const errors = [];
+  const mk = async (url, tag) => { const p = await ctx.newPage(); p.on('pageerror', e => errors.push(tag + ' pageerror: ' + e.message));
+    await p.goto(url); await p.waitForTimeout(1200); await p.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return {document:{write(){}, close(){}}}; }; }); return p; };
+  const step = async (n, fn) => { try{ await fn(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.split('\n')[0]); errors.push(n); } };
+  const c = async (p, s) => { await p.click(s); await p.waitForTimeout(250); };
+
+  const R = await mk('http://localhost:8080/index.html', 'HQ');
+  await R.evaluate(() => { window.askConfirm = () => Promise.resolve(true); });
+  await step('HQ admin signs in', async () => {
+    await c(R, '#tabSyncBtn'); await R.fill('#rfCfgUrl', HQ); await R.fill('#rfCfgKey', 'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo'); await c(R, '#rfConnectTeam'); await R.waitForTimeout(500);
+    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret1'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
+    if(await R.isVisible('#rfLogin')) throw new Error('login');
+  });
+  let code = '';
+  await step('HQ creates an SME code (shows as waiting)', async () => {
+    await c(R, '#rfTab_partners'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(900);
+    if(!(await R.isVisible('#smeCard'))) throw new Error('no SME card');
+    await R.fill('#smeNewG', 'Mama Chidi Auto Works'); await c(R, '#smeNew'); await R.waitForTimeout(600);
+    const k = mock.pkeys.find(x => x.garage === 'Mama Chidi Auto Works'); if(!k || !k.sme) throw new Error('code not created as SME'); code = k.code;
+    if(!/waiting/.test(await R.textContent('#smeList'))) throw new Error('not waiting');
+  });
+  const S = await mk('http://localhost:8080/sme/index.html?k=' + encodeURIComponent(code), 'SME');
+  await step('SME opens on the consent screen in Pidgin, code filled from the link', async () => {
+    if(!(await S.isVisible('#smeGate'))) throw new Error('no consent screen');
+    if((await S.inputValue('#smeCode')) !== code) throw new Error('code not prefilled');
+    if(!/European Union/.test(await S.textContent('#smeGate'))) throw new Error('no data location');
+    if(!/gree/.test(await S.textContent('#smeGate'))) throw new Error('not Pidgin');
+  });
+  await step('consent is required, then the garage starts', async () => {
+    await c(S, '#smeGo'); if(!(await S.isVisible('#smeGate'))) throw new Error('started without consent');
+    await S.check('#smeC1'); await S.check('#smeC2'); await S.fill('#smeArea', 'Ajah'); await c(S, '#smeGo'); await S.waitForTimeout(800);
+    if(await S.isVisible('#smeGate')) throw new Error('still on consent');
+    const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || !k.consent_share || k.area !== 'Ajah') throw new Error(JSON.stringify(k));
+  });
+  await step('Lite home: big buttons and only the SME tabs', async () => {
+    const n = await S.$$eval('#view-home [data-smego]', b => b.length); if(n !== 6) throw new Error('buttons ' + n);
+    const tabs = await S.$$eval('.tabs button', b => b.map(x => x.textContent.trim()));
+    if(tabs.length !== 6 || tabs.some(t => /Stock|Workshop|Team/.test(t))) throw new Error(tabs.join('|'));
+    if(!/Mama Chidi Auto Works/.test(await S.textContent('#view-home'))) throw new Error('garage name');
+    await S.screenshot({path:__dirname + '/shots/sme-home.png'});
+  });
+  await step('language switch to English', async () => {
+    await c(S, '#smeLangH'); if(!/Not yet verified/.test(await S.textContent('#view-home'))) throw new Error('not English');
+  });
+  await step('HQ verifies the garage; SME sees credit after checking again', async () => {
+    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(500); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(900);
+    if(!/signed up/.test(await R.textContent('#smeList'))) throw new Error('not signed up');
+    await c(R, `[data-smev="${code}"]`); await R.waitForTimeout(600);
+    const k = mock.pkeys.find(x => x.code === code); if(!k.verified_at) throw new Error('not verified'); k.credit_limit = 50000; k.credit_days = 14;
+    await S.bringToFront(); await c(S, '[data-smego=credit]'); await c(S, '#smeRef'); await S.waitForTimeout(800);
+    const t = await S.textContent('#view-home'); if(!/Verified/.test(t) || !/50,000/.test(t)) throw new Error(t.slice(0, 300));
+  });
+  await step('New Job opens the quick invoice; Help offers WhatsApp', async () => {
+    await c(S, '#rfTab_home'); await c(S, '[data-smego=help]'); if(!(await S.isVisible('#smeWa'))) throw new Error('no help');
+    await c(S, '[data-smego=quick]'); if(!(await S.isVisible('#view-quick'))) throw new Error('quick not open');
+  });
+  const P = await mk('http://localhost:8080/partner/index.html', 'PARTNER');
+  await step('AikiBridge (partner) app is unchanged: no SME screen, full tabs', async () => {
+    if(await P.$('#smeGate')) throw new Error('SME gate in partner app');
+    const tabs = await P.$$eval('.tabs button', b => b.map(x => x.textContent)); if(tabs.length !== 12 || !tabs.some(t => /Stock/.test(t)) || !tabs.some(t => /Send to Robotik Fix/.test(t))) throw new Error('partner tabs ' + tabs.join('|'));
+  });
+  await browser.close(); mock.srv.close();
+  console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
+})();

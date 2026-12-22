@@ -236,10 +236,17 @@ const srv = http.createServer((req, res) => {
       if(c.tries >= 5) return send(res, 200, {error:'Too many wrong codes. Ask for a new one.'}); if(c.code !== String(body.p_code)){ c.tries++; return send(res, 200, {error:'That code is not right.'}); }
       portal.code = null; const id = require('crypto').randomUUID(); portal.links.push({id, hash:'x' + id, root_id:c.root, rk:c.rk, nk:c.nk, via:'email', email:c.em, created_at:new Date().toISOString(), expires_at:new Date(Date.now() + 12 * 3600e3).toISOString(), uses:0});
       const tok = require('crypto').randomBytes(24).toString('base64url'); portal.sessions.push({hash:sha(tok), link:id, exp:Date.now() + 12 * 3600e3}); return send(res, 200, {session:tok}); }
+    // v11.3 AikiBridge SME
+    if(p === '/rest/v1/rpc/rf_sme_consent'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active !== false); if(!k) return send(res, 200, {ok:false, error:'unknown or inactive code'});
+      if(!body.p_store) return send(res, 200, {ok:false, error:'storage consent is required'});
+      Object.assign(k, {sme:true, consent_at:ts(), consent_share:!!body.p_share, tin:body.p_tin || k.tin || null, area:body.p_area || k.area || null});
+      return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.credit_limit || 0, credit_days:k.credit_days || 0}); }
+    if(p === '/rest/v1/rpc/rf_sme_status'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active !== false && x.sme); if(!k) return send(res, 200, {ok:false});
+      return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.verified_at ? (k.credit_limit || 0) : 0, credit_days:k.verified_at ? (k.credit_days || 0) : 0}); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
       if(!role(u)) return send(res, 200, []);
-      if(req.method === 'GET'){ const kind = url.searchParams.get('kind'); return send(res, 200, pkeys.filter(k => !kind || k.kind === kind.replace('eq.', ''))); }
+      if(req.method === 'GET'){ const kind = url.searchParams.get('kind'), sme = url.searchParams.get('sme'); return send(res, 200, pkeys.filter(k => (!kind || k.kind === kind.replace('eq.', '')) && (!sme || !!k.sme === (sme === 'eq.true')))); }
       if(req.method === 'PATCH'){ if(role(u) !== 'admin' || myBr(u)) return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
     }
     if(p === '/rest/v1/rf_partner_quotes'){
