@@ -1,206 +1,223 @@
 [
- {
-  "date": "2026-12-03",
-  "posts": [
-   {
-    "id": "2026-12-03-a-logbook",
-    "band": "NO MORE MANUAL DRIVER LOGBOOKS!"
-   },
-   {
-    "id": "2026-12-03-b-fuel",
-    "band": "TRACK EVERY LITRE OF FUEL"
-   },
-   {
-    "id": "2026-12-03-c-story",
-    "band": "SERVICE REMINDERS BEFORE BREAKDOWNS"
-   }
-  ]
- },
- {
-  "date": "2026-12-04",
-  "posts": [
-   {
-    "id": "2026-12-04-a-drivers",
-    "band": "KNOW EVERY DRIVER'S STATUS"
-   },
-   {
-    "id": "2026-12-04-b-budget",
-    "band": "NO MORE BUDGET SURPRISES"
-   },
-   {
-    "id": "2026-12-04-c-story",
-    "band": "NEVER MISS A PAPERS RENEWAL"
-   }
-  ]
- },
- {
-  "date": "2026-12-05",
-  "posts": [
-   {
-    "id": "2026-12-05-a-checks",
-    "band": "FAILED CHECK? IT STAYS PARKED"
-   },
-   {
-    "id": "2026-12-05-b-tyres",
-    "band": "KNOW EVERY TYRE'S HISTORY"
-   },
-   {
-    "id": "2026-12-05-c-story",
-    "band": "ACCIDENT REPORTS WITH PHOTOS"
-   }
-  ]
- },
- {
-  "date": "2026-12-06",
-  "posts": [
-   {
-    "id": "2026-12-06-a-team",
-    "band": "EVERY DRIVER ON ONE APP"
-   },
-   {
-    "id": "2026-12-06-b-fatigue",
-    "band": "SPOT TIRED DRIVERS EARLY"
-   },
-   {
-    "id": "2026-12-06-c-story",
-    "band": "WALK AROUND BEFORE EVERY TRIP"
-   }
-  ]
- },
- {
-  "date": "2026-12-08",
-  "posts": [
-   {
-    "id": "2026-12-08-a-approvals",
-    "band": "NO REPAIR WITHOUT APPROVAL"
-   },
-   {
-    "id": "2026-12-08-b-mileage",
-    "band": "KM PER LITRE, EVERY VEHICLE"
-   },
-   {
-    "id": "2026-12-08-c-story",
-    "band": "CUT VEHICLE DOWNTIME"
-   }
-  ]
- },
- {
-  "date": "2026-12-15",
-  "posts": [
-   {
-    "id": "2026-12-15-a-licences",
-    "band": "NO EXPIRED LICENCES"
-   },
-   {
-    "id": "2026-12-15-b-health",
-    "band": "SIGNED VEHICLE HEALTH REPORTS"
-   },
-   {
-    "id": "2026-12-15-c-story",
-    "band": "TIP: CHECK TYRE PRESSURE"
-   }
-  ]
- },
- {
-  "date": "2026-12-16",
-  "posts": [
-   {
-    "id": "2026-12-16-a-service",
-    "band": "SERVICE BY KM OR DATE"
-   },
-   {
-    "id": "2026-12-16-b-costs",
-    "band": "KNOW COST PER VEHICLE"
-   },
-   {
-    "id": "2026-12-16-c-story",
-    "band": "SEND A JOB TO ROBOTIK FIX"
-   }
-  ]
- },
- {
-  "date": "2026-12-17",
-  "posts": [
-   {
-    "id": "2026-12-17-a-receipts",
-    "band": "A PHOTO OF EVERY RECEIPT"
-   },
-   {
-    "id": "2026-12-17-b-budgets",
-    "band": "BUDGET ALERTS AT 80, 90, 100%"
-   },
-   {
-    "id": "2026-12-17-c-story",
-    "band": "INSURANCE DUE? GET REMINDED"
-   }
-  ]
- },
- {
-  "date": "2026-12-18",
-  "posts": [
-   {
-    "id": "2026-12-18-a-tyrecost",
-    "band": "TYRE COST PER KM, TRACKED"
-   },
-   {
-    "id": "2026-12-18-b-replace",
-    "band": "REPAIR OR REPLACE?"
-   },
-   {
-    "id": "2026-12-18-c-story",
-    "band": "DRIVERS CLOCK IN BY PHONE"
-   }
-  ]
- },
- {
-  "date": "2026-12-19",
-  "posts": [
-   {
-    "id": "2026-12-19-a-scores",
-    "band": "SCORE EVERY DRIVER"
-   },
-   {
-    "id": "2026-12-19-b-cloud",
-    "band": "EACH MANAGER SEES THEIR FLEET"
-   },
-   {
-    "id": "2026-12-19-c-story",
-    "band": "PLAN OIL, BELTS & BATTERY"
-   }
-  ]
- },
- {
-  "date": "2026-12-20",
-  "posts": [
-   {
-    "id": "2026-12-20-a-overfill",
-    "band": "FILLS OVER TANK SIZE FLAGGED"
-   },
-   {
-    "id": "2026-12-20-b-tyreforecast",
-    "band": "KNOW WHEN TYRES ARE DUE"
-   },
-   {
-    "id": "2026-12-20-c-story",
-    "band": "DAILY CHECKS WITH DRIVER PIN"
-   }
-  ]
- },
- {
-  "date": "2026-12-22",
-  "posts": [
-   {
-    "id": "2026-12-22-a-roadworthy",
-    "band": "ROADWORTHINESS DUE? YOU'LL KNOW"
-   },
-   {
-    "id": "2026-12-22-b-trips",
-    "band": "EVERY TRIP ON RECORD"
-   },
-   {
-    "id": "2026-12-22-c-story",
-    "band": "LONG SHIFTS FLAGGED"
-   }
-  ]
- }
+  {
+    "date": "2026-12-03",
+    "posts": [
+      {
+        "id": "2026-12-03-a-logbook",
+        "band": "NO MORE MANUAL DRIVER LOGBOOKS!"
+      },
+      {
+        "id": "2026-12-03-b-fuel",
+        "band": "TRACK EVERY LITRE OF FUEL"
+      },
+      {
+        "id": "2026-12-03-c-story",
+        "band": "SERVICE REMINDERS BEFORE BREAKDOWNS"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-04",
+    "posts": [
+      {
+        "id": "2026-12-04-a-drivers",
+        "band": "KNOW EVERY DRIVER'S STATUS"
+      },
+      {
+        "id": "2026-12-04-b-budget",
+        "band": "NO MORE BUDGET SURPRISES"
+      },
+      {
+        "id": "2026-12-04-c-story",
+        "band": "NEVER MISS A PAPERS RENEWAL"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-05",
+    "posts": [
+      {
+        "id": "2026-12-05-a-checks",
+        "band": "FAILED CHECK? IT STAYS PARKED"
+      },
+      {
+        "id": "2026-12-05-b-tyres",
+        "band": "KNOW EVERY TYRE'S HISTORY"
+      },
+      {
+        "id": "2026-12-05-c-story",
+        "band": "ACCIDENT REPORTS WITH PHOTOS"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-06",
+    "posts": [
+      {
+        "id": "2026-12-06-a-team",
+        "band": "EVERY DRIVER ON ONE APP"
+      },
+      {
+        "id": "2026-12-06-b-fatigue",
+        "band": "SPOT TIRED DRIVERS EARLY"
+      },
+      {
+        "id": "2026-12-06-c-story",
+        "band": "WALK AROUND BEFORE EVERY TRIP"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-08",
+    "posts": [
+      {
+        "id": "2026-12-08-a-approvals",
+        "band": "NO REPAIR WITHOUT APPROVAL"
+      },
+      {
+        "id": "2026-12-08-b-mileage",
+        "band": "KM PER LITRE, EVERY VEHICLE"
+      },
+      {
+        "id": "2026-12-08-c-story",
+        "band": "CUT VEHICLE DOWNTIME"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-15",
+    "posts": [
+      {
+        "id": "2026-12-15-a-licences",
+        "band": "NO EXPIRED LICENCES"
+      },
+      {
+        "id": "2026-12-15-b-health",
+        "band": "SIGNED VEHICLE HEALTH REPORTS"
+      },
+      {
+        "id": "2026-12-15-c-story",
+        "band": "TIP: CHECK TYRE PRESSURE"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-16",
+    "posts": [
+      {
+        "id": "2026-12-16-a-service",
+        "band": "SERVICE BY KM OR DATE"
+      },
+      {
+        "id": "2026-12-16-b-costs",
+        "band": "KNOW COST PER VEHICLE"
+      },
+      {
+        "id": "2026-12-16-c-story",
+        "band": "SEND A JOB TO ROBOTIK FIX"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-17",
+    "posts": [
+      {
+        "id": "2026-12-17-a-receipts",
+        "band": "A PHOTO OF EVERY RECEIPT"
+      },
+      {
+        "id": "2026-12-17-b-budgets",
+        "band": "BUDGET ALERTS AT 80, 90, 100%"
+      },
+      {
+        "id": "2026-12-17-c-story",
+        "band": "INSURANCE DUE? GET REMINDED"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-18",
+    "posts": [
+      {
+        "id": "2026-12-18-a-tyrecost",
+        "band": "TYRE COST PER KM, TRACKED"
+      },
+      {
+        "id": "2026-12-18-b-replace",
+        "band": "REPAIR OR REPLACE?"
+      },
+      {
+        "id": "2026-12-18-c-story",
+        "band": "DRIVERS CLOCK IN BY PHONE"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-19",
+    "posts": [
+      {
+        "id": "2026-12-19-a-scores",
+        "band": "SCORE EVERY DRIVER"
+      },
+      {
+        "id": "2026-12-19-b-cloud",
+        "band": "EACH MANAGER SEES THEIR FLEET"
+      },
+      {
+        "id": "2026-12-19-c-story",
+        "band": "PLAN OIL, BELTS & BATTERY"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-20",
+    "posts": [
+      {
+        "id": "2026-12-20-a-overfill",
+        "band": "FILLS OVER TANK SIZE FLAGGED"
+      },
+      {
+        "id": "2026-12-20-b-tyreforecast",
+        "band": "KNOW WHEN TYRES ARE DUE"
+      },
+      {
+        "id": "2026-12-20-c-story",
+        "band": "DAILY CHECKS WITH DRIVER PIN"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-22",
+    "posts": [
+      {
+        "id": "2026-12-22-a-roadworthy",
+        "band": "ROADWORTHINESS DUE? YOU'LL KNOW"
+      },
+      {
+        "id": "2026-12-22-b-trips",
+        "band": "EVERY TRIP ON RECORD"
+      },
+      {
+        "id": "2026-12-22-c-story",
+        "band": "LONG SHIFTS FLAGGED"
+      }
+    ]
+  },
+  {
+    "date": "2026-12-23",
+    "posts": [
+      {
+        "id": "2026-12-23-a-accidents",
+        "band": "ACCIDENT? PHOTOS ON RECORD"
+      },
+      {
+        "id": "2026-12-23-b-grounded",
+        "band": "FAILED CHECK? VEHICLE GROUNDED"
+      },
+      {
+        "id": "2026-12-23-c-story",
+        "band": "REPEAT FILLS FLAGGED"
+      }
+    ]
+  }
 ]
