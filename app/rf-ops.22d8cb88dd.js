@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.5.0';
+const RF_VERSION = '11.6.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -17012,17 +17012,21 @@ const SME_T = {
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit go open after field officer verify your garage.', creditSoon:'Balance and due date go show here soon.',
     refresh:'Check again', chat:'Chat field officer for WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
-    c2:'I gree say Robotik Fix fit share total numbers only (no name, no phone) with people wey dey fund dis programme, and use my records for credit.',
+    c2:'I gree say Robotik Fix fit use my records to decide my credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
     wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.',
+    micNote:'When you press 🎤, your voice go go Google make dem write am down for you. You need network. Your voice no dey stay for Google app inside your phone.', micOk:'OK, I understand', micNo:'Voice typing no dey work for dis phone. Open the app for Chrome.', micTalk:'Talk now…', micTap:'Tap the box first, then press 🎤', micErr:'I no hear well. Try again, talk small slow.', readTxt:'🔊 Read am', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note don save for dis job (e dey your phone only).', vnNoMic:'Allow microphone make you fit record.', vnFull:'Voice note fit reach 1 minute only.',
+    shareQ:'One question from Robotik Fix', shareTxt:'You gree make Robotik Fix share your total numbers every month (how many jobs, total money, WhatsApp receipts — no customer name, no phone) with organisations wey dey support dis programme? You fit change your mind anytime: call 0803 251 6258.', yes:'Yes, I gree', no:'No',
     used:'Wetin you don use', avail:'Wetin remain', due:'Next date to pay', overdue:'E don pass due date', stopped:'Credit don pause because one bill don pass due date reach 7 days. Pay am make credit open again. Call 0803 251 6258.', rules:'You fit use credit for Robotik service and parts. Pay each bill before the date.', checked:'Last check', dueSoon:'Your Robotik bill go due on'},
   en:{hi:'Welcome back', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Verified', notVer:'Not yet verified',
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit opens after a field officer verifies your garage.', creditSoon:'Balance and due date will show here soon.',
     refresh:'Check again', chat:'Chat the field officer on WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
-    c2:'I agree that Robotik Fix may share total figures only (no names or phone numbers) with programme funders, and use my records for credit.',
+    c2:'I agree that Robotik Fix may use my records to decide my credit.',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
     wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.',
+    micNote:'When you press 🎤, your voice is sent to Google to write it down for you. You need internet.', micOk:'OK, I understand', micNo:'Voice typing does not work on this phone. Open the app in Chrome.', micTalk:'Speak now…', micTap:'Tap the box first, then press 🎤', micErr:'I did not hear that well. Try again, a little slower.', readTxt:'🔊 Read aloud', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note saved for this job (on your phone only).', vnNoMic:'Allow the microphone to record.', vnFull:'A voice note can be up to 1 minute.',
+    shareQ:'One question from Robotik Fix', shareTxt:'Do you agree that Robotik Fix may share your monthly totals (number of jobs, total money, WhatsApp receipts — no customer names or phone numbers) with organisations that support this programme? You can change your mind at any time: call 0803 251 6258.', yes:'Yes, I agree', no:'No',
     used:'Used', avail:'Available', due:'Next payment due', overdue:'Overdue', stopped:'Credit is paused because a bill is more than 7 days overdue. Pay it to reopen your credit. Call 0803 251 6258.', rules:'Use credit for Robotik services and parts. Pay each bill by its due date.', checked:'Last checked', dueSoon:'Your Robotik bill is due on'}
 };
 function smeT(k){ const l = smeState().lang === 'en' ? 'en' : 'pcm'; return SME_T[l][k] || SME_T.en[k] || k; }
@@ -17062,10 +17066,10 @@ function smeGate(){
       if(!/^[A-Z0-9-]{6,40}$/.test(code)){ toast(smeT('badCode'), true); return; }
       $('smeGo').disabled = true;
       try{
-        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:c2, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION})});
+        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:false, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION + (c2 ? ' credit:yes' : ' credit:no')})});
         if(!r || !r.ok){ toast(smeT('badCode'), true); $('smeGo').disabled = false; return; }
         localStorage.setItem(PCODE_KEY, code);
-        smeSave({consent:{store:true, share:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
+        smeSave({consent:{store:true, share:false, credit:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
         smeBrand(r.garage, tin); d.remove(); showTab('home');
       }catch(e){ toast(e.status === 0 || e instanceof TypeError ? smeT('noNet') : e.message, true); $('smeGo').disabled = false; }
     };
@@ -17095,8 +17099,9 @@ if(SME){
         p.innerHTML = s.verified ? `<div style="height:12px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:4px 0 8px"><i style="display:block;height:100%;width:${pct}%;background:${pct > 80 ? '#E84A6F' : '#1F3864'}"></i></div>`
           + row(smeT('limit'), money(lim)) + row(smeT('used'), money(used)) + row(smeT('avail'), money(s.stopped ? 0 : Math.max(0, lim - used)), s.stopped) + row(smeT('due'), s.next_due ? esc(fmtDate(s.next_due)) : '—')
           + (N(s.overdue) > 0.5 ? row(smeT('overdue'), money(s.overdue), true) : '') + row(smeT('days'), N(s.credit_days))
-          + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`
+          + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button> <button id="smeReadC" class="rf-btn ghost">${esc(smeT('readTxt'))}</button>`
           : `<p>${esc(smeT('creditNote'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
+        if($('smeReadC')) $('smeReadC').onclick = () => smeSpeak($('smePanel').innerText);
         $('smeRef').onclick = async () => { await smeRefresh(); renderHome(); $('smePanel') && document.querySelector('[data-smego="credit"]').click(); };
       } else if(k === 'help'){
         p.innerHTML = `<button id="smeWa" class="rf-btn" style="width:100%;min-height:52px">${esc(smeT('chat'))}</button><p class="rf-note">0803 251 6258</p>`;
@@ -17147,9 +17152,10 @@ if(SME){
     if(smeSyncing || !navigator.onLine || !partnerCode()) return; smeSyncing = true;
     try{
       for(const o of Store.list('porder').filter(x => !x.delivered && !x.error)) await sendOrder(o, false);   // duplicates are ignored at HQ
-      const st = smeState(); if(!(st.consent && st.consent.share)) return;
+      const st = smeState(); if(!st.consent) return;
       let on = false; try{ const r = await hqFetch('rf_public?select=value&key=eq.sme_dashboard'); on = !!(r && r[0] && r[0].value && r[0].value.on); }catch(e){ return; }
       if(!on) return;
+      if(!st.consent.share){ if(!st.shareAsked) smeSharePrompt(); return; }   // asked once, only after Robotik Fix switches the dashboard on
       const now = new Date(), m0 = now.toISOString().slice(0, 7), m1 = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString().slice(0, 7), done = st.statsSent || {};
       for(const m of [m1, m0]){
         if(m === m1 && done[m1] && done[m1] >= m1 + '-31') continue;   // last month already sent after it ended
@@ -17158,9 +17164,102 @@ if(SME){
       }
     }catch(e){} finally{ smeSyncing = false; }
   };
+  function smeSharePrompt(){
+    if($('smeShareQ')) return;
+    const d = document.createElement('div'); d.id = 'smeShareQ';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<div style="background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 24px;max-width:480px;width:100%"><h3 style="margin:0 0 8px;color:#1F3864">${esc(smeT('shareQ'))}</h3><p style="margin:0 0 14px">${esc(smeT('shareTxt'))}</p>
+      <button id="smeShareYes" class="rf-btn" style="width:100%;min-height:52px;font-size:17px">${esc(smeT('yes'))}</button><button id="smeShareNo" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeT('no'))}</button></div>`;
+    document.body.appendChild(d);
+    $('smeShareNo').onclick = () => { smeSave({shareAsked:today()}); d.remove(); };
+    $('smeShareYes').onclick = async () => { $('smeShareYes').disabled = true;
+      try{ const st = smeState(), r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:true, p_tin:st.tin || null, p_area:st.area || null, p_app:'sme-' + RF_VERSION + ' share:yes'})});
+        if(r && r.ok){ smeSave({shareAsked:today(), consent:Object.assign({}, st.consent, {share:true, shareAt:nowIso()})}); d.remove(); smeSyncing = false; setTimeout(window.smeSync, 300); }
+        else { toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } }catch(e){ toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } };
+  }
+  /* v11.6 Voice for garages that find typing hard:
+     🎤 voice typing into the box you tapped (phone's speech recognition, Nigerian English; voice goes to Google — told once),
+     🔊 read aloud (phone's own voice, nothing sent anywhere), 🎙 voice note kept with the job on the phone only. */
+  const NUMW = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+  window.smeNum = function(t){   // "2,500" / "two thousand five hundred" / "5k" → number
+    t = String(t || '').toLowerCase().replace(/naira|₦/g, ' ').trim();
+    const k = t.match(/(\d+(?:\.\d+)?)\s*k\b/); if(k) return Math.round(parseFloat(k[1]) * 1000);
+    const d = t.replace(/(\d),(\d)/g, '$1$2').match(/\d+(?:\.\d+)?/); if(d) return parseFloat(d[0]);
+    let total = 0, cur = 0, any = false;
+    t.split(/[\s-]+/).forEach(w => { w = w.replace(/tousand/, 'thousand');
+      if(w in NUMW){ cur += NUMW[w]; any = true; } else if(w === 'hundred'){ cur = (cur || 1) * 100; any = true; }
+      else if(w === 'thousand'){ total += (cur || 1) * 1000; cur = 0; any = true; } else if(w === 'million'){ total += (cur || 1) * 1e6; cur = 0; any = true; } });
+    return any ? total + cur : null;
+  };
+  let smeField = null, smeRec = null;
+  document.addEventListener('focusin', e => { const el = e.target; if(el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file]), textarea') && !el.closest('#smeVoice')) smeField = el; });
+  const smeSpeak = text => { try{ const u = new SpeechSynthesisUtterance(String(text).replace(/₦/g, 'naira ').replace(/\n+/g, '. '));
+    const vs = speechSynthesis.getVoices(), v = vs.find(x => /en-NG/i.test(x.lang)) || vs.find(x => /en-GB/i.test(x.lang)) || vs.find(x => /^en/i.test(x.lang)); if(v){ u.voice = v; u.lang = v.lang; } else u.lang = 'en-NG';
+    u.rate = 0.92; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){ toast(smeT('micNo'), true); } };
+  window.smeSpeak = smeSpeak;
+  function smeDictate(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if(!SR){ toast(smeT('micNo'), true); return; }
+    const el = smeField; if(!el || !document.body.contains(el) || el.offsetParent === null){ toast(smeT('micTap'), true); return; }
+    if(!smeState().micOk){ smeAsk(smeT('micNote'), smeT('micOk'), () => { smeSave({micOk:today()}); smeDictate(); }); return; }
+    if(smeRec){ try{ smeRec.stop(); }catch(e){} return; }
+    const r = new SR(); smeRec = r; r.lang = 'en-NG'; r.interimResults = false; r.maxAlternatives = 1;
+    const b = $('smeMic'); if(b){ b.classList.add('on'); b.textContent = '●'; } toast(smeT('micTalk'));
+    r.onresult = ev => { const said = Array.from(ev.results).map(x => x[0].transcript).join(' ').trim(); if(!said) return;
+      if(el.type === 'number' || el.inputMode === 'numeric' || /qty|price|amount|discount/i.test(el.className + ' ' + el.id)){ const n = window.smeNum(said); if(n == null){ toast(smeT('micErr'), true); return; } el.value = String(n); }
+      else { const pre = el.value && !/\s$/.test(el.value) ? el.value + ' ' : el.value; el.value = pre + said.charAt(0).toUpperCase() + said.slice(1); }
+      el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); };
+    r.onerror = ev => { if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast(smeT('vnNoMic'), true); else if(ev.error !== 'aborted') toast(smeT('micErr'), true); };
+    r.onend = () => { smeRec = null; const bb = $('smeMic'); if(bb){ bb.classList.remove('on'); bb.textContent = '🎤'; } };
+    try{ r.start(); }catch(e){ smeRec = null; toast(smeT('micErr'), true); }
+  }
+  function smeAsk(text, ok, then){
+    const d = document.createElement('div'); d.id = 'smeAsk'; d.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<div style="background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 24px;max-width:480px;width:100%"><p style="margin:0 0 14px;font-size:16px">${esc(text)}</p><button id="smeAskOk" class="rf-btn" style="width:100%;min-height:52px">${esc(ok)}</button></div>`;
+    document.body.appendChild(d); $('smeAskOk').onclick = () => { d.remove(); then(); };
+  }
+  /* voice notes: kept in the phone's own storage (IndexedDB), one per job number */
+  const VDB = () => new Promise((res, rej) => { const q = indexedDB.open('rf-sme-voice', 1); q.onupgradeneeded = () => q.result.createObjectStore('notes'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const vGet = async k => { const db = await VDB(); return new Promise(r => { const q = db.transaction('notes').objectStore('notes').get(k); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); }); };
+  const vPut = async (k, v) => { const db = await VDB(); return new Promise(r => { const t = db.transaction('notes', 'readwrite'); v == null ? t.objectStore('notes').delete(k) : t.objectStore('notes').put(v, k); t.oncomplete = () => r(true); t.onerror = () => r(false); }); };
+  window.smeVoiceNote = {get:vGet, put:vPut};
+  let vRec = null, vChunks = [], vTimer = null;
+  async function smeVoiceBtn(){
+    const no = ($('docNo') || {}).value || ''; if(!no) return;
+    if(vRec){ vRec.stop(); return; }
+    let stream; try{ stream = await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ toast(smeT('vnNoMic'), true); return; }
+    try{ vRec = new MediaRecorder(stream, MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? {mimeType:'audio/webm;codecs=opus', audioBitsPerSecond:24000} : undefined); }catch(e){ vRec = new MediaRecorder(stream); }
+    vChunks = []; vRec.ondataavailable = ev => { if(ev.data && ev.data.size) vChunks.push(ev.data); };
+    vRec.onstop = async () => { clearTimeout(vTimer); stream.getTracks().forEach(t => t.stop()); const blob = new Blob(vChunks, {type:vRec.mimeType || 'audio/webm'}); vRec = null;
+      await vPut(no, {blob, at:nowIso()}); toast(smeT('vnSaved')); smeVoiceUi(); };
+    vRec.start(); smeVoiceUi(); vTimer = setTimeout(() => { if(vRec){ toast(smeT('vnFull')); vRec.stop(); } }, 60000);
+  }
+  async function smeVoiceUi(){
+    const box = $('smeVoice'); if(!box) return; const no = ($('docNo') || {}).value || '', note = no ? await vGet(no) : null;
+    $('smeVn').textContent = vRec ? '■' : '🎙'; $('smeVn').setAttribute('aria-label', vRec ? smeT('vnStop') : smeT('vnRec')); $('smeVn').classList.toggle('on', !!vRec);
+    $('smeVp').style.display = note && !vRec ? '' : 'none'; $('smeVd').style.display = note && !vRec ? '' : 'none';
+  }
+  function smeVoiceBar(){
+    if($('smeVoice')) return;
+    const css = document.createElement('style');
+    css.textContent = '#smeVoice{position:fixed;right:10px;bottom:84px;z-index:900;display:none;flex-direction:column;gap:8px;align-items:flex-end}#smeVoice button{width:52px;height:52px;border-radius:50%;border:0;padding:0;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.25);background:#1F3864;color:#fff;opacity:.95}html.rf-sme #view-doc{padding-bottom:220px}#smeVoice #smeMic{width:60px;height:60px;border-radius:50%;font-size:26px;padding:0;background:#E84A6F}#smeVoice .on{background:#b91c1c!important;animation:smePulse 1s infinite}@keyframes smePulse{50%{opacity:.6}}@media(prefers-reduced-motion:reduce){#smeVoice .on{animation:none}}';
+    document.head.appendChild(css);
+    const box = document.createElement('div'); box.id = 'smeVoice';
+    box.innerHTML = `<button id="smeVp" type="button" title="${esc(smeT('vnPlay'))}" aria-label="${esc(smeT('vnPlay'))}" style="background:#128C7E">▶</button><button id="smeVd" type="button" title="${esc(smeT('vnDel'))}" aria-label="${esc(smeT('vnDel'))}" style="background:#6b7280">🗑</button><button id="smeVn" type="button" title="${esc(smeT('vnRec'))}" aria-label="${esc(smeT('vnRec'))}">🎙</button><button id="smeRead" type="button" title="${esc(smeT('readTxt'))}" aria-label="${esc(smeT('readTxt'))}">🔊</button><button id="smeMic" type="button" title="Voice typing" aria-label="Voice typing">🎤</button>`;
+    document.body.appendChild(box);
+    box.addEventListener('mousedown', e => e.preventDefault());   // keep the tapped box selected
+    $('smeMic').onclick = smeDictate;
+    $('smeRead').onclick = () => smeSpeak(window.smeDocText().text);
+    $('smeVn').onclick = smeVoiceBtn;
+    $('smeVp').onclick = async () => { const n = await vGet(($('docNo') || {}).value || ''); if(n){ const a = new Audio(URL.createObjectURL(n.blob)); a.play().catch(() => {}); } };
+    $('smeVd').onclick = async () => { await vPut(($('docNo') || {}).value || '', null); smeVoiceUi(); };
+    let lastNo = '';
+    setInterval(() => { const on = curTab === 'doc' && !$('smeGate'); box.style.display = on ? 'flex' : 'none';
+      const no = ($('docNo') || {}).value || ''; if(on && no !== lastNo){ lastNo = no; smeVoiceUi(); } }, 500);
+  }
+  window.smeVoiceBar = smeVoiceBar;
   window.addEventListener('online', () => setTimeout(window.smeSync, 1500));
   setInterval(() => { if(document.visibilityState === 'visible') window.smeSync(); }, 10 * 60 * 1000);
-  const smeStart = () => { smeWaBtn(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
+  const smeStart = () => { smeWaBtn(); smeVoiceBar(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
 }
 
@@ -17262,6 +17361,7 @@ if(EDITION === 'robotik'){
     const smeLink = code => { try{ return new URL('sme/', HQ.appUrl).href + '?k=' + encodeURIComponent(code); }catch(e){ return HQ.appUrl + 'sme/?k=' + encodeURIComponent(code); } };
     const load = async () => {
       try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true&order=created_at.desc') || [];
+        if(!$('smeList')) return;   // the card was closed while loading
         $('smeList').className = '';
         $('smeList').innerHTML = rows.length ? rows.map(k => `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${k.verified_at ? 'green' : ''}">${k.verified_at ? '✓ verified' : k.consent_at ? 'signed up' : 'waiting'}</span></div>
           <div class="m">${esc(k.code)}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.consent_at ? ' · consent ' + esc(String(k.consent_at).slice(0, 10)) + (k.consent_share ? ' (shares totals)' : ' (no sharing)') : ''}${k.verified_at ? ' · by ' + esc(k.verified_by || '') : ''}</div>
@@ -17272,7 +17372,7 @@ if(EDITION === 'robotik'){
           try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal');
             const g = (rows.find(k => k.code === el.dataset.smev) || {}).garage, st = await smeCreditSettings();
             toast(smeStartCredit(g, st) ? 'Verified. Starting credit: ' + money(st.start_limit) + ', ' + N(st.days) + ' days.' : 'Verified.'); load(); }catch(e){ toast(e.message, true); } });
-      }catch(e){ $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
+      }catch(e){ if(!$('smeList')) return; $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
     };
     $('smeDashToggle').onclick = async () => { const on = !smeDashFlag;
       if(on && !(await askConfirm('Switch on the SME funder dashboard? The tab appears in Partners, and SME phones that agreed start sending their monthly totals.'))) return;
@@ -17281,6 +17381,7 @@ if(EDITION === 'robotik'){
       const st = await smeCreditSettings(); await smePublishCredit(rows, st);
       const ver = rows.filter(k => k.verified_at), limits = ver.reduce((t, k) => t + (partnerTerms(k.garage) ? N(partnerTerms(k.garage).limit) : 0), 0);
       const owed = ver.reduce((t, k) => t + partnerCreditState(k.garage).owed, 0), paused = ver.filter(k => k.credit_stopped).length, rem = smeReminders(rows);
+      if(!$('smeList')) return st;
       let box = $('smeCredit'); if(!box){ box = document.createElement('div'); box.id = 'smeCredit'; $('smeList').before(box); }
       box.innerHTML = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Credit limits given</div><div class="v">${money(limits)}</div></div><div class="rf-kpi"><div class="l">Owed now</div><div class="v">${money(owed)}</div></div>
         <div class="rf-kpi"><div class="l">Total cap</div><div class="v" style="color:${st.cap && limits > N(st.cap) ? '#b91c1c' : 'inherit'}">${st.cap ? money(st.cap) : 'not set'}</div></div><div class="rf-kpi"><div class="l">Credit paused</div><div class="v">${paused}</div></div></div>
