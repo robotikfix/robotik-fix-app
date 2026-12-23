@@ -2,8 +2,9 @@
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
 const HQ = 'https://api-hq.robotikfix.com';
+const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
 (async () => {
-  const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
+  const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']});
   const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); sessionStorage.setItem('rf_start','doc'); });
   await ctx.route(HQ + '/**', async route => { const r = route.request(); const u = r.url().replace(HQ, 'http://localhost:54321');
     let resp; try{ resp = await fetch(u, {method:r.method(), headers:r.headers(), body:['GET', 'HEAD'].includes(r.method()) ? undefined : r.postData()}); }catch(e){ return route.abort('connectionreset'); }
@@ -113,6 +114,38 @@ const HQ = 'https://api-hq.robotikfix.com';
       const blob = new Blob(['%PDF-1.4'], {type:'application/pdf'}); smeShareReady(new File([blob], 'X.pdf', {type:'application/pdf'}), blob, 'X.pdf', 'X', 'X'); });
     if(!(await S.isVisible('#smeShareGo'))) throw new Error('no tap-to-share button');
     await c(S, '#smeShareGo'); if(await S.evaluate(() => window.__shares) !== 1 || await S.$('#smeShareBox')) throw new Error('share not opened');
+  });
+  await step('voice: number words understood', async () => {
+    const r = await S.evaluate(() => ['two thousand five hundred', '18,000', '5k', 'tousand', 'one hundred and twenty'].map(window.smeNum));
+    if(JSON.stringify(r) !== JSON.stringify([2500, 18000, 5000, 1000, 120])) throw new Error(JSON.stringify(r));
+  });
+  await step('voice typing: told once that the voice goes to Google, then words go into the tapped box (numbers into price)', async () => {
+    await S.evaluate(() => { window.__said = 'brake pad don finish'; window.webkitSpeechRecognition = function(){ const me = this;
+      me.start = () => setTimeout(() => { me.onresult && me.onresult({results:[[{transcript:window.__said}]]}); me.onend && me.onend(); }, 50); me.stop = () => {}; }; window.SpeechRecognition = window.webkitSpeechRecognition; });
+    await c(S, '#rfTab_home'); await c(S, '[data-smego=doc]'); await S.waitForTimeout(700);
+    if(!(await S.isVisible('#smeMic'))) throw new Error('no mic button on the job card');
+    await S.fill('#jcComplaint', ''); await S.focus('#jcComplaint'); await c(S, '#smeMic');
+    if(!(await S.isVisible('#smeAsk')) || !/Google/.test(await S.textContent('#smeAsk'))) throw new Error('no Google notice');
+    await c(S, '#smeAskOk'); await S.waitForTimeout(300);
+    if(!/Brake pad don finish/.test(await S.inputValue('#jcComplaint'))) throw new Error('not typed: ' + await S.inputValue('#jcComplaint'));
+    await S.selectOption('#docType', 'QUOTATION'); await S.waitForTimeout(400); await S.evaluate(() => { if(!document.querySelector('#partsTable tbody tr')) addRow('parts'); });
+    const vis = await S.evaluate(() => { const el = [...document.querySelectorAll('input')].find(x => /price/i.test(x.className + x.id + (x.placeholder || '')) && x.offsetParent !== null); if(!el) return ''; el.id = el.id || 'smeTestPrice'; el.value = ''; return el.id; });
+    if(!vis) throw new Error('no visible price box');
+    await S.evaluate(() => { window.__said = 'two thousand five hundred'; }); await S.focus('#' + vis);
+    await c(S, '#smeMic'); await S.waitForTimeout(300);
+    const pv = await S.inputValue('#' + vis); if(N2(pv) !== 2500) throw new Error('price not set: ' + JSON.stringify(pv));
+    if(await S.$('#smeAsk')) throw new Error('Google notice shown twice');
+  });
+  await step('read aloud speaks the job card', async () => {
+    await S.evaluate(() => { window.__spoken = ''; speechSynthesis.speak = u => { window.__spoken = u.text; }; });
+    await c(S, '#smeRead'); const t = await S.evaluate(() => window.__spoken); if(!/naira|Total/.test(t)) throw new Error('spoken: ' + t.slice(0, 120));
+  });
+  await step('voice note: record, keep with this job on the phone, play button appears', async () => {
+    await c(S, '#smeVn'); await S.waitForTimeout(1200); if(await S.textContent('#smeVn') !== '■') throw new Error('not recording');
+    await S.screenshot({path:__dirname + '/shots/sme-voice.png'}); await c(S, '#smeVn'); await S.waitForTimeout(800);
+    const no = await S.inputValue('#docNo'); const has = await S.evaluate(async n => { const v = await window.smeVoiceNote.get(n); return !!(v && v.blob && v.blob.size > 0); }, no);
+    if(!has) throw new Error('voice note not saved'); if(!(await S.isVisible('#smeVp'))) throw new Error('no play button');
+    await c(S, '#rfTab_home'); await S.waitForTimeout(700); if(await S.isVisible('#smeVoice')) throw new Error('voice buttons on home');
   });
   await step('My Money and My Jobs open from the home buttons', async () => {
     await c(S, '#rfTab_home'); await c(S, '[data-smego=money]'); if(!(await S.isVisible('#view-money'))) throw new Error('money not open');
