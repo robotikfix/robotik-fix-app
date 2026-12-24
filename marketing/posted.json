@@ -219,5 +219,22 @@
     "band": "REPEAT FILLS FLAGGED"
    }
   ]
+ },
+ {
+  "date": "2026-12-24",
+  "posts": [
+   {
+    "id": "2026-12-24-a-medicals",
+    "band": "MEDICAL EXPIRY ALERTS"
+   },
+   {
+    "id": "2026-12-24-b-tread",
+    "band": "PRESSURE & TREAD HISTORY"
+   },
+   {
+    "id": "2026-12-24-c-story",
+    "band": "BRAKE DISCS RESURFACED"
+   }
+  ]
  }
 ]
