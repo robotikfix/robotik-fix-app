@@ -37,6 +37,9 @@ const fs = require('fs');
     });
     await ctx.close();
   }
+  await step('private-link and password pages are never kept on the phone', async () => { const x = await browser.newContext(), q = await x.newPage(); await q.goto('http://localhost:8080/index.html'); await q.evaluate(() => navigator.serviceWorker.ready); await q.waitForTimeout(1200); await q.reload(); await q.waitForTimeout(500);
+    for(const u of ['approve.html?t=abc', 'reset.html?d=hq', 'track.html', 'shipment.html']){ await q.goto('http://localhost:8080/' + u); await q.waitForTimeout(300); }
+    const k = await q.evaluate(async () => { const o = []; for(const n of await caches.keys()) for(const r of await (await caches.open(n)).keys()) o.push(r.url); return o; }); if(!k.some(z => /index\.html/.test(z))) throw new Error('nothing cached at all'); const bad = k.filter(z => /approve|reset|track|shipment/.test(z)); if(bad.length) throw new Error(bad.join()); await x.close(); });
   console.log(errors.length ? 'ERRORS: ' + JSON.stringify(errors) : 'NO ERRORS');
   await browser.close();
 })();
