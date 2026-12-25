@@ -7,7 +7,7 @@ const R = require('path').resolve(__dirname, '..') + '/';
   await ctx.addInitScript(() => { try{ ['robotik', 'global', 'partner'].forEach(k => sessionStorage.setItem('rf_co_' + k, '0')); localStorage.setItem('fleet:rf3_partner_code', 'RF-TESTFLEET'); }catch(e){} });
   const errors = [], step = async (n, fn) => { try{ await fn(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.split('\n')[0]); errors.push(n); } };
   await step('every published page and service worker carries the copyright notice; licence page and LICENSE exist', async () => {
-    const pages = ['index.html', 'fleet/index.html', 'fleet-global/index.html', 'garage/index.html', 'partner/index.html', 'ac/index.html', 'approve.html', 'track.html', 'legal/terms.html', 'legal/privacy.html', 'legal/licence.html'];
+    const pages = ['index.html', 'fleet/index.html', 'fleet-global/index.html', 'garage/index.html', 'partner/index.html', 'ac/index.html', 'approve.html', 'track.html', 'legal/terms.html', 'legal/privacy.html', 'legal/licence.html', 'legal/support.html', 'legal/refunds.html', 'legal/cyber.html', 'legal/dpa.html', 'legal/msa.html', 'reset.html'];
     for(const p of pages){ const h = fs.readFileSync(R + p, 'utf8'); if(!/All rights reserved\. Proprietary software/.test(h.slice(0, 600)) || !/<meta name="copyright"/.test(h)) throw new Error('no notice: ' + p); }
     for(const p of ['sw.js', 'fleet/sw.js', 'fleet-global/sw.js', 'garage/sw.js', 'partner/sw.js', 'ac/sw.js']) if(!fs.readFileSync(R + p, 'utf8').startsWith('/* (c) 2026 Robotik Fix')) throw new Error('sw: ' + p);
     const L = fs.readFileSync(R + 'LICENSE', 'utf8'); if(!/Copyright Act 2022/.test(L) || !/NOT open source/.test(L)) throw new Error('LICENSE');

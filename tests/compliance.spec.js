@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '..') + '/', B = 'http://localhost:8080/', 
     await c.addInitScript(() => { try{ ['robotik', 'global', 'partner'].forEach(k => sessionStorage.setItem('rf_co_' + k, '0')); }catch(e){} }); return c; };
   const axe = async (p, name) => { await p.evaluate(AXE + ';0'); const v = await p.evaluate(async () => (await axe.run(document, {runOnly:{type:'tag', values:['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}, resultTypes:['violations']})).violations.map(x => x.id + ' ' + x.nodes[0].html.slice(0, 120))); if(v.length) throw new Error(name + ': ' + v.join(' ; ')); };
   const c1 = await ctxOf({viewport:{width:1280, height:900}});
-  const pages = ['website/index.html', 'website/business.html', 'legal/privacy.html', 'legal/terms.html', 'legal/cookies.html', 'track.html', 'approve.html', 'garage/track.html', 'fleet/request.html', 'shipment.html', ...fs.readdirSync(ROOT + 'ecosystem').filter(f => /\.html$/.test(f)).map(f => 'ecosystem/' + f)];
+  const pages = ['website/index.html', 'website/business.html', 'legal/privacy.html', 'legal/terms.html', 'legal/cookies.html', 'legal/support.html', 'legal/refunds.html', 'legal/cyber.html', 'legal/dpa.html', 'legal/msa.html', 'legal/licence.html', 'reset.html', 'track.html', 'approve.html', 'garage/track.html', 'fleet/request.html', 'shipment.html', ...fs.readdirSync(ROOT + 'ecosystem').filter(f => /\.html$/.test(f)).map(f => 'ecosystem/' + f)];
   await step('websites, legal and customer pages: no WCAG A/AA problem, no cookies, nothing loaded from another company', async () => {
     for(const u of pages){ const p = await c1.newPage(); outside.clear(); await p.goto(B + u); await p.waitForTimeout(200); await axe(p, u); const o = [...outside].filter(h => !/robotikfix\.com$/.test(h)); if(o.length) throw new Error(u + ' loads ' + o.join()); await p.close(); }
     const k = await c1.cookies(); if(k.length) throw new Error('cookies ' + JSON.stringify(k));
@@ -20,12 +20,12 @@ const ROOT = path.resolve(__dirname, '..') + '/', B = 'http://localhost:8080/', 
       const top = await p.$eval('.notice', e => e.getBoundingClientRect().top); if(top > 5 || !/sets no cookies/.test(await p.textContent('.notice'))) throw new Error('notice');
       if(!/only to reply to you/.test(await p.textContent('#use'))) throw new Error('purpose'); await p.click('#bookForm button[type=submit]');
       if(!/type your name/.test(await p.textContent('#nameErr')) || !(await p.evaluate(() => document.activeElement.id === 'fName'))) throw new Error('error message');
-      for(const l of ['privacy', 'terms', 'cookies']) if(!(await p.$(`footer a[href$="legal/${l}.html"]`))) throw new Error('footer ' + l);
+      for(const l of ['privacy', 'terms', 'cookies', 'refunds', 'support', 'cyber', 'dpa', 'msa']) if(!(await p.$(`footer a[href$="legal/${l}.html"]`))) throw new Error('footer ' + l);
       await p.keyboard.type('Ada'); await p.click('#bookForm button[type=submit]'); if(!(await p.isVisible('#waLink'))) throw new Error('form does not work'); await p.close(); }
   });
   await step('legal pages: name the real host, voice typing and rights; every link opens', async () => {
     const t = fs.readFileSync(ROOT + 'legal/privacy.html', 'utf8'); for(const w of ['Contabo', 'Voice typing', 'Brevo', 'Cloudflare', 'withdraw any consent', 'ndpc.gov.ng', '72 hours']) if(!t.includes(w)) throw new Error('missing ' + w);
-    if(/Supabase/.test(t)) throw new Error('old host'); for(const f of ['privacy', 'terms', 'cookies']) for(const m of fs.readFileSync(ROOT + `legal/${f}.html`, 'utf8').matchAll(/href="([a-z]+\.html)"/g)) if(!fs.existsSync(ROOT + 'legal/' + m[1])) throw new Error(m[1]);
+    if(/Supabase/.test(t)) throw new Error('old host'); for(const f of ['privacy', 'terms', 'cookies', 'support', 'refunds', 'cyber', 'dpa', 'msa', 'licence']) for(const m of fs.readFileSync(ROOT + `legal/${f}.html`, 'utf8').matchAll(/href="([a-z]+\.html)"/g)) if(!fs.existsSync(ROOT + 'legal/' + m[1])) throw new Error(m[1]);
   });
   const c2 = await ctxOf();
   await step('test drive: contact details are not sent unless the person agrees', async () => {

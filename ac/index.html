@@ -246,7 +246,7 @@ td.n{color:light-dark(#a84300,#ffa564)}
 <header class="top"><div class="wrap">
   <div><div class="brand">Free tool for AC technicians · powered by Robotik Fix</div><h1>AC <span class="cold">Gauge</span> <span class="hot">Doctor</span></h1>
   <p>Record the customer's complaint, the vehicle and every check, then run the diagnosis.</p>
-  <button type="button" id="inst" class="instb" hidden>Install app on this phone</button>
+  <button type="button" id="inst" class="instb" hidden>Install app on this phone</button> <button type="button" id="supb" class="instb">Help &amp; support</button>
   <div class="pills"><span>25 faults</span><span>Works offline</span><span>TXV and orifice tube</span><span>Digital or needle gauge</span><span>Job card report</span></div></div>
   <svg class="hero" viewBox="0 0 220 160" aria-hidden="true">
     <circle cx="70" cy="80" r="62" fill="#ffffff" fill-opacity=".14"/><circle cx="160" cy="80" r="50" fill="#ff7a45" fill-opacity=".35"/>
@@ -254,7 +254,7 @@ td.n{color:light-dark(#a84300,#ffa564)}
     <circle cx="160" cy="80" r="22" fill="#ffd23f"/><g stroke="#ffd23f" stroke-width="6" stroke-linecap="round"><path d="M160 38v10M160 112v10M118 80h10M192 80h10M131 51l7 7M182 102l7 7M131 109l7-7M182 58l7-7"/></g>
   </svg>
 </div></header>
-<div class="wrap" role="region" aria-label="Privacy and cookies" style="padding-block:10px;font-size:14px">No cookies, no tracking. Your work is kept on this phone. <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a> · <a href="../legal/cookies.html" target="_blank" rel="noopener" style="color:inherit">Cookie notice</a></div>
+<div class="wrap" role="region" aria-label="Privacy and cookies" style="padding-block:10px;font-size:14px">No cookies, no tracking. Your work is kept on this phone. <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a> · <a href="../legal/cookies.html" target="_blank" rel="noopener" style="color:inherit">Cookie notice</a> · <a href="../legal/terms.html" target="_blank" rel="noopener" style="color:inherit">Terms</a> · <a href="../legal/support.html" target="_blank" rel="noopener" style="color:inherit">Support</a></div>
 <nav class="prog" aria-label="Progress"><div class="wrap" id="prog"></div></nav>
 
 <form id="f" class="wrap" autocomplete="off" onsubmit="return false">
@@ -441,6 +441,8 @@ td.n{color:light-dark(#a84300,#ffa564)}
   <p class="hint"><b>Vehicles often fitted with a rear evaporator:</b> Toyota Sienna, Highlander (3-row), Prado, Land Cruiser, Sequoia, Hiace and Coaster; Lexus GX and LX; Honda Odyssey and Pilot; Kia Sedona/Carnival; Nissan Pathfinder, Armada and Patrol; Ford Explorer and Expedition; Chevrolet Tahoe and Suburban; GMC Yukon; Mercedes Sprinter. This depends on the trim level, so check for rear vents and the extra pipes under the floor.</p>
 </div></section>
 
+<script src="../app/rf-support.js?v=11.8.0"></script>
+<script>document.getElementById('supb').onclick=function(){if(window.RFSupport)RFSupport.open({app:'ac',version:'11.8.0',legal:'../legal/',info:function(){return[['Records','on this phone']]}});else location.href='https://wa.me/2348032516258'}</script>
 <script src="../app/ai-config.js?v=10.7.4"></script>
 <script src="../app/ai-core.js?v=10.7.4"></script>
 <script>

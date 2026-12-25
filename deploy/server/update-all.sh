@@ -18,7 +18,12 @@ t "Website fonts (200):"     https://robotikfix.com/fonts/source-sans-3-latin-40
 t "Apps (200):"              https://app.robotikfix.com/fleet/
 t "Privacy policy (200):"    https://app.robotikfix.com/legal/privacy.html
 t "Cookie notice (200):"     https://app.robotikfix.com/legal/cookies.html
+t "Refund policy (200):"     https://app.robotikfix.com/legal/refunds.html
+t "Support page (200):"      https://app.robotikfix.com/legal/support.html
+t "New password page (200):" https://app.robotikfix.com/reset.html
 t "Ecosystem (200):"         https://ecosystem.robotikfix.com/
 t "MotaMi (200):"            https://mygarage.robotikfix.com/
 t "MotaMi cookies (200):"    https://mygarage.robotikfix.com/cookies.html
+t "MotaMi password (200):"   https://mygarage.robotikfix.com/reset.html
 echo; echo "Done. Every line above should show 200."
+echo "Next, the security fixes:  curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/security-update.sh -o /root/security-update.sh && sh /root/security-update.sh"

@@ -45,11 +45,15 @@ create table if not exists public.rf_sme_stats (
 );
 alter table public.rf_sme_stats enable row level security;
 
--- Signed-in Robotik staff (HQ app) can read both tables; the public key cannot read them directly.
+-- Only ACTIVE Robotik staff can read both tables. Signing up alone gives no access (a garage code is that garage's key).
+create or replace function public.rf_sme_staff() returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.rf_staff s where s.user_id = auth.uid() and s.active is true) $$;
+revoke all on function public.rf_sme_staff() from public, anon;
+grant execute on function public.rf_sme_staff() to authenticated;
 drop policy if exists rf_sme_consents_staff_read on public.rf_sme_consents;
-create policy rf_sme_consents_staff_read on public.rf_sme_consents for select to authenticated using (true);
+create policy rf_sme_consents_staff_read on public.rf_sme_consents for select to authenticated using ((select public.rf_sme_staff()));
 drop policy if exists rf_sme_stats_staff_read on public.rf_sme_stats;
-create policy rf_sme_stats_staff_read on public.rf_sme_stats for select to authenticated using (true);
+create policy rf_sme_stats_staff_read on public.rf_sme_stats for select to authenticated using ((select public.rf_sme_staff()));
 
 -- 4. The SME app records consent through this function, using its partner code
 create or replace function public.rf_sme_consent(p_code text, p_store boolean, p_share boolean, p_tin text default null, p_area text default null, p_app text default null)

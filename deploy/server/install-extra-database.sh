@@ -107,6 +107,7 @@ docker network connect "supabase-${NAME}_default" caddy 2>/dev/null || true
 cat > "/srv/robotik/Caddyfile.api-$NAME" <<EOF
 
 $DOMAIN {
+ import secure
  @api path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/* /functions/v1/* /graphql/v1/*
  handle @api {
   reverse_proxy $NAME-envoy:8000

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software, not open source: copying, modifying, rebranding or reselling it is not permitted without written permission. Licence: https://robotikfix.github.io/robotik-fix-app/legal/licence.html -->
+<html lang="en"><head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved."><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src https://api-hq.robotikfix.com https://api-fleet.robotikfix.com; base-uri 'none'; form-action 'none'">
+<title>Choose a new password — Robotik Fix</title><link rel="icon" href="icons/icon-192.png">
+<style>*{box-sizing:border-box}body{margin:0;font:16px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef1f5;color:#1f2533}header{background:#1F3864;color:#fff;padding:16px}main{max-width:480px;margin:0 auto;padding:16px}.card{background:#fff;border-radius:14px;padding:18px}h1{font-size:22px;margin:0}label{display:block;font-weight:600;margin:14px 0 4px}input[type=password],input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #6b7280;border-radius:10px}.s{display:flex;gap:10px;align-items:center;font-weight:400;min-height:44px}.s input{width:20px;height:20px}button{font:inherit;font-weight:700;width:100%;min-height:50px;margin-top:14px;border:0;border-radius:10px;background:#1F3864;color:#fff;cursor:pointer}button:disabled{background:#5b6475}#m{margin:0 0 12px;font-weight:600}#m.e{color:#a61b1b}#m.g{color:#0b6b34}.n{font-size:14px;color:#4b5563}a{color:#1b4fae}:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}</style></head>
+<body><header><h1>Choose a new password</h1></header><main><div class="card"><p id="m" role="status" aria-live="polite">Checking your link…</p>
+<form id="f" hidden><label for="a">New password</label><input id="a" type="password" autocomplete="new-password" minlength="8" required aria-describedby="h"><p class="n" id="h">At least 8 characters. A few words together are easier to remember and harder to guess.</p>
+<label for="b">Type it again</label><input id="b" type="password" autocomplete="new-password" minlength="8" required><label class="s"><input type="checkbox" id="s"> Show the password</label><button id="g">Save new password</button></form>
+<p class="n" style="margin-top:16px">Need help? WhatsApp <a href="https://wa.me/2348032516258">0803 251 6258</a>. We never ask for your password. <a href="legal/privacy.html">Privacy policy</a></p></div></main>
+<script>
+(function(){
+  'use strict';
+  var KEYS = {hq:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4Mzc5LCJleHAiOjE5NTUzMDgzNzl9.OVh9krAngz8TB5IM1-TlRAorYvkc9evgWrcwTh3m7zs', fleet:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4NDgxLCJleHAiOjE5NTUzMDg0ODF9.t0HdfxS4OSw_g0gH-R9rDs-qugtIiWsNIMPo1of2XCE'};
+  var $ = function(i){ return document.getElementById(i); }, say = function(t, c){ $('m').textContent = t; $('m').className = c || ''; };
+  var d = new URLSearchParams(location.search).get('d'), h = new URLSearchParams(location.hash.slice(1)), tok = h.get('access_token');
+  history.replaceState(null, '', location.pathname + location.search);   // the one-time key does not stay in the address bar or history
+  if(!KEYS[d] || !tok || h.get('type') !== 'recovery'){ say(h.get('error') ? 'This link has expired or was already used. Open the app, press “Forgot password?” and use the newest email.' : 'This link is incomplete. Open the app, press “Forgot password?” and use the link in the email.', 'e'); return; }
+  say('Type a new password for your Robotik account.'); $('f').hidden = false; $('a').focus();
+  $('s').onchange = function(){ $('a').type = $('b').type = this.checked ? 'text' : 'password'; };
+  $('f').onsubmit = function(e){ e.preventDefault(); var p = $('a').value;
+    if(p.length < 8){ say('Use at least 8 characters.', 'e'); $('a').focus(); return; } if(p !== $('b').value){ say('The two passwords are not the same.', 'e'); $('b').focus(); return; }
+    var H = {apikey:KEYS[d], Authorization:'Bearer ' + tok, 'Content-Type':'application/json'}, U = 'https://api-' + d + '.robotikfix.com/auth/v1/'; $('g').disabled = true;
+    fetch(U + 'user', {method:'PUT', headers:H, body:JSON.stringify({password:p})}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
+      if(r.ok){ $('f').hidden = true; $('f').reset(); fetch(U + 'logout?scope=global', {method:'POST', headers:H}).catch(function(){}); say('Your password is changed and you are signed out on every device. Close this page, open the app and sign in with the new password.', 'g'); return; }
+      var c = (j.error_code || '') + ' ' + (j.msg || j.message || ''); $('g').disabled = false;
+      say(/same/i.test(c) ? 'That is your old password. Choose a different one.' : /weak|characters/i.test(c) ? 'That password is too easy to guess. Choose a longer one.' : /aal2|insufficient/i.test(c) ? 'Your account uses two-step sign-in, so it cannot be changed here. Contact support on 0803 251 6258.' : r.status === 401 || r.status === 403 ? 'This link has expired. Open the app and press “Forgot password?” again.' : 'That did not work. Wait a minute and try again.', 'e'); }); },
+      function(){ $('g').disabled = false; say('No internet connection. Connect, then press Save again.', 'e'); }); };
+})();
+</script></body></html>

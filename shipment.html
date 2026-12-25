@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Shipment status</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:*; base-uri 'none'; form-action 'none'"><title>Shipment status</title>
 <!-- (c) 2026 Robotik Fix Automobile Services Ltd. Customer view of one shipment (Fleet Manager Logistics). Shows only what the
      shipper chose to share: status, stops, expected delivery and, while in transit with Full tracking, the last position. -->
 <style>
@@ -15,7 +16,7 @@ h1{font-size:20px;margin:0 0 4px}.m{color:#5b6475;font-size:14px}
 footer{font-size:12px;color:#5b6475;text-align:center;margin-top:16px}
 </style></head><body><main class="w">
 <div class="card" id="box" aria-live="polite"><p class="m">Loading…</p></div>
-<footer>Shipment tracking by Robotik Fleet Manager · Robotik Fix · 0803 251 6258<br><a href="legal/privacy.html">Privacy policy</a> · This page sets no cookies.</footer>
+<footer>Shipment tracking by Robotik Fleet Manager · Robotik Fix · 0803 251 6258<br><a href="legal/privacy.html">Privacy policy</a> · <a href="legal/support.html">Support</a> · This page sets no cookies.</footer>
 </main>
 <script>
 (function(){
@@ -23,7 +24,9 @@ footer{font-size:12px;color:#5b6475;text-align:center;margin-top:16px}
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]; }); };
   var ST = {booked:['Booked', ''], assigned:['Truck assigned', 'blue'], loading:['Loading', 'amber'], transit:['On the way', 'blue'], delivered:['Delivered', 'green'], invoiced:['Delivered', 'green'], cancelled:['Cancelled', '']};
   var fmt = function(d){ if(!d) return ''; var x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return isNaN(x) ? d : x.toLocaleString('en-GB', d.length === 10 ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); };
-  if(!/^[A-Za-z0-9]{16,64}$/.test(t) || !/^https:\/\/[^\s]+$/.test(u) || !k){ box.innerHTML = '<p class="err">This tracking link is incomplete. Ask the sender for a new link.</p>'; return; }
+  // only Robotik's own database addresses, or this same server for a self-hosted copy
+  var okU = /^https:\/\/([a-z0-9-]+\.)+(robotikfix\.com|supabase\.co)\/?$/i.test(u) || /^http:\/\/localhost(:\d+)?\/?$/.test(u) || u.replace(/\/+$/, '') === location.origin;
+  if(!/^[A-Za-z0-9]{16,64}$/.test(t) || !okU || !k){ box.innerHTML = '<p class="err">This tracking link is incomplete. Ask the sender for a new link.</p>'; return; }
   fetch(u.replace(/\/+$/, '') + '/rest/v1/rpc/fc_ship_track', {method:'POST', headers:{apikey:k, 'Content-Type':'application/json'}, body:JSON.stringify({p_token:t})})
     .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error((j && j.message) || 'Not found'); return j; }); })
     .then(function(s){
