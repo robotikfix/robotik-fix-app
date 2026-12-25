@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.5.1';
+const RF_VERSION = '11.7.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -199,7 +199,7 @@ const DEFAULT_SETTINGS = {
   payLink: '',
   hourlyRate: 0,
   lowTread: 4,
-  reminderMsg: 'Hello {name}, this is {biz}. Your {vehicle} ({reg}) is due for {service}{when}. Reply here to book a convenient time, or call {bizPhone}. Thank you.',
+  reminderMsg: 'Hello {name}, this is {biz}. Your {vehicle} ({reg}) is due for {service}{when}. Reply here to book a convenient time, or call {bizPhone}. Reply STOP if you do not want reminders. Thank you.',
   bookingMsg: "Hello {biz}, I'd like to book a service.\nName: \nVehicle & reg. no.: \nService needed (e.g. alignment, balancing, tyres, brakes): \nPreferred day & time: ",
   confirmMsg: 'Hello {name}, your booking at {biz} ({bizAddr}) is confirmed for {date} at {time} — {service} for {vehicle} {reg}. See you then!',
   payMsg: 'Hello {name}, thank you for choosing {biz}. Invoice {docNo}: total {total}, paid {paid}, balance due {balance}.\nPay by transfer to {bank} — {acctNo} ({acctName}), using {docNo} as the reference.{link}\nPlease send the transfer receipt here once paid.'
@@ -548,16 +548,16 @@ function buildLogin(){
   <div class="card"><h2 id="rfLoginTitle">SIGN IN</h2>
    <div id="rfLoginMsg" class="banner" style="display:none"></div>
    <div id="rfLoginForm">
-    <div class="field" id="rfNameF" style="display:none"><label>Your name (as it should appear on documents)</label><input id="rfLoginName" autocomplete="name"></div>
-    <div class="field"><label>Email</label><input id="rfLoginEmail" type="email" autocomplete="username"></div>
-    <div class="field"><label>Password</label><input id="rfLoginPw" type="password" autocomplete="current-password"></div>
+    <div class="field" id="rfNameF" style="display:none"><label for="rfLoginName">Your name (as it should appear on documents)</label><input id="rfLoginName" autocomplete="name"></div>
+    <div class="field"><label for="rfLoginEmail">Email</label><input id="rfLoginEmail" type="email" autocomplete="username"></div>
+    <div class="field"><label for="rfLoginPw">Password</label><input id="rfLoginPw" type="password" autocomplete="current-password"></div>
     <div class="field"><label class="chk"><input type="checkbox" id="rfLoginShared" style="width:auto"> Shared device (workshop laptop/tablet) — sign out when the app is closed or after 15 minutes without use</label></div>
     <button class="rf-btn big" style="width:100%" id="rfLoginGo">Sign in</button>
     <p class="rf-note" style="text-align:center;margin-top:12px"><a href="#" id="rfLoginToggle">New staff member? Create an account</a></p>
    </div>
    <div id="rfPending" style="display:none"><p>Your account is waiting for the Admin to approve it. Ask your manager to open <b>Team → Users</b> and switch you on.</p>
     <button class="rf-btn big" style="width:100%" id="rfPendingCheck">I've been approved — check again</button></div>
-   <p class="rf-note" style="text-align:center;margin-top:14px"><a href="#" id="rfLoginOut" style="color:#888">Sign out</a> · <a href="#" id="rfLoginLeave" style="color:#888">Stop using the team database on this device</a></p>
+   <p class="rf-note" style="text-align:center;margin-top:14px"><a href="#" id="rfLoginOut" style="color:#5f6673">Sign out</a> · <a href="#" id="rfLoginLeave" style="color:#5f6673">Stop using the team database on this device</a></p>
   </div></div>`;
   document.body.appendChild(d);
   let signup = false;
@@ -1084,7 +1084,7 @@ function editBundle(id){
   const b = id ? Object.assign({}, Store.get('bundle', id)) : {name:'', lines:[]};
   b.lines = (b.lines || []).map(l => Object.assign({}, l));
   const draw = () => {
-    const box = modal(`<h3>${id ? 'Edit' : 'New'} package</h3><div class="field"><label>Package name</label><input id="rfBName" value="${esc(b.name)}" placeholder="e.g. Alignment + 4-wheel balancing"></div>
+    const box = modal(`<h3>${id ? 'Edit' : 'New'} package</h3><div class="field"><label for="rfBName">Package name</label><input id="rfBName" value="${esc(b.name)}" placeholder="e.g. Alignment + 4-wheel balancing"></div>
       <table class="rf-table"><tr><th>Line</th><th class="n">Qty</th><th></th></tr>${b.lines.map((l, i) => `<tr><td>${l.t === 'item' ? '🔩' : '🔧'} ${esc(l.name)}</td><td class="n"><input data-q="${i}" type="number" value="${esc(l.qty)}" style="width:60px"></td><td><button class="rf-btn red" data-x="${i}">✕</button></td></tr>`).join('') || '<tr><td colspan=3>No lines yet</td></tr>'}</table>
       <div class="rf-tools"><select id="rfBT" style="max-width:110px"><option value="labour">Labour</option><option value="item">Stock item</option></select><input id="rfBL" placeholder="Job or item name" list="rfLabourList"><button class="rf-btn" id="rfBAdd">Add</button></div>
       <p class="rf-note">Package price: <b id="rfBP">${money(bundlePrice(b))}</b> (from the price guide and stock prices)</p>
@@ -1130,11 +1130,11 @@ function editPo(id){
   if(p.status === 'Received'){ toast('This order has been received and can no longer be edited.', true); return; }
   const draw = () => {
     const box = modal(`<h3>${p.poNo ? 'Purchase order ' + esc(p.poNo) : 'New purchase order'}</h3>
-      <div class="grid2"><div class="field"><label>Supplier</label><input id="rfPS" list="rfSupplierList" value="${esc(p.supplier)}"></div><div class="field"><label>Supplier WhatsApp / phone</label><input id="rfPP" value="${esc(p.supplierPhone)}"></div></div>
-      <div class="grid2"><div class="field"><label>Date</label><input id="rfPD" type="date" value="${esc(p.date)}"></div><div class="field"><label>Status</label><select id="rfPSt">${PO_STATUS.filter(s => s !== 'Received').map(s => `<option${s === p.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div></div>
+      <div class="grid2"><div class="field"><label for="rfPS">Supplier</label><input id="rfPS" list="rfSupplierList" value="${esc(p.supplier)}"></div><div class="field"><label for="rfPP">Supplier WhatsApp / phone</label><input id="rfPP" value="${esc(p.supplierPhone)}"></div></div>
+      <div class="grid2"><div class="field"><label for="rfPD">Date</label><input id="rfPD" type="date" value="${esc(p.date)}"></div><div class="field"><label for="rfPSt">Status</label><select id="rfPSt">${PO_STATUS.filter(s => s !== 'Received').map(s => `<option${s === p.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div></div>
       <table class="rf-table"><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit cost ₦</th><th></th></tr>${p.lines.map((l, i) => `<tr><td>${esc(l.name)}</td><td class="n"><input data-pq="${i}" type="number" value="${esc(l.qty)}" style="width:55px"></td><td class="n"><input data-pc="${i}" type="number" value="${esc(l.cost)}" style="width:85px"></td><td><button class="rf-btn red" data-px="${i}">✕</button></td></tr>`).join('')}<tr class="tot"><td colspan=2>Total</td><td class="n" id="rfPT">${money(poTotal(p))}</td><td></td></tr></table>
       <div class="rf-tools"><input id="rfPL" list="rfItemList" placeholder="Add stock item…"><button class="rf-btn" id="rfPAdd">Add</button></div>
-      <div class="field"><label>Notes</label><input id="rfPN" value="${esc(p.notes)}"></div>
+      <div class="field"><label for="rfPN">Notes</label><input id="rfPN" value="${esc(p.notes)}"></div>
       <div class="btns">${id ? '<button id="rfPDel" style="background:#c0392b;color:#fff;flex:0 0 auto">Delete</button>' : ''}<button style="background:#eee" id="rfPC">Cancel</button><button style="background:var(--navy);color:#fff" id="rfPSave">Save</button></div>`);
     const sync = () => { p.supplier = box.querySelector('#rfPS').value.trim(); p.supplierPhone = box.querySelector('#rfPP').value.trim(); p.date = box.querySelector('#rfPD').value; p.status = box.querySelector('#rfPSt').value; p.notes = box.querySelector('#rfPN').value; };
     box.querySelectorAll('[data-pq]').forEach(el => el.oninput = () => { p.lines[el.dataset.pq].qty = N(el.value); box.querySelector('#rfPT').textContent = money(poTotal(p)); });
@@ -1506,9 +1506,9 @@ function clockHtml(){
   const open = myOpenTimer();
   const jobs = Store.list('doc').filter(d => ['JOB CARD', 'INSPECTION REPORT', 'DIAGNOSTIC REPORT'].includes(d.type) && d.date >= addDays(today(), -30)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   let h = '';
-  if(mode !== 'cloud') h += `<div class="field"><label>Your name on this phone</label><input id="rfMyName" value="${esc(localStorage.getItem(LOCAL_NAME_KEY) || '')}" placeholder="e.g. Tunde"></div>`;
+  if(mode !== 'cloud') h += `<div class="field"><label for="rfMyName">Your name on this phone</label><input id="rfMyName" value="${esc(localStorage.getItem(LOCAL_NAME_KEY) || '')}" placeholder="e.g. Tunde"></div>`;
   if(open) h += `<div class="rf-row"><div class="t"><span>⏱ Running: ${esc(open.task || 'Work')}</span><span>${esc(open.docNo || '')}</span></div><div class="m">Started ${esc(new Date(open.start).toLocaleTimeString('en-NG', {hour:'2-digit', minute:'2-digit'}))} · ${fmtHrs((Date.now() - new Date(open.start)) / 60000)} so far</div><div class="acts"><button class="rf-btn red big" id="rfClockStop">■ Stop</button></div></div>`;
-  else h += `<div class="field"><label>Job</label><select id="rfClockJob"><option value="">General workshop work (no job card)</option>${jobs.map(d => `<option value="${esc(d.id)}">${esc(d.docNo + ' · ' + (d.vehReg || '') + ' · ' + (d.custName || ''))}</option>`).join('')}</select></div><button class="rf-btn green big" id="rfClockStart" style="width:100%">▶ Start timer</button>`;
+  else h += `<div class="field"><label for="rfClockJob">Job</label><select id="rfClockJob"><option value="">General workshop work (no job card)</option>${jobs.map(d => `<option value="${esc(d.id)}">${esc(d.docNo + ' · ' + (d.vehReg || '') + ' · ' + (d.custName || ''))}</option>`).join('')}</select></div><button class="rf-btn green big" id="rfClockStart" style="width:100%">▶ Start timer</button>`;
   const mine = Store.list('timelog').filter(t => t.userId === myId() && t.end && t.start >= addDays(today(), -7)).sort((a, b) => b.start.localeCompare(a.start));
   h += `<p class="rf-note" style="margin-top:12px">Your last 7 days: <b>${fmtHrs(mine.reduce((s, t) => s + N(t.minutes), 0))}</b></p>` + mine.slice(0, 15).map(t => `<div class="rf-row"><div class="t"><span>${esc(t.docNo || 'General')} · ${esc(t.task || '')}</span><span>${fmtHrs(t.minutes)}</span></div><div class="m">${esc(new Date(t.start).toLocaleString('en-NG', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}${t.vehReg ? ' · ' + esc(t.vehReg) : ''}</div></div>`).join('');
   const running = Store.list('timelog').filter(t => !t.end && t.userId !== myId());
@@ -1551,19 +1551,19 @@ function renderSetup(){
   h += !TEAM_ENABLED ? '<div class="card"><h2>TEAM DATABASE (MULTI-USER)</h2><p class="rf-note">Switched off for now — each phone saves its own records (or shares documents through Google Sheets below), exactly as before. Separate staff logins can be turned on later.</p></div>' : `<div class="card"><h2 class="red">TEAM DATABASE (MULTI-USER)</h2><div id="rfTeamStatus" class="rf-note">${teamStatusHtml()}</div>`;
   if(!TEAM_ENABLED){} else if(mode === 'cloud') h += `<div class="rf-tools"><button class="rf-btn" id="rfSyncNow">🔄 Sync now</button><button class="rf-btn grey" id="rfSignOut">Sign out</button>${can('admin') ? '<button class="rf-btn grey" id="rfUpload">⬆ Copy this phone\'s earlier records up</button>' : ''}<button class="rf-btn red" id="rfDisc">Disconnect device</button></div>`;
   else h += `<p class="rf-note">Connect a free Supabase database so every phone and the office laptop share the same documents, stock, bookings and money records — each person with their own login and role, working offline when the network drops. Follow the setup guide (supabase-setup.sql + SETUP-TEAM-DATABASE.md).</p>
-    <div class="field"><label>Project URL</label><input id="rfCfgUrl" placeholder="https://xxxxxxxx.supabase.co" value="${esc(cfg ? cfg.url : '')}"></div>
-    <div class="field"><label>Publishable key (or anon key)</label><input id="rfCfgKey" placeholder="sb_publishable_… or eyJhbGciOi…"></div>
+    <div class="field"><label for="rfCfgUrl">Project URL</label><input id="rfCfgUrl" placeholder="https://xxxxxxxx.supabase.co" value="${esc(cfg ? cfg.url : '')}"></div>
+    <div class="field"><label for="rfCfgKey">Publishable key (or anon key)</label><input id="rfCfgKey" placeholder="sb_publishable_… or eyJhbGciOi…"></div>
     <button class="addrow" id="rfConnectTeam">Connect team database</button>`;
   if(TEAM_ENABLED) h += '</div>';
   h += `<div class="card need-admin"${EDITION === 'partner' ? ' style="display:none"' : ''}><h2>BUSINESS SETTINGS</h2>
-    <div class="grid2"><div class="field"><label>WhatsApp number for bookings</label><input id="rfSWa" value="${esc(s.waNumber)}"></div><div class="field"><label>Workshop bays (comma separated)</label><input id="rfSBays" value="${esc(s.bays)}"></div></div>
-    <div class="field"><label>Online payment page link (Paystack or Flutterwave)</label><input id="rfSPay" value="${esc(s.payLink)}" placeholder="https://paystack.com/pay/robotikfix"><div class="rf-note">Create a free “Payment Page” in your Paystack or Flutterwave dashboard and paste its link. It is added to WhatsApp payment requests.</div></div>
-    <div class="field"><label>Owner's WhatsApp for daily reports</label><input id="rfSOwner" value="${esc(s.ownerWa || '')}" placeholder="e.g. 0803 000 0000"></div>
-    <div class="grid2"><div class="field"><label>Labour rate per technician hour (₦)</label><input id="rfSRate" type="number" value="${esc(s.hourlyRate)}"></div><div class="field"><label>Flag fleet tyres at or below (mm)</label><input id="rfSTread" type="number" step="0.5" value="${esc(s.lowTread)}"></div></div>
-    <div class="field"><label>Service reminder message</label><textarea id="rfSRem" rows="3">${esc(s.reminderMsg)}</textarea><div class="rf-note">Fill-ins: {name} {vehicle} {reg} {service} {when}</div></div>
-    <div class="field"><label>Booking confirmation message</label><textarea id="rfSConf" rows="3">${esc(s.confirmMsg)}</textarea><div class="rf-note">Fill-ins: {name} {date} {time} {service} {vehicle} {reg}</div></div>
-    <div class="field"><label>Payment request message</label><textarea id="rfSPayMsg" rows="4">${esc(s.payMsg)}</textarea><div class="rf-note">Fill-ins: {name} {docNo} {total} {paid} {balance} {bank} {acctNo} {acctName} {link}</div></div>
-    <div class="field"><label>Pre-typed WhatsApp booking message (customer side)</label><textarea id="rfSBook" rows="4">${esc(s.bookingMsg)}</textarea></div>
+    <div class="grid2"><div class="field"><label for="rfSWa">WhatsApp number for bookings</label><input id="rfSWa" value="${esc(s.waNumber)}"></div><div class="field"><label for="rfSBays">Workshop bays (comma separated)</label><input id="rfSBays" value="${esc(s.bays)}"></div></div>
+    <div class="field"><label for="rfSPay">Online payment page link (Paystack or Flutterwave)</label><input id="rfSPay" value="${esc(s.payLink)}" placeholder="https://paystack.com/pay/robotikfix"><div class="rf-note">Create a free “Payment Page” in your Paystack or Flutterwave dashboard and paste its link. It is added to WhatsApp payment requests.</div></div>
+    <div class="field"><label for="rfSOwner">Owner's WhatsApp for daily reports</label><input id="rfSOwner" value="${esc(s.ownerWa || '')}" placeholder="e.g. 0803 000 0000"></div>
+    <div class="grid2"><div class="field"><label for="rfSRate">Labour rate per technician hour (₦)</label><input id="rfSRate" type="number" value="${esc(s.hourlyRate)}"></div><div class="field"><label for="rfSTread">Flag fleet tyres at or below (mm)</label><input id="rfSTread" type="number" step="0.5" value="${esc(s.lowTread)}"></div></div>
+    <div class="field"><label for="rfSRem">Service reminder message</label><textarea id="rfSRem" rows="3">${esc(s.reminderMsg)}</textarea><div class="rf-note">Fill-ins: {name} {vehicle} {reg} {service} {when}</div></div>
+    <div class="field"><label for="rfSConf">Booking confirmation message</label><textarea id="rfSConf" rows="3">${esc(s.confirmMsg)}</textarea><div class="rf-note">Fill-ins: {name} {date} {time} {service} {vehicle} {reg}</div></div>
+    <div class="field"><label for="rfSPayMsg">Payment request message</label><textarea id="rfSPayMsg" rows="4">${esc(s.payMsg)}</textarea><div class="rf-note">Fill-ins: {name} {docNo} {total} {paid} {balance} {bank} {acctNo} {acctName} {link}</div></div>
+    <div class="field"><label for="rfSBook">Pre-typed WhatsApp booking message (customer side)</label><textarea id="rfSBook" rows="4">${esc(s.bookingMsg)}</textarea></div>
     <button class="addrow" id="rfSaveSettings">Save business settings</button></div>`;
   box.innerHTML = h;
   if($('rfInstallBtn')) $('rfInstallBtn').onclick = doInstall;
@@ -1747,41 +1747,41 @@ function renderQuick(){
   const paidBefore = (d.paymentEntries || []).reduce((s, p) => s + N(p.amount), 0);
   let h = `<div class="rf-tools rf-noprint"><button class="rf-btn grey" id="qBack">‹ All quick services</button><span class="rf-note" style="margin:0">${d.docNo ? '<b>' + esc(d.docNo) + '</b> (saved)' : 'Not saved yet — number is given on save'}</span></div>`;
   h += `<div class="card"><h2 class="red">${T.icon} ${esc(T.title)}</h2>
-    <div class="grid2"><div class="field"><label>Company</label><select id="qCo">${COMPANIES.map((c, i) => `<option value="${i}"${i === N(d.companyIdx) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Date</label><input id="qDate" type="date" value="${esc(d.date)}"></div></div>
-    <div class="grid2"><div class="field"><label>${q.tpl === 'brake' ? 'Received / handled by' : 'Sales person / technician'}</label><input id="qSales" value="${esc(q.salesPerson || '')}"></div><div class="field"><label>Status</label><select id="qStatus">${qOpts(['Draft', 'Sent', 'Approved', 'Part-paid', 'Paid', 'Cancelled'], d.status)}</select></div></div></div>`;
+    <div class="grid2"><div class="field"><label for="qCo">Company</label><select id="qCo">${COMPANIES.map((c, i) => `<option value="${i}"${i === N(d.companyIdx) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="qDate">Date</label><input id="qDate" type="date" value="${esc(d.date)}"></div></div>
+    <div class="grid2"><div class="field"><label for="qSales">${q.tpl === 'brake' ? 'Received / handled by' : 'Sales person / technician'}</label><input id="qSales" value="${esc(q.salesPerson || '')}"></div><div class="field"><label for="qStatus">Status</label><select id="qStatus">${qOpts(['Draft', 'Sent', 'Approved', 'Part-paid', 'Paid', 'Cancelled'], d.status)}</select></div></div></div>`;
   // customer
   if(q.tpl === 'brake'){
     h += `<div class="card"><h2>CUSTOMER (GARAGE / FLEET OWNER)</h2>
-      <div class="grid2"><div class="field"><label>Customer type</label><select id="qCustType">${qOpts(['Garage', 'Fleet owner', 'Private customer'], x.custType)}</select></div><div class="field"><label>Garage / company name *</label><input id="qCust" list="rfCustList" value="${esc(d.custName || '')}"></div></div>
-      <div class="grid2"><div class="field"><label>Contact person / mechanic</label><input id="qContact" value="${esc(d.custContact || '')}"></div><div class="field"><label>Phone / WhatsApp</label><input id="qPhone" type="tel" value="${esc(d.custPhone || '')}"></div></div>
-      <div class="field"><label>Pickup / delivery address</label><input id="qAddr" value="${esc(d.custAddress || '')}" placeholder="e.g. Mechanic village, Ikate"></div>
-      <div class="grid2"><div class="field"><label>Their job / reference no.</label><input id="qRef" value="${esc(d.serviceOrderNo || '')}"></div><div class="field"><label>Pickup & delivery by Robotik Fix?</label><select id="qPickup"><option value="1"${x.pickup ? ' selected' : ''}>Yes</option><option value="0"${!x.pickup ? ' selected' : ''}>No — dropped at our shop</option></select></div></div>
-      <div class="grid2"><div class="field"><label>Date collected</label><input id="qCollected" type="date" value="${esc(x.collected || d.date)}"></div><div class="field"><label>Date returned</label><input id="qReturned" type="date" value="${esc(x.returned || '')}"></div></div></div>`;
+      <div class="grid2"><div class="field"><label for="qCustType">Customer type</label><select id="qCustType">${qOpts(['Garage', 'Fleet owner', 'Private customer'], x.custType)}</select></div><div class="field"><label for="qCust">Garage / company name *</label><input id="qCust" list="rfCustList" value="${esc(d.custName || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="qContact">Contact person / mechanic</label><input id="qContact" value="${esc(d.custContact || '')}"></div><div class="field"><label for="qPhone">Phone / WhatsApp</label><input id="qPhone" type="tel" value="${esc(d.custPhone || '')}"></div></div>
+      <div class="field"><label for="qAddr">Pickup / delivery address</label><input id="qAddr" value="${esc(d.custAddress || '')}" placeholder="e.g. Mechanic village, Ikate"></div>
+      <div class="grid2"><div class="field"><label for="qRef">Their job / reference no.</label><input id="qRef" value="${esc(d.serviceOrderNo || '')}"></div><div class="field"><label for="qPickup">Pickup & delivery by Robotik Fix?</label><select id="qPickup"><option value="1"${x.pickup ? ' selected' : ''}>Yes</option><option value="0"${!x.pickup ? ' selected' : ''}>No — dropped at our shop</option></select></div></div>
+      <div class="grid2"><div class="field"><label for="qCollected">Date collected</label><input id="qCollected" type="date" value="${esc(x.collected || d.date)}"></div><div class="field"><label for="qReturned">Date returned</label><input id="qReturned" type="date" value="${esc(x.returned || '')}"></div></div></div>`;
   } else {
     h += `<div class="card"><h2>CUSTOMER</h2>
-      <div class="field"><label>Customer name *</label><input id="qCust" list="rfCustList" value="${esc(d.custName || '')}"></div>
-      <div class="grid2"><div class="field"><label>Cell / home phone</label><input id="qPhone" type="tel" value="${esc(d.custPhone || '')}"></div><div class="field"><label>Work phone</label><input id="qWork" type="tel" value="${esc(x.workPhone || '')}"></div></div>
-      <div class="field"><label>Address</label><input id="qAddr" value="${esc(d.custAddress || '')}"></div>
-      <div class="grid2"><div class="field"><label>City / area</label><input id="qCity" value="${esc(x.city || '')}"></div><div class="field"><label>State</label><input id="qState" value="${esc(x.state || 'Lagos')}"></div></div></div>
+      <div class="field"><label for="qCust">Customer name *</label><input id="qCust" list="rfCustList" value="${esc(d.custName || '')}"></div>
+      <div class="grid2"><div class="field"><label for="qPhone">Cell / home phone</label><input id="qPhone" type="tel" value="${esc(d.custPhone || '')}"></div><div class="field"><label for="qWork">Work phone</label><input id="qWork" type="tel" value="${esc(x.workPhone || '')}"></div></div>
+      <div class="field"><label for="qAddr">Address</label><input id="qAddr" value="${esc(d.custAddress || '')}"></div>
+      <div class="grid2"><div class="field"><label for="qCity">City / area</label><input id="qCity" value="${esc(x.city || '')}"></div><div class="field"><label for="qState">State</label><input id="qState" value="${esc(x.state || 'Lagos')}"></div></div></div>
       <div class="card"><h2>VEHICLE</h2>
-      <div class="grid2"><div class="field"><label>Make</label><input id="qMake" value="${esc(x.make || '')}"></div><div class="field"><label>Model</label><input id="qModel" value="${esc(x.model || '')}"></div></div>
-      <div class="grid2"><div class="field"><label>Year</label><input id="qYear" inputmode="numeric" value="${esc(x.year || '')}"></div><div class="field"><label>Reg. no.</label><input id="qReg" value="${esc(d.vehReg || '')}"></div></div>
-      <div class="grid2"><div class="field"><label>VIN #</label><input id="qVin" value="${esc(d.vehVin || '')}"></div><div class="field"><label>Odometer (km)</label><input id="qKm" type="number" inputmode="numeric" value="${esc(d.vehKm || '')}"></div></div></div>`;
+      <div class="grid2"><div class="field"><label for="qMake">Make</label><input id="qMake" value="${esc(x.make || '')}"></div><div class="field"><label for="qModel">Model</label><input id="qModel" value="${esc(x.model || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="qYear">Year</label><input id="qYear" inputmode="numeric" value="${esc(x.year || '')}"></div><div class="field"><label for="qReg">Reg. no.</label><input id="qReg" value="${esc(d.vehReg || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="qVin">VIN #</label><input id="qVin" value="${esc(d.vehVin || '')}"></div><div class="field"><label for="qKm">Odometer (km)</label><input id="qKm" type="number" inputmode="numeric" value="${esc(d.vehKm || '')}"></div></div></div>`;
   }
   // template-specific section
   if(q.tpl === 'lube'){
     h += `<div class="card"><h2>LUBE DETAILS & COURTESY CHECKS</h2>
-      <div class="grid2"><div class="field"><label>Engine oil brand & grade</label><input id="qOil" value="${esc(x.oil || '')}" placeholder="e.g. Total Quartz 5W-30"></div><div class="field"><label>Oil quantity (litres)</label><input id="qOilQty" type="number" step="0.5" value="${esc(x.oilQty || '')}"></div></div>
-      <div class="grid2"><div class="field"><label>Next service at (km)</label><input id="qNextKm" type="number" value="${esc(x.nextKm || '')}" placeholder="auto: +5,000 km"></div><div class="field"><label>…or by date</label><input id="qNextDate" type="date" value="${esc(x.nextDate || addDays(today(), 90))}"></div></div>
+      <div class="grid2"><div class="field"><label for="qOil">Engine oil brand & grade</label><input id="qOil" value="${esc(x.oil || '')}" placeholder="e.g. Total Quartz 5W-30"></div><div class="field"><label for="qOilQty">Oil quantity (litres)</label><input id="qOilQty" type="number" step="0.5" value="${esc(x.oilQty || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="qNextKm">Next service at (km)</label><input id="qNextKm" type="number" value="${esc(x.nextKm || '')}" placeholder="auto: +5,000 km"></div><div class="field"><label for="qNextDate">…or by date</label><input id="qNextDate" type="date" value="${esc(x.nextDate || addDays(today(), 90))}"></div></div>
       <table class="rf-table"><tr><th>Check</th><th>Result</th></tr>${T.checks.map((c, i) => `<tr><td>${esc(c)}</td><td><select id="qChk${i}" style="padding:4px;font-size:12px">${qOpts(['', 'OK', 'Topped up', 'Needs attention', 'Replaced'], (q.checks || {})[c] || '')}</select></td></tr>`).join('')}</table>
       <button class="addrow" id="qAllOk">Mark all unchecked as OK</button></div>`;
   }
   if(q.tpl === 'tyre'){
     h += `<div class="card"><h2>TYRE POSITIONS SERVICED</h2><p class="rf-note">Tap the wheels that were worked on.</p>
       <div class="q-car">${POS5.map(p => `<button type="button" class="q-pos${(q.positions || []).includes(p) ? ' on' : ''}" data-qp="${p}">${p === 'SPARE' ? 'S' : p}</button>`).join('')}<div class="q-body">FRONT ▲</div></div>
-      <div class="grid2"><div class="field"><label>Tyre size</label><input id="qSize" value="${esc(x.size || '')}" placeholder="205/55R16"></div><div class="field"><label>Tyre brand / pattern</label><input id="qBrand" value="${esc(x.brand || '')}"></div></div>
-      <div class="grid2"><div class="field"><label>DOT / manufacture week</label><input id="qDot" value="${esc(x.dot || '')}" placeholder="e.g. 2425"></div><div class="field"><label>Pressure set (psi) F / R</label><input id="qPsi" value="${esc(x.psi || '')}" placeholder="32 / 32"></div></div>
-      <div class="field"><label>Wheel nut torque (Nm)</label><input id="qTorque" value="${esc(x.torque || '')}" placeholder="e.g. 110"></div></div>` + tyreReadingsForm(q);
+      <div class="grid2"><div class="field"><label for="qSize">Tyre size</label><input id="qSize" value="${esc(x.size || '')}" placeholder="205/55R16"></div><div class="field"><label for="qBrand">Tyre brand / pattern</label><input id="qBrand" value="${esc(x.brand || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="qDot">DOT / manufacture week</label><input id="qDot" value="${esc(x.dot || '')}" placeholder="e.g. 2425"></div><div class="field"><label for="qPsi">Pressure set (psi) F / R</label><input id="qPsi" value="${esc(x.psi || '')}" placeholder="32 / 32"></div></div>
+      <div class="field"><label for="qTorque">Wheel nut torque (Nm)</label><input id="qTorque" value="${esc(x.torque || '')}" placeholder="e.g. 110"></div></div>` + tyreReadingsForm(q);
   }
   if(q.tpl === 'brake'){
     h += `<div class="card"><h2>DISC LOG</h2><p class="rf-note">One row per vehicle / pair. Thickness in mm — min. thickness is usually stamped on the disc.</p><div id="qDiscs">${(q.discs || []).map(discRow).join('')}</div><button class="addrow" id="qAddDisc">＋ Add disc / pair</button></div>`;
@@ -1802,12 +1802,12 @@ function renderQuick(){
     <div class="rf-tools" style="margin-top:8px"><button class="rf-btn grey" id="qAddPart">＋ Part line</button><button class="rf-btn" id="qAddLab">＋ Extra service / charge</button>${can('admin') ? '<button class="rf-btn grey" id="qSavePrices">💾 Save these prices as defaults</button>' : ''}</div></div>`;
   // totals & payment
   h += `<div class="card"><h2>TOTALS & PAYMENT</h2>
-    <div class="grid2"><div class="field"><label>Discount %</label><input id="qDisc" type="number" min="0" max="100" value="${esc(d.discountPct || 0)}"></div><div class="field"><label>${esc(vatLabel())}</label><select id="qVat"><option value="NO"${d.vatApplied !== 'YES' ? ' selected' : ''}>No VAT</option><option value="YES"${d.vatApplied === 'YES' ? ' selected' : ''}>Add VAT</option></select></div></div>
+    <div class="grid2"><div class="field"><label for="qDisc">Discount %</label><input id="qDisc" type="number" min="0" max="100" value="${esc(d.discountPct || 0)}"></div><div class="field"><label for="qVat">${esc(vatLabel())}</label><select id="qVat"><option value="NO"${d.vatApplied !== 'YES' ? ' selected' : ''}>No VAT</option><option value="YES"${d.vatApplied === 'YES' ? ' selected' : ''}>Add VAT</option></select></div></div>
     ${(d.paymentEntries || []).length ? '<table class="rf-table"><tr><th>Payment</th><th>Method</th><th class="n">₦</th></tr>' + d.paymentEntries.map(p => `<tr><td>${esc(fmtDate(p.date))}</td><td>${esc(p.method || '')} ${esc(p.reference || '')}</td><td class="n">${money(p.amount)}</td></tr>`).join('') + '</table>' + (d.id && Store.get('doc', d.id) ? `<div class="rf-tools rf-noprint"><button class="rf-btn" type="button" data-qrct="${esc(d.id)}">🧾 Payment receipt</button></div>` : '') : ''}
-    <div class="grid2"><div class="field"><label>${paidBefore ? 'Add another payment (₦)' : 'Amount paid now (₦)'}</label><input id="qPayAmt" type="number" min="0" inputmode="decimal" placeholder="0"></div><div class="field"><label>Method</label><select id="qPayMethod">${qOpts(['Cash', 'Bank transfer', 'Card payment (POS)', 'Paystack / online', 'Credit (pay later)'], 'Bank transfer')}</select></div></div>
-    <div class="field"><label>Transfer / receipt reference</label><input id="qPayRef"></div>
+    <div class="grid2"><div class="field"><label for="qPayAmt">${paidBefore ? 'Add another payment (₦)' : 'Amount paid now (₦)'}</label><input id="qPayAmt" type="number" min="0" inputmode="decimal" placeholder="0"></div><div class="field"><label for="qPayMethod">Method</label><select id="qPayMethod">${qOpts(['Cash', 'Bank transfer', 'Card payment (POS)', 'Paystack / online', 'Credit (pay later)'], 'Bank transfer')}</select></div></div>
+    <div class="field"><label for="qPayRef">Transfer / receipt reference</label><input id="qPayRef"></div>
     <div class="totals" id="qTotals"></div>
-    <div class="field" style="margin-top:10px"><label>Notes / terms (printed)</label><textarea id="qNotes" rows="3">${esc(d.notes || '')}</textarea></div></div>
+    <div class="field" style="margin-top:10px"><label for="qNotes">Notes / terms (printed)</label><textarea id="qNotes" rows="3">${esc(d.notes || '')}</textarea></div></div>
     <div class="q-bar rf-noprint"><button class="btn-save" id="qSave">Save</button><button class="btn-pdf" id="qPrint">Print</button><button class="btn-share" id="qShare">📤 Share PDF</button><button class="rf-btn wa" id="qWa" style="flex:1">💬 Pay request</button></div>`;
   v.innerHTML = h;
   // events
@@ -2008,7 +2008,7 @@ function quickHtml(doc){
   h += `<div class="foot"><div><div class="sec">PAYMENT DETAILS</div><div style="margin-top:4px">Bank: <b>${esc(doc.bankName || '')}</b><br>Account no: <b>${esc(doc.bankAcctNo || '')}</b><br>Account name: <b>${esc(doc.bankAcctName || '')}</b><br>Reference: <b>${esc(doc.docNo)}</b></div>${(doc.paymentEntries || []).length ? '<div style="margin-top:6px">' + doc.paymentEntries.map(p => `${esc(fmtDate(p.date))} — ${esc(p.method || '')} ${money(p.amount)}`).join('<br>') + '</div>' : ''}</div>
     <div><table class="tot"><tr><td>Subtotal</td><td class="n">${money(doc.subtotal)}</td></tr>${N(doc.discountAmt) ? `<tr><td>Discount (${N(doc.discountPct)}%)</td><td class="n">−${money(doc.discountAmt)}</td></tr>` : ''}${N(doc.vat) ? `<tr><td>${esc(vatLabel(doc.companyIdx))}</td><td class="n">${money(doc.vat)}</td></tr>` : ''}<tr class="g"><td>TOTAL</td><td class="n">${money(doc.grand)}</td></tr><tr><td>Paid</td><td class="n">${money(paid)}</td></tr><tr><td><b>Balance due</b></td><td class="n"><b>${money(bal)}</b></td></tr></table></div></div>`;
   if(doc.notes) h += `<div class="note">${esc(doc.notes)}</div>`;
-  h += `<div class="sig"><div style="position:relative">${co.signature ? `<img src="${esc(co.signature)}" alt="" style="position:absolute;bottom:100%;left:0;right:0;margin:0 auto 2px;height:120px;max-width:300px;object-fit:contain">` : ''}For ${esc(co.name)}</div><div>Customer signature</div></div><div style="text-align:center;margin-top:12px">${footerStripHtml()}</div>${EDITION === 'partner' ? '<div style="text-align:center;font-size:9px;color:#888;margin-top:10px">Powered by Robotik Fix · Lekki, Lagos</div>' : ''}</div>`;
+  h += `<div class="sig"><div style="position:relative">${co.signature ? `<img src="${esc(co.signature)}" alt="" style="position:absolute;bottom:100%;left:0;right:0;margin:0 auto 2px;height:120px;max-width:300px;object-fit:contain">` : ''}For ${esc(co.name)}</div><div>Customer signature</div></div><div style="text-align:center;margin-top:12px">${footerStripHtml()}</div>${EDITION === 'partner' ? '<div style="text-align:center;font-size:9px;color:#5f6673;margin-top:10px">Powered by Robotik Fix · Lekki, Lagos</div>' : ''}</div>`;
   return h;
 }
 function printQuick(doc){
@@ -2079,7 +2079,7 @@ function applyBrand(){
   refreshDocExtras();
   if(EDITION === 'partner' && !$('rfPowered')){
     const tb = $('syncStatus'); if(tb){ const s = document.createElement('div'); s.id = 'rfPowered'; s.style.cssText = 'font-size:10px;opacity:.75;font-weight:normal'; s.textContent = 'Powered by Robotik Fix'; tb.parentNode.appendChild(s); }
-    const vd = $('view-doc'); if(vd){ const p = document.createElement('div'); p.style.cssText = 'text-align:center;font-size:10px;color:#888;margin:8px 0 70px'; p.textContent = 'Powered by Robotik Fix · Lekki, Lagos · wheel alignment, balancing & brake disc resurfacing'; vd.appendChild(p); }
+    const vd = $('view-doc'); if(vd){ const p = document.createElement('div'); p.style.cssText = 'text-align:center;font-size:10px;color:#5f6673;margin:8px 0 70px'; p.textContent = 'Powered by Robotik Fix · Lekki, Lagos · wheel alignment, balancing & brake disc resurfacing'; vd.appendChild(p); }
   }
 }
 function resizeImage(file, max, keepAlpha){
@@ -2088,12 +2088,12 @@ function resizeImage(file, max, keepAlpha){
 let pendingLogo = null, pendingSig = {}, pendingFooter = null;
 function sigOf(i){ const b = brandSetting(); const c = b && b.companies ? b.companies[i - 1] : COMPANIES[i - 1]; return (c && c.signature) || ''; }
 function sigField(i, sig){
-  return `<div class="field"><label>Signature for documents (company ${i})</label><div class="rf-tools"><img id="rfSigPrev${i}" src="${sig || ''}" style="height:48px;max-width:180px;border:1px dashed #bbb;border-radius:6px;background:#fff;${sig ? '' : 'display:none'}"><label class="rf-btn grey" style="cursor:pointer">✍ ${sig ? 'Replace' : 'Upload'} signature<input type="file" accept="image/*" id="rfSigFile${i}" style="display:none"></label>${sig ? `<button class="rf-btn red" id="rfSigDel${i}" type="button">Remove</button>` : ''}</div><div class="rf-note">Sign on white paper, photograph it close up (or use a PNG with transparent background). Printed above "Authorized Signature" on job cards, quotations, invoices and quick invoices.</div></div>`;
+  return `<div class="field"><label>Signature for documents (company ${i})</label><div class="rf-tools"><img id="rfSigPrev${i}" alt="Signature for company ${i}" src="${sig || ''}" style="height:48px;max-width:180px;border:1px dashed #bbb;border-radius:6px;background:#fff;${sig ? '' : 'display:none'}"><label class="rf-btn grey" style="cursor:pointer">✍ ${sig ? 'Replace' : 'Upload'} signature<input type="file" accept="image/*" id="rfSigFile${i}" style="display:none"></label>${sig ? `<button class="rf-btn red" id="rfSigDel${i}" type="button">Remove</button>` : ''}</div><div class="rf-note">Sign on white paper, photograph it close up (or use a PNG with transparent background). Printed above "Authorized Signature" on job cards, quotations, invoices and quick invoices.</div></div>`;
 }
 const DEFAULT_MAKES = 'Toyota · Lexus · Mitsubishi · Mercedes-Benz · Kia · Hyundai · Land Rover';
 function footerLogosHtml(b){
   const list = pendingFooter || b.footerLogos || [];
-  return `<div class="field" style="margin-top:12px"><label>Vehicle brands footer (job cards, quotations, invoices)</label>
+  return `<div class="field" style="margin-top:12px"><label for="rfFLTitle">Vehicle brands footer (job cards, quotations, invoices)</label>
     <input id="rfFLTitle" value="${esc(b.footerTitle || (GARAGE ? '' : 'We service: ' + DEFAULT_MAKES))}" placeholder="e.g. We service: Toyota · Lexus · Mercedes-Benz">
     <div class="rf-note">This line prints at the bottom of the document. Add logo images below to show them as a row of logos instead (PNG/JPG; each one is shrunk automatically).</div>
     <div id="rfFLList" class="rf-tools" style="margin-top:6px">${list.map((l, i) => `<span style="display:inline-flex;align-items:center;gap:4px;border:1px solid #ddd;border-radius:6px;padding:3px 5px;background:#fff"><img src="${esc(l.img)}" alt="${esc(l.name)}" style="height:28px;max-width:70px"><button class="rf-btn red" data-fld="${i}" type="button" style="padding:2px 6px">✕</button></span>`).join('')}</div>
@@ -2276,15 +2276,15 @@ async function renderSend(){
   const mine = Store.list('porder').sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
   v.innerHTML = wrap('SEND WORK TO ROBOTIK FIX', `<p class="rf-note">Send brake discs, rims or customers to Robotik Fix (142 Lekki-Epe Expressway, Ikate). The order goes straight to their system and opens WhatsApp so you can confirm.</p>
     ${brandSetting() ? '' : '<div class="banner">First enter your garage details in <b>Setup → My Business</b>.</div>'}
-    <div class="field"><label>Service</label><select id="sSvc">${PARTNER_SERVICES.map(s => `<option value="${s[0]}"${s[0] === sendSvc ? ' selected' : ''}>${esc(s[1])}</option>`).join('')}</select></div>
-    <div class="grid2"><div class="field"><label>${esc(svc[2])}</label><input id="sQty" type="number" min="1" value="1"></div><div class="field"><label>Vehicle(s) & reg. no.</label><input id="sVeh" placeholder="e.g. Camry KJA 123 AB"></div></div>
-    ${classes ? `<div class="field"><label>Vehicle type</label><select id="sClass">${classes.map(c => `<option>${esc(c)}</option>`).join('')}</select><div class="rf-note">Price depends on the vehicle type (see trade prices below). Different types? Send one order per type.</div></div>` : ''}
-    ${referral ? '<div class="rf-note">The vehicle comes to Robotik Fix (142 Lekki-Epe Expressway, Ikate).</div><div class="grid2"><div class="field"><label>Customer name (if you are referring a customer)</label><input id="sCust"></div><div class="field"><label>Customer phone</label><input id="sCustPh" type="tel"></div></div>' : ''}
-    ${referral ? '' : `<div class="field"><label>Pickup?</label><select id="sPick"><option value="1">Yes — please pick up from us</option><option value="0">No — we will bring it</option></select></div><div class="field"><label>Pickup address</label><input id="sAddr" value="${esc(bv.bizAddr)}"></div>`}
-    <div class="grid2"><div class="field"><label>Contact person</label><input id="sContact"></div><div class="field"><label>Contact phone</label><input id="sPhone" type="tel" value="${esc(bv.bizPhone)}"></div></div>
-    <div class="field"><label>Preferred day / time</label><input id="sWhen" placeholder="e.g. Today before 2pm"></div>
-    <div class="field"><label>Notes</label><textarea id="sNotes" rows="2" placeholder="e.g. Front discs scored, need them back by Friday"></textarea></div>
-    <button class="rf-btn big green" id="sSend" style="width:100%">📦 Send order to Robotik Fix</button>`, true) +
+    <div class="field"><label for="sSvc">Service</label><select id="sSvc">${PARTNER_SERVICES.map(s => `<option value="${s[0]}"${s[0] === sendSvc ? ' selected' : ''}>${esc(s[1])}</option>`).join('')}</select></div>
+    <div class="grid2"><div class="field"><label for="sQty">${esc(svc[2])}</label><input id="sQty" type="number" min="1" value="1"></div><div class="field"><label for="sVeh">Vehicle(s) & reg. no.</label><input id="sVeh" placeholder="e.g. Camry KJA 123 AB"></div></div>
+    ${classes ? `<div class="field"><label for="sClass">Vehicle type</label><select id="sClass">${classes.map(c => `<option>${esc(c)}</option>`).join('')}</select><div class="rf-note">Price depends on the vehicle type (see trade prices below). Different types? Send one order per type.</div></div>` : ''}
+    ${referral ? '<div class="rf-note">The vehicle comes to Robotik Fix (142 Lekki-Epe Expressway, Ikate).</div><div class="grid2"><div class="field"><label for="sCust">Customer name (if you are referring a customer)</label><input id="sCust"></div><div class="field"><label for="sCustPh">Customer phone</label><input id="sCustPh" type="tel"></div></div>' : ''}
+    ${referral ? '' : `<div class="field"><label for="sPick">Pickup?</label><select id="sPick"><option value="1">Yes — please pick up from us</option><option value="0">No — we will bring it</option></select></div><div class="field"><label for="sAddr">Pickup address</label><input id="sAddr" value="${esc(bv.bizAddr)}"></div>`}
+    <div class="grid2"><div class="field"><label for="sContact">Contact person</label><input id="sContact"></div><div class="field"><label for="sPhone">Contact phone</label><input id="sPhone" type="tel" value="${esc(bv.bizPhone)}"></div></div>
+    <div class="field"><label for="sWhen">Preferred day / time</label><input id="sWhen" placeholder="e.g. Today before 2pm"></div>
+    <div class="field"><label for="sNotes">Notes</label><textarea id="sNotes" rows="2" placeholder="e.g. Front discs scored, need them back by Friday"></textarea></div>
+    <p class="rf-note">Robotik Fix uses these details to collect, do and bill this job, and to keep the job record. Add a customer's name or phone only if we need it, and tell the customer you are sending it. <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a></p><button class="rf-btn big green" id="sSend" style="width:100%">📦 Send order to Robotik Fix</button>`, true) +
     wrap('ROBOTIK FIX TRADE PRICES', '<div id="sPrices" class="rf-note">Loading…</div>') +
     wrap('MY ORDERS', mine.map(o => `<div class="rf-row"><div class="t"><span>${esc((PARTNER_SERVICES.find(s => s[0] === o.service) || [])[1] || o.service)}</span><span class="rf-badge ${o.delivered ? 'green' : 'amber'}">${o.delivered ? 'sent' : 'not delivered'}</span></div><div class="m">${esc(fmtDate(o.sentAt))} · qty ${esc(o.qty)} · ${esc(o.vehicles || o.custName || '')} · ref ${esc(o.ref)}</div>${o.delivered ? '' : `<div class="acts"><button class="rf-btn" data-resend="${esc(o.id)}">Send again</button></div>`}</div>`).join('') || '<div class="rf-empty">No orders sent yet.</div>');
   $('sSvc').onchange = e => { sendSvc = e.target.value; renderSend(); };
@@ -2446,7 +2446,7 @@ async function renderPartners(noFetch){
     const link = partnerAppLink();
     const msg = `Hello! Robotik Fix is giving our partner garages a FREE workshop app — job cards, quotations, invoices and quick invoices with YOUR garage name and logo, plus one-tap ordering of brake disc resurfacing (with pickup), wheel straightening and alignment referrals.\n\nOpen this link on your phone, then tap Setup → My Business:\n${link}\n\nRobotik Fix, 142 Lekki-Epe Expressway, Ikate · 0803 251 6258`;
     h += wrap('INVITE A PARTNER GARAGE', `<p class="rf-note">Send this link to garages that give you work. They open it, enter their garage details once, and can install it like an app. Their records stay on their own phone; only orders they send reach you.</p><div class="field"><input readonly value="${esc(link)}" onclick="this.select()"></div>
-      <div class="rf-tools"><button class="rf-btn wa big" id="pInvWa">💬 Send invite on WhatsApp</button><button class="rf-btn grey big" id="pInvCopy">Copy link</button></div><div class="field"><label>Invite message</label><textarea id="pInvMsg" rows="8">${esc(msg)}</textarea></div>`, true);
+      <div class="rf-tools"><button class="rf-btn wa big" id="pInvWa">💬 Send invite on WhatsApp</button><button class="rf-btn grey big" id="pInvCopy">Copy link</button></div><div class="field"><label for="pInvMsg">Invite message</label><textarea id="pInvMsg" rows="8">${esc(msg)}</textarea></div>`, true);
   }
   v.innerHTML = h;
   bind(v, '[data-pf]', 'click', el => { pFilter = el.dataset.pf; renderPartners(true); });
@@ -3047,7 +3047,7 @@ function comeSeg(box){
   /* under warranty now */
   const wd = warrantyDays(), live = Store.list('doc').filter(d => isInv(d) && d.date && d.date >= addDays(today(), -wd)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   h += `<h3 style="font-size:12.5px;color:#1F3864;margin-top:14px">Under warranty now (${live.length})</h3>` + (live.slice(0, 40).map(d => `<div class="rf-row"><div class="t"><span>${esc(d.docNo)} · ${esc(d.vehReg || '')}</span><span class="rf-badge blue">until ${esc(fmtDate(addDays(d.date, wd)))}</span></div><div class="m">${esc(d.custName || '')} · ${esc(fmtDate(d.date))}</div></div>`).join('') || '<div class="rf-empty">None.</div>');
-  h += `<div class="need-admin" style="margin-top:12px"><h3 style="font-size:12.5px;color:#1F3864">Warranty terms</h3><div class="grid2"><div class="field"><label>Workmanship warranty (days)</label><input id="wsWd" type="number" value="${esc(wd)}"></div><div class="field"><label>…or kilometres</label><input id="wsWk" type="number" value="${warrantyKm()}"></div></div><label class="chk"><input type="checkbox" id="wsWp" style="width:auto"${wsSet('warrantyPrint', true) !== false ? ' checked' : ''}> Print the warranty line on invoices</label><div class="rf-tools"><button class="rf-btn" id="wsWSave">Save warranty terms</button></div></div>`;
+  h += `<div class="need-admin" style="margin-top:12px"><h3 style="font-size:12.5px;color:#1F3864">Warranty terms</h3><div class="grid2"><div class="field"><label for="wsWd">Workmanship warranty (days)</label><input id="wsWd" type="number" value="${esc(wd)}"></div><div class="field"><label for="wsWk">…or kilometres</label><input id="wsWk" type="number" value="${warrantyKm()}"></div></div><label class="chk"><input type="checkbox" id="wsWp" style="width:auto"${wsSet('warrantyPrint', true) !== false ? ' checked' : ''}> Print the warranty line on invoices</label><div class="rf-tools"><button class="rf-btn" id="wsWSave">Save warranty terms</button></div></div>`;
   box.innerHTML = wrap('WARRANTY &amp; COMEBACKS', h, true);
   $('wsCbAdd').onclick = () => { formModal('Comeback — which vehicle?', [{k:'vehReg', label:'Reg. number', req:true}], {}, v => { setTimeout(() => editComeback(null, {vehReg:v.vehReg}), 50); }); };
   bind(box, '[data-cb]', 'click', el => editComeback(el.dataset.cb));
@@ -3089,7 +3089,7 @@ function towSeg(box){
   const row = x => `<div class="rf-row"><div class="t"><span>${esc(x.vehReg || x.vehicle || 'Vehicle')} · ${esc(x.custName || '')}</span><span class="rf-badge ${x.status === 'Done' ? 'green' : x.status === 'Cancelled' ? '' : 'amber'}">${esc(x.status)}</span></div><div class="m">${esc(fmtDate(x.date))} ${esc(x.time || '')} · ${esc(x.from)} → ${esc(x.to)}${x.km ? ' · ' + N(x.km) + ' km' : ''}</div><div class="m">${money(x.price)}<span class="need-cashier"> · cost ${money(x.cost)}</span> · ${esc(x.by || '')} ${esc(x.driver || '')}${x.docNo ? ' · on ' + esc(x.docNo) : ''}</div><div class="acts"><button class="rf-btn grey" data-tw="${esc(x.id)}">Edit</button>${x.driverPhone ? `<button class="rf-btn wa" data-twd="${esc(x.id)}">💬 Driver</button>` : ''}${x.phone ? `<button class="rf-btn wa" data-twc="${esc(x.id)}">💬 Customer</button>` : ''}${x.docId ? `<button class="rf-btn grey" data-od="${esc(x.docId)}">Open job</button>` : `<button class="rf-btn" data-twj="${esc(x.id)}">＋ Job card</button><button class="rf-btn grey" data-twa="${esc(x.id)}">Add to open document</button>`}</div></div>`;
   h += '<h3 style="font-size:12.5px;color:#1F3864">Active</h3>' + (live.map(row).join('') || '<div class="rf-empty">No active towing jobs.</div>');
   h += '<h3 style="font-size:12.5px;color:#1F3864;margin-top:12px">This period</h3>' + (per.filter(x => !live.includes(x)).map(row).join('') || '<div class="rf-empty">None.</div>');
-  h += `<div class="need-admin" style="margin-top:12px"><h3 style="font-size:12.5px;color:#1F3864">Towing price</h3><div class="grid2"><div class="field"><label>Call-out / base charge (₦)</label><input id="wsTb" type="number" value="${N(wsSet('towBase', 15000))}"></div><div class="field"><label>Per km (₦)</label><input id="wsTk" type="number" value="${N(wsSet('towPerKm', 500))}"></div></div><div class="rf-tools"><button class="rf-btn" id="wsTSave">Save towing price</button></div></div>`;
+  h += `<div class="need-admin" style="margin-top:12px"><h3 style="font-size:12.5px;color:#1F3864">Towing price</h3><div class="grid2"><div class="field"><label for="wsTb">Call-out / base charge (₦)</label><input id="wsTb" type="number" value="${N(wsSet('towBase', 15000))}"></div><div class="field"><label for="wsTk">Per km (₦)</label><input id="wsTk" type="number" value="${N(wsSet('towPerKm', 500))}"></div></div><div class="rf-tools"><button class="rf-btn" id="wsTSave">Save towing price</button></div></div>`;
   box.innerHTML = wrap('TOWING', h, true);
   $('wsTowAdd').onclick = () => editTow();
   bind(box, '[data-tw]', 'click', el => editTow(el.dataset.tw));
@@ -3565,7 +3565,7 @@ function renderHome(){
   v.innerHTML = `<div class="rf-home-hd">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<div><div class="n">${esc(co.name || brandVals().bizFull)}</div><div class="s">${esc(myName() || (mode === 'cloud' ? '' : 'Owner'))}${mode === 'cloud' && me ? ' · ' + esc(myRole()) : ''}</div></div>${landingCompanies().length > 1 ? `<button id="rfHomeSwitch">${svgI('swap', 2)} Switch</button>` : ''}</div>
     <div class="rf-chips">${HOME_GROUPS.map(([k, l, cls]) => `<button class="${k === homeGroup ? 'on ' : ''}${cls || ''}" data-hg="${k}">${l}</button>`).join('')}</div>
     ${body}
-    <div class="rf-stats"><div data-hs="today">${svgI('down')}Jobs today<b>${st.today}</b></div><div data-hs="open" style="color:#ca8a04">${svgI('clock')}Open jobs<b>${st.open}</b></div><div data-hs="inv" style="color:#059669">${svgI('done')}Invoiced (month)<b>${st.invN}</b></div><div class="due need-cashier" data-hs="due">${svgI('owed')}Due<b>${money(st.due)}</b></div></div>
+    <div class="rf-stats"><div data-hs="today">${svgI('down')}Jobs today<b>${st.today}</b></div><div data-hs="open" style="color:#8a5a00">${svgI('clock')}Open jobs<b>${st.open}</b></div><div data-hs="inv" style="color:#04714f">${svgI('done')}Invoiced (month)<b>${st.invN}</b></div><div class="due need-cashier" data-hs="due">${svgI('owed')}Due<b>${money(st.due)}</b></div></div>
     <button class="rf-fab" id="rfHomeFab" title="New job card">${svgI('plus', 2.4)}</button>`;
   bind(v, '[data-ht]', 'click', el => { const x = tiles[N(el.dataset.ht)]; try{ x.go(); }catch(e){ toast(e.message, true); } });
   bind(v, '[data-hg]', 'click', el => { homeGroup = el.dataset.hg; renderHome(); });
@@ -3708,10 +3708,10 @@ function renderJobTrack(force){
   const isOpen = document.activeElement && box.contains(document.activeElement); if(isOpen && !force) return;
   box.innerHTML = `<h2>JOB STATUS ${root !== id && d.docNo ? '<span class="rf-note" style="font-weight:normal">(job ' + esc(d.docNo) + ')</span>' : ''}</h2>
     <div class="rf-stagebar">${JOB_STAGES.map((s, i) => `<button class="${s === t.stage ? 'on' : JOB_STAGES.indexOf(t.stage) > i ? 'done' : ''}" data-stg="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-    <div class="grid2"><div class="field"><label>Technician</label><input id="jtTech" list="rfWorkerList" value="${esc(t.tech || $('jcTech').value || '')}" placeholder="Who is doing the job"></div>
-    <div class="field"><label>Promised ready (date)</label><input id="jtDue" type="date" value="${esc(t.promised || '')}"></div></div>
-    <div class="grid2"><div class="field"><label>Customer approval</label><select id="jtAppr">${['Not needed', 'Pending', 'Approved', 'Declined'].map(x => `<option${x === (t.approval || 'Not needed') ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-    <div class="field"><label>Approved by / how</label><input id="jtAppBy" value="${esc(t.approvedBy || '')}" placeholder="e.g. Mr Ade on WhatsApp"></div></div>
+    <div class="grid2"><div class="field"><label for="jtTech">Technician</label><input id="jtTech" list="rfWorkerList" value="${esc(t.tech || $('jcTech').value || '')}" placeholder="Who is doing the job"></div>
+    <div class="field"><label for="jtDue">Promised ready (date)</label><input id="jtDue" type="date" value="${esc(t.promised || '')}"></div></div>
+    <div class="grid2"><div class="field"><label for="jtAppr">Customer approval</label><select id="jtAppr">${['Not needed', 'Pending', 'Approved', 'Declined'].map(x => `<option${x === (t.approval || 'Not needed') ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+    <div class="field"><label for="jtAppBy">Approved by / how</label><input id="jtAppBy" value="${esc(t.approvedBy || '')}" placeholder="e.g. Mr Ade on WhatsApp"></div></div>
     ${t.promised && t.stage !== 'Delivered' && t.promised < today() ? `<div class="banner" style="background:#fdecea;border-color:#e6b0aa">⏰ Promised for ${esc(fmtDate(t.promised))} — overdue.</div>` : ''}
     <div class="rf-tools"><button class="rf-btn wa" id="jtAsk">💬 Ask for approval</button><button class="rf-btn wa" id="jtReady">💬 Ready for pickup</button></div>
     ${(t.history || []).length ? `<div class="rf-note">${(t.history || []).slice(-4).reverse().map(x => esc(fmtDate(x.at)) + ' ' + esc(new Date(x.at).toLocaleTimeString('en-NG', {hour:'2-digit', minute:'2-digit'})) + ' · ' + esc(x.by) + ' — ' + esc(x.what)).join('<br>')}</div>` : ''}`;
@@ -4172,7 +4172,7 @@ function reminderQueue(){
   const show = () => {
     if(i >= due.length){ closeModal(); toast('All ' + due.length + ' reminders done.'); return; }
     const r = due[i];
-    const box = modal(`<h3>Reminder ${i + 1} of ${due.length}</h3><div class="rf-row"><div class="t"><span>${esc(r.custName || '')}</span><span>${esc(fmtDate(r.dueDate))}</span></div><div class="m">${esc(r.service)} · ${esc([r.vehicle, r.vehReg].filter(Boolean).join(' '))} · ${esc(r.phone)}</div></div><div class="btns"><button id="rqSkip" style="background:#eee">Skip</button><button id="rqGo" style="background:#25D366;color:#fff">💬 Send on WhatsApp</button></div><p class="rf-note">After sending, come back to this app and the next customer is ready.</p>`);
+    const box = modal(`<h3>Reminder ${i + 1} of ${due.length}</h3><div class="rf-row"><div class="t"><span>${esc(r.custName || '')}</span><span>${esc(fmtDate(r.dueDate))}</span></div><div class="m">${esc(r.service)} · ${esc([r.vehicle, r.vehReg].filter(Boolean).join(' '))} · ${esc(r.phone)}</div></div><div class="btns"><button id="rqSkip" style="background:#eee">Skip</button><button id="rqGo" style="background:#0B7468;color:#fff">💬 Send on WhatsApp</button></div><p class="rf-note">After sending, come back to this app and the next customer is ready.</p>`);
     box.querySelector('#rqSkip').onclick = () => { i++; show(); };
     box.querySelector('#rqGo').onclick = () => {
       const when = r.dueDate < today() ? ' (it was due on ' + fmtDate(r.dueDate) + ')' : ' on ' + fmtDate(r.dueDate);
@@ -4221,8 +4221,8 @@ function renderPlugins(){
   h += wrap('🔗 CUSTOMER APPROVAL LINKS', `<p>${st(true, 'built in')} ${cloud ? '<span id="plApSt"></span>' : ''}</p><p class="rf-note">On a quotation or job card: Job Status → <b>Send approval link</b>. The customer opens a page with your logo and the full quotation, types their name, signs with a finger and taps <b>Approve</b> or <b>Decline</b>. ${cloud ? 'The answer, time and signature are saved in the team database and the job moves to “Approved” on every phone by itself.' : 'Without the team database the answer comes back to you on WhatsApp.'}</p>${cloud ? '<p class="rf-note">Setup: run <b>plugins-update.sql</b> once in Supabase → SQL Editor, and upload <b>approve.html</b> to the same GitHub folder as the app.</p>' : ''}`, true);
   // reminders
   const rr = remRules(), last = logs.filter(l => l.type === 'reminder').slice(0, 15);
-  h += wrap('🔔 AUTOMATIC SERVICE REMINDERS', `<div class="grid2"><div class="field"><label>Send automatically by</label><select id="plRm"${can('admin') ? '' : ' disabled'}>${[['off', 'Off — I send them from the app'], ['whatsapp', 'WhatsApp Business (Supabase)'], ['sms', 'SMS — Termii (Supabase)'], ['whatsapp_sms', 'WhatsApp, then SMS if it fails']].map(([k, l]) => `<option value="${k}"${k === (s.autoRemMode || 'off') ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="field"><label>Send this many days before the due date</label><input id="plRd" type="number" value="${N(s.autoRemDaysBefore == null ? 3 : s.autoRemDaysBefore)}"${can('admin') ? '' : ' disabled'}></div></div>
+  h += wrap('🔔 AUTOMATIC SERVICE REMINDERS', `<div class="grid2"><div class="field"><label for="plRm">Send automatically by</label><select id="plRm"${can('admin') ? '' : ' disabled'}>${[['off', 'Off — I send them from the app'], ['whatsapp', 'WhatsApp Business (Supabase)'], ['sms', 'SMS — Termii (Supabase)'], ['whatsapp_sms', 'WhatsApp, then SMS if it fails']].map(([k, l]) => `<option value="${k}"${k === (s.autoRemMode || 'off') ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field"><label for="plRd">Send this many days before the due date</label><input id="plRd" type="number" value="${N(s.autoRemDaysBefore == null ? 3 : s.autoRemDaysBefore)}"${can('admin') ? '' : ' disabled'}></div></div>
     <h3 style="font-size:12.5px;color:#1F3864">Reminder rules (days after the job; 0 = off)</h3><p class="rf-note">Jobs in your labour price guide with their own reminder period use that period instead.</p>
     <table class="rf-table">${REM_RULES.map(([k, l, svc]) => `<tr><td>${esc(l)}<div class="rf-note" style="margin:0">→ “${esc(svc)}”</div></td><td class="n" style="width:90px"><input data-rr="${esc(k)}" type="number" value="${esc(rr[k])}" style="width:80px"${can('admin') ? '' : ' disabled'}></td></tr>`).join('')}</table>
     <div class="rf-tools">${can('admin') ? '<button class="rf-btn" id="plRSave">Save reminder settings</button>' : ''}<button class="rf-btn wa" id="plQueue">💬 Send all due, one by one (free)</button>${cloud ? '<button class="rf-btn green" id="plSendNow">⚡ Send due reminders now (Supabase)</button>' : ''}</div>
@@ -4491,10 +4491,10 @@ function renderAcct(){
   const [f, t] = acRange(), J = journal(f, t), TB = trialBalance(J), dr = r2(sumBy(J, l => l.dr)), cr = r2(sumBy(J, l => l.cr)), invs = invoicesIn(f, t);
   const coName = acCo === 'all' ? 'all companies' : (COMPANIES[N(acCo)] || {}).name;
   let h = `<p class="rf-note">Send your figures to your accounting software or accountant without retyping. Pick the software, company and period, then download the files and import them (each package has an “Import” option for each file).</p>
-    <div class="grid2"><div class="field"><label>Accounting software</label><select id="acS">${ACCT_SOFT.map(([k, l]) => `<option value="${k}"${k === acSoft ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="field"><label>Company (separate books for each)</label><select id="acC">${COMPANIES.map((c, i) => `<option value="${i}"${String(i) === acCo ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="all"${acCo === 'all' ? ' selected' : ''}>Both companies together</option></select></div></div>
-    <div class="grid2"><div class="field"><label>From</label><input type="date" id="acF" value="${esc(f)}"></div><div class="field"><label>To</label><input type="date" id="acT" value="${esc(t)}"></div></div>
-    <div class="grid2"><div class="field"><label>Date format in the files</label><select id="acD">${[['dmy', 'DD/MM/YYYY (Nigeria)'], ['iso', 'YYYY-MM-DD'], ['mdy', 'MM/DD/YYYY (US)']].map(([k, l]) => `<option value="${k}"${k === acDf ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label class="chk" style="margin-top:24px"><input type="checkbox" id="acDp" style="width:auto"${acDep ? ' checked' : ''}> Include depreciation of tools &amp; equipment</label></div></div>
+    <div class="grid2"><div class="field"><label for="acS">Accounting software</label><select id="acS">${ACCT_SOFT.map(([k, l]) => `<option value="${k}"${k === acSoft ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field"><label for="acC">Company (separate books for each)</label><select id="acC">${COMPANIES.map((c, i) => `<option value="${i}"${String(i) === acCo ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="all"${acCo === 'all' ? ' selected' : ''}>Both companies together</option></select></div></div>
+    <div class="grid2"><div class="field"><label for="acF">From</label><input type="date" id="acF" value="${esc(f)}"></div><div class="field"><label for="acT">To</label><input type="date" id="acT" value="${esc(t)}"></div></div>
+    <div class="grid2"><div class="field"><label for="acD">Date format in the files</label><select id="acD">${[['dmy', 'DD/MM/YYYY (Nigeria)'], ['iso', 'YYYY-MM-DD'], ['mdy', 'MM/DD/YYYY (US)']].map(([k, l]) => `<option value="${k}"${k === acDf ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label class="chk" style="margin-top:24px"><input type="checkbox" id="acDp" style="width:auto"${acDep ? ' checked' : ''}> Include depreciation of tools &amp; equipment</label></div></div>
     <div class="rf-kpis"><div class="rf-kpi"><div class="l">Invoices</div><div class="v">${invs.length}</div></div><div class="rf-kpi"><div class="l">Journal lines</div><div class="v">${J.length}</div></div><div class="rf-kpi"><div class="l">Debits = credits</div><div class="v ${Math.abs(dr - cr) < 0.02 ? 'pos' : 'neg'}" style="font-size:14px">${money(dr)}${Math.abs(dr - cr) < 0.02 ? ' ✓' : ' ≠ ' + money(cr)}</div></div></div>
     <h3 style="font-size:12.5px;color:#1F3864">Download for ${esc((ACCT_SOFT.find(x => x[0] === acSoft) || [])[1])} — ${esc(coName)}</h3>
     <div class="rf-tools"><button class="rf-btn" data-ax="invoices">⬇ Sales invoices</button><button class="rf-btn" data-ax="journal">⬇ Journal (everything, double-entry)</button><button class="rf-btn grey" data-ax="bank">⬇ Bank &amp; cash statements</button><button class="rf-btn grey" data-ax="coa">⬇ Chart of accounts</button><button class="rf-btn grey" data-ax="vat">⬇ VAT schedule (FIRS)</button><button class="rf-btn grey" data-ax="tb">⬇ Trial balance</button><button class="rf-btn grey" data-ax="cust">⬇ Customers</button></div>
@@ -4552,7 +4552,7 @@ async function setAtt(key, arr, prevCount){
 }
 const readAsDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 function openAttachment(a){
-  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
+  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" alt="Photo" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
   fetch(a.dataUrl).then(r => r.blob()).then(b => { const u = URL.createObjectURL(b), w = window.open(u, '_blank'); if(!w){ const x = document.createElement('a'); x.href = u; x.download = a.name || 'report'; x.click(); } });
 }
 
@@ -4839,7 +4839,7 @@ function printDiag(d){
     ${d.symptoms ? '<h3>Complaint</h3><p>' + esc(d.symptoms) + '</p>' : ''}<h3>Trouble codes</h3><table><tr><th>Code</th><th>Status</th><th>Meaning</th></tr>${(d.codes || []).map(c => `<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.status)}</td><td>${esc(c.desc || (dtcInfo(c.code) || {}).desc || '')}</td></tr>`).join('') || '<tr><td colspan=3>No codes stored.</td></tr>'}</table>
     ${d.scan ? `<p class="rf-note">OBD-II scan ${esc(fmtDate(d.scan.at))}: check-engine light ${d.scan.mil ? 'ON' : 'off'}${d.scan.volts ? ', battery ' + d.scan.volts + ' V' : ''}${d.scan.coolant != null ? ', coolant ' + d.scan.coolant + '°C' : ''}</p>` : ''}
     ${d.findings ? '<h3>Findings</h3><p>' + esc(d.findings) + '</p>' : ''}${d.resolution ? '<h3>Work done / recommendation</h3><p>' + esc(d.resolution) + '</p>' : ''}
-    ${imgs.map(f => `<img src="${esc(f.dataUrl)}" style="max-width:100%;margin:6px 0;border:1px solid #ddd">`).join('')}<p style="margin-top:30px">Technician: ____________________ &nbsp; Customer: ____________________</p>`);
+    ${imgs.map(f => `<img src="${esc(f.dataUrl)}" alt="Attached photo" style="max-width:100%;margin:6px 0;border:1px solid #ddd">`).join('')}<p style="margin-top:30px">Technician: ____________________ &nbsp; Customer: ____________________</p>`);
 }
 /* OBD dialog */
 function obdDialog(onDone){
@@ -4872,7 +4872,7 @@ function bindScan(v){ $('scGo').onclick = () => obdDialog(res => { openDiag(null
 function codesHtml(){
   const codes = codesIn(lookupCodes), v = lookupVeh || {};
   let h = `<div class="rf-tools"><input id="lkIn" placeholder="Trouble code(s), e.g. P0420 P0171 U0100" value="${esc(lookupCodes)}" style="flex:1"><button class="rf-btn" id="lkGo">Look up</button></div>
-    <div class="grid2"><div class="field"><label>Vehicle (optional — for better search results)</label><select id="lkVeh"><option value="">Any vehicle</option>${Store.list('vehspec').map(s => `<option value="${esc(s.id)}"${s.id === v.id ? ' selected' : ''}>${esc([s.year, s.make, s.model].join(' '))}</option>`).join('')}</select></div></div>`;
+    <div class="grid2"><div class="field"><label for="lkVeh">Vehicle (optional — for better search results)</label><select id="lkVeh"><option value="">Any vehicle</option>${Store.list('vehspec').map(s => `<option value="${esc(s.id)}"${s.id === v.id ? ' selected' : ''}>${esc([s.year, s.make, s.model].join(' '))}</option>`).join('')}</select></div></div>`;
   h += codes.map(c => { const inf = dtcInfo(c), past = pastFixes(c); return `<div class="rf-row"><div class="t"><span>${esc(c)}</span><span class="rf-badge ${inf.maker ? 'amber' : 'blue'}">${inf.maker ? 'manufacturer-specific' : 'generic'}</span></div><div class="m"><b>${esc(inf.desc || (inf.maker ? 'Meaning depends on the make — see the manual / searches below.' : 'Not in the built-in list — see the searches below.'))}</b></div><div class="m">${esc(inf.system)}${inf.sub ? ' · ' + esc(inf.sub) : ''}</div><div class="acts">${dtcLinks(c, v).map(([l, u]) => `<a class="rf-btn grey" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>${past.length ? `<div class="m" style="background:#e8f8f1;border-radius:8px;padding:6px;margin-top:4px">✅ Fixed before: ${past.map(p => `<b>${esc([p.year, p.make, p.model].filter(Boolean).join(' '))}</b> (${esc(fmtDate(p.date))}) — ${esc(p.resolution)}`).join('<br>')}</div>` : ''}</div>`; }).join('') || '<p class="rf-note">How to read a code: the letter is the system (P engine/transmission, C chassis, B body, U network); a 0 or 2 after it (P0…, P2…, C0…, B0…, U0…) is a generic code with the same meaning on every car; 1 (P1…, C1…) is the car maker\'s own code — look it up in the manual for that vehicle.</p>';
   return wrap('TROUBLE CODE LOOKUP', h, true);
 }
@@ -4881,14 +4881,14 @@ function bindCodes(v){ const go = () => { lookupCodes = $('lkIn').value; renderT
 function fluidTable(f, max){ const rows = (f.rows || []).slice(0, max || 200); return `<div style="overflow-x:auto"><table class="rf-table">${(f.headers || []).length ? '<tr>' + f.headers.map(x => `<th>${esc(x)}</th>`).join('') + '</tr>' : ''}${rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('')}</table></div>${max && (f.rows || []).length > max ? '<p class="rf-note">…more in Technical Support → Fluid requirements.</p>' : ''}`; }
 function fluidsHtml(){
   const v = fluidVeh, lm = lemonFor(v), saved = specFor(v), cloud = mode === 'cloud';
-  let h = `<div class="grid2"><div class="field"><label>Make</label><input id="flMake" list="rfMakeList" value="${esc(v.make || '')}"></div><div class="field"><label>Year</label><input id="flYear" type="number" value="${esc(v.year || '')}" placeholder="e.g. 2012"></div></div>
+  let h = `<div class="grid2"><div class="field"><label for="flMake">Make</label><input id="flMake" list="rfMakeList" value="${esc(v.make || '')}"></div><div class="field"><label for="flYear">Year</label><input id="flYear" type="number" value="${esc(v.year || '')}" placeholder="e.g. 2012"></div></div>
     <div class="field"><label>Model / trim${fluidRes && fluidRes.models ? ' — choose' : ''}</label>${fluidRes && fluidRes.models ? `<select id="flModelSel"><option value="">— choose the model —</option>${fluidRes.models.map(m => `<option value="${esc(m.url)}"${m.url === v.lemonUrl ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : `<input id="flModel" value="${esc(v.model || '')}" placeholder="e.g. Camry LE">`}</div>
-    <div class="field"><label>LEMON model page link</label><input id="flUrl" value="${esc(v.lemonUrl || '')}" placeholder="Filled in when you choose the model, or paste it from the website"></div>
+    <div class="field"><label for="flUrl">LEMON model page link</label><input id="flUrl" value="${esc(v.lemonUrl || '')}" placeholder="Filled in when you choose the model, or paste it from the website"></div>
     <div class="rf-tools">${cloud ? '<button class="rf-btn" id="flModels">1. List models</button><button class="rf-btn green" id="flGet">2. Get fluid capacities</button>' : ''}${lm.year ? `<a class="rf-btn grey" href="${esc(lm.year)}" target="_blank" rel="noopener">Open ${esc(v.make)} ${esc(v.year)} on LEMON</a>` : ''}${lm.fluids ? `<a class="rf-btn grey" href="${esc(lm.fluids)}" target="_blank" rel="noopener">Fluids page</a>` : ''}</div>
     ${cloud ? '' : '<p class="rf-note">Open the make &amp; year on LEMON, tap your model, copy the page link from the browser and paste it above — the Fluids and DTC pages then open in one tap. (In-app tables need the team database and the tech-lookup plug-in.)</p>'}`;
   const show = fluidRes && fluidRes.fluids ? fluidRes.fluids : saved && saved.fluids;
   if(show && (show.rows || []).length) h += `<h3 style="font-size:12.5px;color:#1F3864">Fluid capacities — ${esc([v.year, v.make, v.model].filter(Boolean).join(' '))}${saved && !(fluidRes && fluidRes.fluids) ? ' (saved ' + esc(fmtDate(saved._at)) + ')' : ''}</h3>` + fluidTable(show) + `<p class="rf-note">From the manufacturer's service information via LEMON. Always confirm with the dipstick / level marks. ${show.url ? '<a href="' + esc(show.url) + '" target="_blank" rel="noopener">Source page</a>' : ''}</p>`;
-  h += `<div class="field"><label>Workshop notes for this vehicle (your own oil grade, filter part numbers…)</label><textarea id="flNotes" rows="2">${esc((saved && saved.notes) || '')}</textarea></div><div class="rf-tools"><button class="rf-btn" id="flSave">💾 Save to vehicle library</button></div>`;
+  h += `<div class="field"><label for="flNotes">Workshop notes for this vehicle (your own oil grade, filter part numbers…)</label><textarea id="flNotes" rows="2">${esc((saved && saved.notes) || '')}</textarea></div><div class="rf-tools"><button class="rf-btn" id="flSave">💾 Save to vehicle library</button></div>`;
   const lib = Store.list('vehspec').sort((a, b) => String(a.make + a.model).localeCompare(String(b.make + b.model)));
   h += `<h3 style="font-size:12.5px;color:#1F3864;margin-top:12px">Vehicle library (${lib.length})</h3>` + (lib.map(s => `<div class="rf-row" data-vs="${esc(s.id)}" style="cursor:pointer"><div class="t"><span>${esc([s.year, s.make, s.model].join(' '))}</span><span class="rf-note">${s.fluids && s.fluids.rows ? s.fluids.rows.length + ' fluids' : ''}</span></div>${s.notes ? `<div class="m">${esc(s.notes)}</div>` : ''}</div>`).join('') || '<div class="rf-empty">Saved vehicles appear here so the next job on the same model is instant.</div>');
   return wrap('FLUID REQUIREMENTS', h, true);
@@ -5159,7 +5159,7 @@ let pendingReception = null;
 function receptionModal(onOk){
   const box = modal(`<h3>🚗 Vehicle reception checklist</h3><p class="rf-note">Required before a job card is saved. Tick each item with the customer present.</p>
     ${RECEPTION_CHECKS.map((c, i) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" class="rcp" data-i="${i}" style="width:auto;margin-top:3px"> <span>${esc(c)}</span></label>`).join('')}
-    <div class="field"><label>Received by</label><input id="rcpBy" value="${esc(myName() || '')}"></div>
+    <div class="field"><label for="rcpBy">Received by</label><input id="rcpBy" value="${esc(myName() || '')}"></div>
     <div class="rf-tools"><button class="rf-btn green big" id="rcpOk">Confirm & save job card</button><button class="rf-btn grey" id="rcpX">Cancel</button></div>`);
   box.querySelector('#rcpX').onclick = closeModal;
   box.querySelector('#rcpOk').onclick = () => { const all = [...box.querySelectorAll('.rcp')]; if(all.some(x => !x.checked)){ toast('Tick every item on the checklist first.', true); return; }
@@ -5196,8 +5196,8 @@ function qcModal(rootId, cur, onOk){
   const tech = cur.tech || (Store.get('doc', rootId) || {}).jcTech || '';
   const box = modal(`<h3>✅ Quality-control sign-off</h3><p class="rf-note">Required before the vehicle is marked ready or delivered. Job owner: <b>${esc(tech || 'not set')}</b>.</p>
     ${QC_CHECKS.map((c, i) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" class="qcc" data-i="${i}" style="width:auto;margin-top:3px"> <span>${esc(c)}</span></label>`).join('')}
-    <div class="grid2"><div class="field"><label>Final odometer (km)</label><input id="qcKm" type="number"></div><div class="field"><label>Checked by</label><input id="qcBy" value="${esc(myName() || '')}"></div></div>
-    <div class="field"><label>Notes</label><input id="qcNote" placeholder="Anything the customer should know"></div>
+    <div class="grid2"><div class="field"><label for="qcKm">Final odometer (km)</label><input id="qcKm" type="number"></div><div class="field"><label for="qcBy">Checked by</label><input id="qcBy" value="${esc(myName() || '')}"></div></div>
+    <div class="field"><label for="qcNote">Notes</label><input id="qcNote" placeholder="Anything the customer should know"></div>
     <div class="rf-tools"><button class="rf-btn green big" id="qcOk">Pass — sign off</button><button class="rf-btn red" id="qcFail">Fail — back to work</button><button class="rf-btn grey" id="qcX">Cancel</button></div>`);
   box.querySelector('#qcX').onclick = closeModal;
   box.querySelector('#qcFail').onclick = () => { closeModal(); onOk(null); };
@@ -5283,8 +5283,8 @@ listeners.push(kinds => { if(EDITION !== 'robotik' || mode !== 'cloud' || !can('
   clearTimeout(window.__rfPoSync); window.__rfPoSync = setTimeout(() => { (pOrders || []).filter(o => o.invoice_no).forEach(o => { const d = Store.list('doc').find(x => x.partnerOrderId === o.id && x.docNo === o.invoice_no); if(d && (N(o.invoice_paid) !== paidOf(d) || N(o.invoice_total) !== N(d.grand))) linkPartnerInvoice(d); }); }, 2500); });
 function pickupModal(o){
   const box = modal(`<h3>📅 Schedule pickup — ${esc(o.track_no || '')} ${esc(o.garage)}</h3>
-    <div class="grid2"><div class="field"><label>Date</label><input id="puD" type="date" value="${esc((o.pickup_at || '').slice(0, 10) || today())}"></div><div class="field"><label>Time</label><input id="puT" type="time" value="${esc(o.pickup_at ? new Date(o.pickup_at).toTimeString().slice(0, 5) : '10:00')}"></div></div>
-    <div class="field"><label>Note for the garage (driver, window)</label><input id="puN" value="${esc(o.pickup_note || '')}" placeholder="e.g. Driver Sunday, 10am–12pm"></div>
+    <div class="grid2"><div class="field"><label for="puD">Date</label><input id="puD" type="date" value="${esc((o.pickup_at || '').slice(0, 10) || today())}"></div><div class="field"><label for="puT">Time</label><input id="puT" type="time" value="${esc(o.pickup_at ? new Date(o.pickup_at).toTimeString().slice(0, 5) : '10:00')}"></div></div>
+    <div class="field"><label for="puN">Note for the garage (driver, window)</label><input id="puN" value="${esc(o.pickup_note || '')}" placeholder="e.g. Driver Sunday, 10am–12pm"></div>
     <div class="rf-tools"><button class="rf-btn green" id="puOk">Save & tell the garage</button><button class="rf-btn grey" id="puX">Cancel</button></div>`);
   box.querySelector('#puX').onclick = closeModal;
   box.querySelector('#puOk').onclick = async () => { const at = new Date(box.querySelector('#puD').value + 'T' + (box.querySelector('#puT').value || '10:00')); const note = box.querySelector('#puN').value.trim();
@@ -5295,11 +5295,11 @@ function pickupModal(o){
 function collectModal(o){
   let photo = '';
   const box = modal(`<h3>📸 Collection evidence — ${esc(o.track_no || '')} ${esc(o.garage)}</h3><p class="rf-note">Record what was handed over, by whom, with a photo of the items.</p>
-    <div class="grid2"><div class="field"><label>Handed over by (garage staff)</label><input id="ceBy"></div><div class="field"><label>Number of items</label><input id="ceN" type="number" min="1" value="${esc((o.data || {}).qty || 1)}"></div></div>
-    <div class="field"><label>Photo</label><input id="ceP" type="file" accept="image/*" capture="environment"></div><div id="ceImg"></div>
+    <div class="grid2"><div class="field"><label for="ceBy">Handed over by (garage staff)</label><input id="ceBy"></div><div class="field"><label for="ceN">Number of items</label><input id="ceN" type="number" min="1" value="${esc((o.data || {}).qty || 1)}"></div></div>
+    <div class="field"><label for="ceP">Photo</label><input id="ceP" type="file" accept="image/*" capture="environment"></div><div id="ceImg"></div>
     <div class="rf-tools"><button class="rf-btn green" id="ceOk">Save — picked up</button><button class="rf-btn grey" id="ceX">Cancel</button></div>`);
   box.querySelector('#ceX').onclick = closeModal;
-  box.querySelector('#ceP').onchange = async e => { const f = e.target.files[0]; if(!f) return; try{ photo = await resizeImage(f, 900); box.querySelector('#ceImg').innerHTML = `<img src="${photo}" style="max-width:100%;max-height:180px;border-radius:6px">`; }catch(er){ toast('Could not read that photo.', true); } };
+  box.querySelector('#ceP').onchange = async e => { const f = e.target.files[0]; if(!f) return; try{ photo = await resizeImage(f, 900); box.querySelector('#ceImg').innerHTML = `<img src="${photo}" alt="Photo at collection" style="max-width:100%;max-height:180px;border-radius:6px">`; }catch(er){ toast('Could not read that photo.', true); } };
   box.querySelector('#ceOk').onclick = async () => { const by = box.querySelector('#ceBy').value.trim(), n = N(box.querySelector('#ceN').value);
     if(!by){ toast('Enter who handed the items over.', true); return; } if(!photo && !(await askConfirm('No photo — save without evidence photo?'))) return;
     try{ await Cloud.rest('PATCH', 'rf_partner_orders?id=eq.' + encodeURIComponent(o.id), {status:'picked up', collected_at:nowIso(), collected_from:by, collected_items:n || null, collection_photo:photo || null, handled_by:myName(), updated_at:nowIso()}, 'return=minimal'); closeModal(); toast('Collection recorded.'); rerenderPo(true); }
@@ -5319,7 +5319,7 @@ function decoratePoRows(v){ {
       if(o.collection_photo && acts) acts.insertAdjacentHTML('beforeend', `<button class="rf-btn grey" data-pph="${esc(o.id)}">View photo</button>`); });
     bind(v, '[data-pup]', 'click', el => pickupModal(pOrders.find(x => x.id === el.dataset.pup)));
     bind(v, '[data-pce]', 'click', el => collectModal(pOrders.find(x => x.id === el.dataset.pce)));
-    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
     bind(v, '[data-pret]', 'click', async el => { const o = pOrders.find(x => x.id === el.dataset.pret); try{ await Cloud.rest('PATCH', 'rf_partner_orders?id=eq.' + encodeURIComponent(o.id), {returned_at:nowIso(), status:'done', handled_by:myName(), updated_at:nowIso()}, 'return=minimal'); toast('Marked returned to the garage.'); rerenderPo(true); }catch(e){ toast(e.message, true); } });
   }
 }
@@ -5434,10 +5434,10 @@ function decodeVin(vin){ vin = String(vin || '').toUpperCase().replace(/[^A-HJ-N
 if(typeof fluidsHtml === 'function'){
   const prevFluidsHtml51 = fluidsHtml;
   fluidsHtml = function(){ let h = prevFluidsHtml51.apply(this, arguments); const v = fluidVeh, saved = specFor(v) || {};
-    const extra = `<div class="grid2"><div class="field"><label>VIN (optional — fills make &amp; year)</label><input id="flVin" value="${esc(v.vin || '')}" placeholder="17 characters" maxlength="17" style="text-transform:uppercase"></div><div class="field"><label>Engine code</label><input id="flEngine" value="${esc(v.engine || saved.engine || '')}" placeholder="e.g. 2AR-FE, 1GR-FE, G4KE"></div></div>
+    const extra = `<div class="grid2"><div class="field"><label for="flVin">VIN (optional — fills make &amp; year)</label><input id="flVin" value="${esc(v.vin || '')}" placeholder="17 characters" maxlength="17" style="text-transform:uppercase"></div><div class="field"><label for="flEngine">Engine code</label><input id="flEngine" value="${esc(v.engine || saved.engine || '')}" placeholder="e.g. 2AR-FE, 1GR-FE, G4KE"></div></div>
       ${v.vinInfo ? `<p class="rf-note">VIN: ${esc(v.vinInfo.make || 'make not recognised')} · model year ${esc(v.vinInfo.year || '?')} · engine character (8th) <b>${esc(v.vinInfo.engineChar)}</b> — confirm the engine code on the engine plate or under-bonnet label.</p>` : ''}
       ${!(v.engine || saved.engine) && (v.make || v.model) ? '<div class="banner">⚠ Capacities often differ by engine. Enter the engine code (from the VIN or the engine plate) before using these figures.</div>' : ''}
-      <div class="field"><label>Source of these figures (manual, page, link)</label><input id="flSource" value="${esc(saved.source || (saved.fluids && saved.fluids.url) || '')}" placeholder="e.g. Toyota repair manual RM1234 p.12, or the LEMON link"></div>`;
+      <div class="field"><label for="flSource">Source of these figures (manual, page, link)</label><input id="flSource" value="${esc(saved.source || (saved.fluids && saved.fluids.url) || '')}" placeholder="e.g. Toyota repair manual RM1234 p.12, or the LEMON link"></div>`;
     return h.replace('<div class="field"><label>Workshop notes', extra + '<div class="field"><label>Workshop notes'); };
   const prevBindFluids51 = bindFluids;
   bindFluids = function(v){ prevBindFluids51.apply(this, arguments);
@@ -5502,13 +5502,13 @@ function adPreview(a){
 function adEditor(a, done){
   a = Object.assign({title:'', body:'', price:'', cta:'', link:'', starts:today(), ends:addDays(today(), 14), priority:0, audience:'all', active:true, image:''}, a || {});
   const box = modal(`<h3>📣 ${a.id ? 'Edit advert' : 'New advert for partner garages'}</h3>
-    <div class="field"><label>Title * (shown in the box)</label><input id="adT" maxlength="80" value="${esc(a.title)}" placeholder="e.g. 20% off brake disc skimming this week"></div>
-    <div class="field"><label>Details</label><textarea id="adB" maxlength="600" rows="3" placeholder="What it is, who it is for, conditions">${esc(a.body || '')}</textarea></div>
-    <div class="grid2"><div class="field"><label>Price / offer tag</label><input id="adP" maxlength="40" value="${esc(a.price || '')}" placeholder="e.g. ₦6,500 per disc"></div><div class="field"><label>Button text</label><input id="adC" maxlength="30" value="${esc(a.cta || '')}" placeholder="I'm interested"></div></div>
-    <div class="field"><label>Web link (optional, must start with https://)</label><input id="adL" value="${esc(a.link || '')}" placeholder="https://…"></div>
-    <div class="grid2"><div class="field"><label>Starts</label><input id="adS" type="date" value="${esc(a.starts)}"></div><div class="field"><label>Ends (empty = no end)</label><input id="adE" type="date" value="${esc(a.ends || '')}"></div></div>
-    <div class="grid2"><div class="field"><label>Show to</label><select id="adA"><option value="all"${a.audience === 'all' ? ' selected' : ''}>All partner garages</option><option value="verified"${a.audience === 'verified' ? ' selected' : ''}>Only garages with a partner code</option></select></div><div class="field"><label>Priority (higher shows first)</label><input id="adR" type="number" value="${esc(a.priority)}"></div></div>
-    <div class="field"><label>Picture (product photo or flyer)</label><input id="adI" type="file" accept="image/*"></div>
+    <div class="field"><label for="adT">Title * (shown in the box)</label><input id="adT" maxlength="80" value="${esc(a.title)}" placeholder="e.g. 20% off brake disc skimming this week"></div>
+    <div class="field"><label for="adB">Details</label><textarea id="adB" maxlength="600" rows="3" placeholder="What it is, who it is for, conditions">${esc(a.body || '')}</textarea></div>
+    <div class="grid2"><div class="field"><label for="adP">Price / offer tag</label><input id="adP" maxlength="40" value="${esc(a.price || '')}" placeholder="e.g. ₦6,500 per disc"></div><div class="field"><label for="adC">Button text</label><input id="adC" maxlength="30" value="${esc(a.cta || '')}" placeholder="I'm interested"></div></div>
+    <div class="field"><label for="adL">Web link (optional, must start with https://)</label><input id="adL" value="${esc(a.link || '')}" placeholder="https://…"></div>
+    <div class="grid2"><div class="field"><label for="adS">Starts</label><input id="adS" type="date" value="${esc(a.starts)}"></div><div class="field"><label for="adE">Ends (empty = no end)</label><input id="adE" type="date" value="${esc(a.ends || '')}"></div></div>
+    <div class="grid2"><div class="field"><label for="adA">Show to</label><select id="adA"><option value="all"${a.audience === 'all' ? ' selected' : ''}>All partner garages</option><option value="verified"${a.audience === 'verified' ? ' selected' : ''}>Only garages with a partner code</option></select></div><div class="field"><label for="adR">Priority (higher shows first)</label><input id="adR" type="number" value="${esc(a.priority)}"></div></div>
+    <div class="field"><label for="adI">Picture (product photo or flyer)</label><input id="adI" type="file" accept="image/*"></div>
     <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="adOn" style="width:auto"${a.active ? ' checked' : ''}> Active</label>
     <div class="rf-note">Preview:</div><div id="adPrev">${adPreview(a)}</div>
     <div class="rf-tools"><button class="rf-btn green big" id="adSave">Save advert</button>${a.image ? '<button class="rf-btn grey" id="adNoImg">Remove picture</button>' : ''}<button class="rf-btn grey" id="adX">Cancel</button></div>`);
@@ -5656,7 +5656,7 @@ async function renderPayRecon(){
   $('payCsv').onclick = () => downloadCsv('online_payments_' + f + '_' + t + '.csv', [['Created', 'Reference', 'Invoice', 'Amount (NGN)', 'Status', 'Link by', 'Posted', 'Channel', 'Review reason', 'Closed note', 'Closed by']].concat(rows.map(r => [r.created_at, r.reference, r.doc_no, N(r.amount) / 100, r.status, r.created_by, r.posted_at || '', r.channel || '', r.reason || '', r.resolution || '', r.resolved_by || ''])));
   bind(box, '[data-payopen]', 'click', async el => { await loadDoc(el.dataset.payopen); showTab('doc'); });
   bind(box, '[data-payclose]', 'click', el => { const ref = el.dataset.payclose;
-    const m = modal(`<h3>Close payment review</h3><p class="rf-note">Ref <b>${esc(ref)}</b>. Write what you did, for example “Refunded on Paystack 9 Nov” or “Recorded by hand on INV-2026-120”. Closing does <b>not</b> add money to any invoice.</p><div class="field"><label>Note (at least 10 characters)</label><textarea id="payNote" rows="3"></textarea></div><div class="rf-tools"><button class="rf-btn green" id="payNoteOk">Close review</button><button class="rf-btn grey" id="payNoteX">Cancel</button></div>`);
+    const m = modal(`<h3>Close payment review</h3><p class="rf-note">Ref <b>${esc(ref)}</b>. Write what you did, for example “Refunded on Paystack 9 Nov” or “Recorded by hand on INV-2026-120”. Closing does <b>not</b> add money to any invoice.</p><div class="field"><label for="payNote">Note (at least 10 characters)</label><textarea id="payNote" rows="3"></textarea></div><div class="rf-tools"><button class="rf-btn green" id="payNoteOk">Close review</button><button class="rf-btn grey" id="payNoteX">Cancel</button></div>`);
     m.querySelector('#payNoteX').onclick = closeModal;
     m.querySelector('#payNoteOk').onclick = async () => { const note = m.querySelector('#payNote').value.trim(); if(note.length < 10){ toast('Write at least 10 characters.', true); return; }
       try{ await Cloud.rest('POST', 'rpc/rf_resolve_payment_review', {p_reference:ref, p_note:note}); closeModal(); toast('Review closed.'); renderPayRecon(); }catch(e){ toast(e.message, true); } }; });
@@ -5773,7 +5773,7 @@ function letterHtml(L, blank){
     h += `<div class="lh-name">${esc(L.signName || '')}</div>${L.signTitle ? `<div>${esc(L.signTitle)}</div>` : ''}<div>For: ${esc(co.name)}</div>`;
     if(L.cc || L.encl) h += `<div class="lh-small">${L.encl ? 'Encl: ' + esc(L.encl) : ''}${L.cc && L.encl ? '\n' : ''}${L.cc ? 'cc: ' + esc(L.cc) : ''}</div>`;
   }
-  h += `<div class="lh-grow"></div><div class="lh-foot">${esc(co.name)} · ${esc(co.address || '')}${co.bankName && co.bankAcctNo ? '<br>Bankers: ' + esc(co.bankName) + ' · ' + esc(co.bankAcctNo) : ''}${EDITION === 'partner' ? '<br><span style="color:#999">Powered by Robotik Fix</span>' : ''}</div></div>`;
+  h += `<div class="lh-grow"></div><div class="lh-foot">${esc(co.name)} · ${esc(co.address || '')}${co.bankName && co.bankAcctNo ? '<br>Bankers: ' + esc(co.bankName) + ' · ' + esc(co.bankAcctNo) : ''}${EDITION === 'partner' ? '<br><span style="color:#5f6673">Powered by Robotik Fix</span>' : ''}</div></div>`;
   return h;
 }
 function printHtmlDoc(inner, title, a5){
@@ -5975,7 +5975,7 @@ function receiptHtml(doc, info, rec){
     <tr class="bal"><td>Balance outstanding</td><td class="n">${money(info.bal)}</td></tr></table>`;
   h += info.full ? `<div class="note">This invoice is <b>fully paid</b>.</div>` : `<div class="note">This is a <b>${esc(info.type.toLowerCase())}</b>. The balance of <b>${money(info.bal)}</b> is due ${/job card|quotation/i.test(doc.type) ? 'on completion' : 'on or before collection of the vehicle'}.</div>`;
   h += `<div class="sig"><div>${co.signature ? `<img src="${esc(co.signature)}" alt="">` : ''}For ${esc(co.name)}</div><div>Customer</div></div>
-    <div class="thanks">Thank you for your patronage.</div><div style="text-align:center;margin-top:10px">${footerStripHtml()}</div>${EDITION === 'partner' ? '<div style="text-align:center;font-size:9px;color:#888;margin-top:8px">Powered by Robotik Fix</div>' : ''}</div>`;
+    <div class="thanks">Thank you for your patronage.</div><div style="text-align:center;margin-top:10px">${footerStripHtml()}</div>${EDITION === 'partner' ? '<div style="text-align:center;font-size:9px;color:#5f6673;margin-top:8px">Powered by Robotik Fix</div>' : ''}</div>`;
   return h;
 }
 async function issueReceipt(doc, payId, how){
@@ -6960,7 +6960,7 @@ function saleHtml(s){
   const sig = s.useSig && co.signature ? `<img src="${esc(co.signature)}" alt="">` : '';
   h += dn ? `<div class="sl-sign"><div><div class="sl-sig">${sig}</div><div class="l">Issued by — for ${esc(co.name || '')}</div></div><div><div class="sl-sig" style="display:flex;align-items:flex-end;padding:0 0 3px">${esc(s.recvName || '')}</div><div class="l">Received in good condition by (name &amp; signature)</div></div><div style="flex:.6"><div class="sl-sig" style="display:flex;align-items:flex-end;padding:0 0 3px">${s.recvDate ? esc(fmtDate(s.recvDate)) : ''}</div><div class="l">Date received</div></div></div>`
     : `<div class="sl-sign"><div style="flex:.55"><div class="sl-sig">${sig}</div><div class="l">Authorised signature — for ${esc(co.name || '')}</div></div><div style="flex:.45"></div></div>`;
-  h += `<div class="sl-grow"></div><div class="sl-foot">${esc(co.name || '')} · ${esc(co.address || '')}${co.tel ? ' · Tel: ' + esc(co.tel) : ''}${co.email ? ' · ' + esc(co.email) : ''}${EDITION === 'partner' ? '<br><span style="color:#999">Powered by Robotik Fix</span>' : ''}</div></div>`;
+  h += `<div class="sl-grow"></div><div class="sl-foot">${esc(co.name || '')} · ${esc(co.address || '')}${co.tel ? ' · Tel: ' + esc(co.tel) : ''}${co.email ? ' · ' + esc(co.email) : ''}${EDITION === 'partner' ? '<br><span style="color:#5f6673">Powered by Robotik Fix</span>' : ''}</div></div>`;
   return h;
 }
 function saleText(s){
@@ -8726,15 +8726,15 @@ function healthReportHtml(h){
   const t = fv(h.vehicleId) || {}, r = healthResult(h), b = brandSetting() || {}, co = (b.companies || [])[0] || {}, est = (h.repairs || []).reduce((a, x) => a + N(x.cost), 0);
   const bar = sc => `<div style="background:#eee;border-radius:4px;height:10px;width:100%"><div style="height:10px;border-radius:4px;width:${N(sc)}%;background:${N(sc) >= 85 ? '#16a34a' : N(sc) >= 70 ? '#d97706' : N(sc) >= 50 ? '#ea580c' : '#dc2626'}"></div></div>`;
   return `<div style="font-family:Arial,sans-serif;font-size:12px;color:#111">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1F3864;padding-bottom:6px">${b.logo ? `<img src="${esc(b.logo)}" style="height:52px">` : '<span></span>'}<div style="text-align:right"><div style="font-size:18px;font-weight:bold;color:#1F3864">VEHICLE HEALTH REPORT</div><div>${esc(h.no || '')} · ${esc(fmtDate(h.date))}</div></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1F3864;padding-bottom:6px">${b.logo ? `<img src="${esc(b.logo)}" alt="Company logo" style="height:52px">` : '<span></span>'}<div style="text-align:right"><div style="font-size:18px;font-weight:bold;color:#1F3864">VEHICLE HEALTH REPORT</div><div>${esc(h.no || '')} · ${esc(fmtDate(h.date))}</div></div></div>
     <table style="width:100%;margin:8px 0;border-collapse:collapse"><tr><td><b>Fleet:</b> ${esc(co.name || fleetName())}</td><td><b>Vehicle:</b> ${esc(fvShort(t))} ${esc(t.model || '')}</td></tr><tr><td><b>Odometer:</b> ${nf(h.km)} km</td><td><b>VIN:</b> ${esc(t.vin || '—')}</td></tr><tr><td><b>Assessed by:</b> ${esc(h.assessor)} (${esc(h.assessorOrg)}${h.assessorOrg === 'Robotik Fix' ? ' Automobile Services Ltd' : ''})</td><td><b>Ref:</b> ${esc(h.ref || '—')}</td></tr></table>
     ${r.unsafe ? `<div style="border:2px solid #dc2626;background:#fef2f2;color:#991b1b;padding:8px;border-radius:6px;font-size:15px;font-weight:bold">⛔ NOT SAFE TO DRIVE — safety-critical failure: ${esc(r.fails.join(', '))}<div style="font-size:11px;font-weight:normal">The overall score (${r.score}%) is overridden by this failure. The vehicle must not be used until repaired and cleared.</div></div>` : `<div style="border:2px solid #1F3864;padding:8px;border-radius:6px;font-size:16px"><b>Overall condition: ${r.score}% — ${healthBand(r.score)[0]}</b></div>`}
     <h3 style="color:#1F3864;margin:12px 0 4px">System condition</h3><table style="width:100%;border-collapse:collapse">${HEALTH_SYSTEMS.filter(([k]) => h.systems[k] && h.systems[k].score !== '').map(([k, l, s]) => `<tr style="border-bottom:1px solid #e5e5e5"><td style="padding:4px;width:38%">${s ? '🛑 ' : ''}${esc(l)}</td><td style="width:32%">${bar(h.systems[k].score)}</td><td style="text-align:right;width:8%;font-weight:bold">${h.systems[k].score}%</td><td style="padding-left:8px;color:#555">${esc(h.systems[k].comment || '')}</td></tr>`).join('')}</table>
     <h3 style="color:#1F3864;margin:12px 0 4px">Diagnostic trouble codes</h3><div>${(h.dtcs || []).length ? h.dtcs.map(esc).join(', ') : 'None stored.'}</div>
     ${h.comments ? `<h3 style="color:#1F3864;margin:12px 0 4px">Technician comments</h3><div style="white-space:pre-wrap">${esc(h.comments)}</div>` : ''}
     <h3 style="color:#1F3864;margin:12px 0 4px">Recommended repairs</h3>${(h.repairs || []).length ? `<table style="width:100%;border-collapse:collapse"><tr style="background:#1F3864;color:#fff"><th style="text-align:left;padding:4px">Repair</th><th>Priority</th><th style="text-align:right;padding:4px">Estimate</th></tr>${h.repairs.map(x => `<tr style="border-bottom:1px solid #e5e5e5"><td style="padding:4px">${esc(x.desc)}</td><td style="text-align:center;color:${x.priority === 'Immediate' ? '#b91c1c' : '#333'}">${esc(x.priority)}</td><td style="text-align:right;padding:4px">${money(x.cost)}</td></tr>`).join('')}<tr><td colspan="2" style="padding:4px;font-weight:bold">Estimated total</td><td style="text-align:right;padding:4px;font-weight:bold">${money(est)}</td></tr></table>` : '<div>None.</div>'}
-    ${(h.photos || []).length ? `<h3 style="color:#1F3864;margin:12px 0 4px">Photos</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${h.photos.map(p => `<img src="${esc(p.src)}" style="width:31%;height:130px;object-fit:cover;border:1px solid #ddd">`).join('')}</div>` : ''}
-    <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:flex-end;break-inside:avoid"><div>${h.signature ? `<img src="${esc(h.signature)}" style="height:60px"><br>` : '<br><br>________________________<br>'}<b>${esc(h.signedBy || h.assessor)}</b><br>${esc(h.assessorOrg)} · ${esc(fmtDate(localDay(h.signedAt || h.date)))}</div>
+    ${(h.photos || []).length ? `<h3 style="color:#1F3864;margin:12px 0 4px">Photos</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${h.photos.map(p => `<img src="${esc(p.src)}" alt="Vehicle photo" style="width:31%;height:130px;object-fit:cover;border:1px solid #ddd">`).join('')}</div>` : ''}
+    <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:flex-end;break-inside:avoid"><div>${h.signature ? `<img src="${esc(h.signature)}" alt="Signature" style="height:60px"><br>` : '<br><br>________________________<br>'}<b>${esc(h.signedBy || h.assessor)}</b><br>${esc(h.assessorOrg)} · ${esc(fmtDate(localDay(h.signedAt || h.date)))}</div>
       <div style="font-size:10px;color:#666;text-align:right">WakaFleet by Robotik${h.assessorOrg === 'Robotik Fix' ? '<br>Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate' : ''}</div></div></div>`;
 }
 function healthView(id){
@@ -8820,14 +8820,14 @@ function renderIncidentForm(v){
 function incidentReportHtml(x){
   const t = fv(x.vehicleId) || {}, d = fd(x.driverId), b = brandSetting() || {}, dn = Store.list('fdown').filter(z => z.incidentId === x.id);
   const row = (l, v) => v ? `<tr><td style="padding:3px 6px;color:#555;width:34%">${esc(l)}</td><td style="padding:3px 6px">${esc(v)}</td></tr>` : '';
-  return `<div style="font-family:Arial,sans-serif;font-size:12px"><div style="display:flex;justify-content:space-between;border-bottom:3px solid #1F3864;padding-bottom:6px">${b.logo ? `<img src="${esc(b.logo)}" style="height:48px">` : '<span></span>'}<div style="text-align:right"><div style="font-size:18px;font-weight:bold;color:#1F3864">INCIDENT REPORT</div><div>${esc(x.no)} · ${esc(x.status === 'closed' ? 'Closed' : 'Open')}</div></div></div>
+  return `<div style="font-family:Arial,sans-serif;font-size:12px"><div style="display:flex;justify-content:space-between;border-bottom:3px solid #1F3864;padding-bottom:6px">${b.logo ? `<img src="${esc(b.logo)}" alt="Company logo" style="height:48px">` : '<span></span>'}<div style="text-align:right"><div style="font-size:18px;font-weight:bold;color:#1F3864">INCIDENT REPORT</div><div>${esc(x.no)} · ${esc(x.status === 'closed' ? 'Closed' : 'Open')}</div></div></div>
     <table style="width:100%;border-collapse:collapse;margin-top:8px">${row('Date & time', new Date(x.when).toLocaleString('en-GB'))}${row('Type', x.type)}${row('Vehicle', fvShort(t) + ' ' + (t.model || ''))}${row('Driver', d ? d.name + (d.licNo ? ' (licence ' + d.licNo + ')' : '') : '')}${row('Location', x.location)}${row('Injuries', x.injuries)}${row('Police', x.police + (x.policeRef ? ' — ' + x.policeRef : ''))}</table>
     <h3 style="color:#1F3864">What happened</h3><div style="white-space:pre-wrap">${esc(x.desc)}</div>
     ${x.tpName || x.tpVehicle ? `<h3 style="color:#1F3864">Third party</h3><table>${row('Name', x.tpName)}${row('Phone', x.tpPhone)}${row('Vehicle', x.tpVehicle)}${row('Insurer', x.tpInsurer)}</table>` : ''}
     <h3 style="color:#1F3864">Insurance &amp; repair</h3><table>${row('Claim status', x.claimStatus)}${row('Claim reference', x.claimRef)}${row('Amount claimed', N(x.claimAmount) ? money(x.claimAmount) : '')}${row('Paid by insurer', N(x.claimPaid) ? money(x.claimPaid) : '')}${row('Repair estimate', N(x.estimate) ? money(x.estimate) + (x.estimateBy ? ' (' + x.estimateBy + ')' : '') : '')}</table>
     <h3 style="color:#1F3864">Vehicle downtime</h3><div>${dn.map(z => new Date(z.from).toLocaleString('en-GB') + ' → ' + (z.to ? new Date(z.to).toLocaleString('en-GB') + ' (' + hrs((new Date(z.to) - new Date(z.from)) / 36e5) + ')' : 'still off road')).join('<br>') || 'Not recorded.'}</div>
     <h3 style="color:#1F3864">Investigation</h3><table>${row('Cause', x.cause)}${row('Corrective action', x.action)}${row('Preventable', x.preventable)}${row('Investigated by', x.investigator)}</table>
-    ${(x.photos || []).length ? `<h3 style="color:#1F3864">Photos</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${x.photos.map(p => `<img src="${esc(p.src)}" style="width:31%;height:130px;object-fit:cover;border:1px solid #ddd">`).join('')}</div>` : ''}
+    ${(x.photos || []).length ? `<h3 style="color:#1F3864">Photos</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${x.photos.map(p => `<img src="${esc(p.src)}" alt="Vehicle photo" style="width:31%;height:130px;object-fit:cover;border:1px solid #ddd">`).join('')}</div>` : ''}
     <div style="margin-top:14px;font-size:10px;color:#666">Reported by ${esc(x.reportedBy || '')}${x.closedBy ? ' · closed by ' + esc(x.closedBy) + ' ' + esc(fmtDate(localDay(x.closedAt))) : ''} · WakaFleet by Robotik</div></div>`;
 }
 /* ---------- incidents and health on the vehicle card and driver list ---------- */
@@ -9687,8 +9687,9 @@ function showTrialWelcome(){
     <div class="grid2"><div class="field"><label for="twName">Your name *</label><input id="twName" autocomplete="name"></div><div class="field"><label for="twPh">Phone / WhatsApp *</label><input id="twPh" type="tel" autocomplete="tel"></div></div>
     <div class="field"><label for="twN">How many vehicles do you manage?</label><select id="twN"><option>1–5</option><option>6–20</option><option>21–50</option><option>51–200</option><option>Over 200</option></select></div>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="twDemo" checked style="width:20px;height:20px"> Fill the app with a sample fleet so I can explore straight away</label>
-    <p class="rf-note">Robotik Fix receives these contact details to help you during the test drive. Your fleet records stay on this phone.</p>
-    ${INTL ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="twConsent" style="width:20px;height:20px;flex:none"> <span>I agree that Robotik Fix may use these contact details to help me get started. <a href="../legal/privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="../legal/terms.html" target="_blank" rel="noopener">Terms of use</a></span></label>` : ''}
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="twTerms" style="width:24px;height:24px;flex:none"> <span>I accept the <a href="../legal/terms.html" target="_blank" rel="noopener">Terms of use</a> and have read the <a href="../legal/privacy.html" target="_blank" rel="noopener">Privacy policy</a>. *</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="twConsent" style="width:24px;height:24px;flex:none"> <span>Yes, Robotik Fix may call or WhatsApp me to help me get started and tell me about its fleet services. (Optional. I can say stop at any time.)</span></label>
+    <p class="rf-note">Your company, name and phone number set up the app on this phone. They are sent to Robotik Fix only if you tick the second box. Your fleet records stay on this phone.</p>
     <button class="rf-btn green big" id="twGo" style="width:100%">Start my ${TRIAL_DAYS}-day test drive</button>
     <p class="rf-note" style="text-align:center;margin-top:10px">Already have a fleet code from Robotik Fix? <a href="#" id="twCode">Enter it</a><br>Driver or staff with a login from your fleet admin? <a href="#" id="twLogin">Sign in</a></p>`);
   o.querySelector('#twLogin').onclick = e => { e.preventDefault(); closeTrialOverlay(); window.__fcMode = 'signin'; showTab('sync'); setTimeout(() => { const b = $('fcSignIn'); if(b) b.scrollIntoView({block:'center'}); }, 300); };
@@ -9699,16 +9700,19 @@ function showTrialWelcome(){
     if(co.length < 2 || nm.length < 2){ toast('Enter your company and your name.', true); return; }
     const dg = ph.replace(/\D/g, '').length;
     if(INTL ? dg < 7 || dg > 15 : dg < 10){ toast(INTL ? 'Enter a phone number of 7 to 15 digits.' : 'Enter a phone number with at least 10 digits.', true); return; }
-    if(INTL && !o.querySelector('#twConsent').checked){ toast('Tick the box to agree before you start.', true); return; }
+    if(!o.querySelector('#twTerms').checked){ toast('Tick the first box to accept the terms before you start.', true); return; }
+    const mayContact = o.querySelector('#twConsent').checked;
     const ctry = INTL ? o.querySelector('#twCountry').value : '', cur = INTL ? o.querySelector('#twCur').value : '';
     localStorage.setItem(TRIAL_START, String(Date.now())); trialNow();
     if(!brandSetting()) Store.saveSetting({brand:{short:co, companies:[Object.assign({name:co, address:'', tel:ph}, cur ? {currency:cur} : {}, ctry ? {country:ctry} : {})]}});
     if(INTL && ctry && DIAL_BY_REGION[ctry] && !Store.setting().dialCode) Store.saveSetting({dialCode:DIAL_BY_REGION[ctry]});
-    localStorage.setItem(TRIAL_LEAD, JSON.stringify({co, nm, ph, n:o.querySelector('#twN').value, at:nowIso()}));
+    localStorage.setItem(TRIAL_LEAD, JSON.stringify({co, nm, ph, n:o.querySelector('#twN').value, at:nowIso(), terms:TERMS_VERSION, contact:mayContact}));
+    Store.saveSetting({termsAccepted:{version:TERMS_VERSION, at:nowIso(), by:nm}});
     if(o.querySelector('#twDemo').checked) loadDemoFleet();
     closeTrialOverlay(); applyBrand && applyBrand(); showTab('home'); trialBanner();
+    if(!mayContact) return;   // no consent to be contacted: nothing is sent
     // tell Robotik Fix (it appears under Fleet tab → Fleet jobs as a test-drive sign-up)
-    try{ await hqFetch('rf_partner_orders', {method:'POST', headers:{Prefer:'return=minimal'}, body:JSON.stringify({garage:co, data:{ref:'TD-' + Date.now().toString(36).toUpperCase(), fleet:true, trial:true, service:'fleet', qty:1, garage:co, contact:nm, contactPhone:ph, vehicles:'Fleet size: ' + o.querySelector('#twN').value, notes:HQ_JOBS ? 'Started a ' + TRIAL_DAYS + '-day test drive of WakaFleet by Robotik' : 'Started the global WakaFleet by Robotik (free, no time limit)', date:today()}})}); }catch(e){}
+    try{ await hqFetch('rf_partner_orders', {method:'POST', headers:{Prefer:'return=minimal'}, body:JSON.stringify({garage:co, data:{ref:'TD-' + Date.now().toString(36).toUpperCase(), fleet:true, trial:true, service:'fleet', qty:1, garage:co, contact:nm, contactPhone:ph, vehicles:'Fleet size: ' + o.querySelector('#twN').value, consentAt:nowIso(), notes:'Agreed to be contacted. ' + (HQ_JOBS ? 'Started a ' + TRIAL_DAYS + '-day test drive of WakaFleet by Robotik' : 'Started the global WakaFleet by Robotik (free, no time limit)'), date:today()}})}); }catch(e){}
   };
 }
 function showTrialCode(locked){
@@ -10736,7 +10740,7 @@ function accessLine(t){ const a = vehAuth(t), m = fd(t.driverId); const who = a.
 if(FLEET){
   (function(){ if($('rfFl89Css')) return; const s = document.createElement('style'); s.id = 'rfFl89Css';
     s.textContent = `.fl-acc{border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px}.fl-acc.stop{background:#fdecec;border:1px solid #f3b4b4;color:#8f1010}.fl-acc.warn{background:#fff7e6;border:1px solid #f5d08a;color:#7a4b00}
-    .fl-esc{border:2px solid #dc2626;background:#fff5f5}.fl-esc h2{color:#b91c1c;margin-top:0}.fl-escrow{border-top:1px solid #f3c4c4;padding:8px 0}.fl-escrow .t{display:flex;justify-content:space-between;gap:8px;align-items:center}.fl-escrow.ack{opacity:.92}
+    .fl-esc{border:2px solid #dc2626;background:#fff5f5}.fl-esc h2,body.rf-fun:not(.pdf-mode) .fl-esc h2{color:#fff;background:#b3161d;margin-top:0}.fl-escrow{border-top:1px solid #f3c4c4;padding:8px 0}.fl-escrow .t{display:flex;justify-content:space-between;gap:8px;align-items:center}.fl-escrow.ack{opacity:.92}
     .fl-esclv{border:1px solid #e3e7ef;border-radius:8px;padding:8px;margin:6px 0}.fl-accl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:4px;margin:6px 0 10px}
     .dv-per{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}.dv-per button{border:1px solid #cfd6e4;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.dv-per button.on{background:#1F3864;color:#fff;border-color:#1F3864}
     .dv-bar{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;align-items:center;margin:5px 0;font-size:13px}.dv-bar .tr{background:#f1f3f7;border-radius:4px;height:18px;overflow:visible}.dv-bar .tr i{display:block;height:100%;border-radius:0 4px 4px 0}.dv-bar .v{text-align:right;font-weight:bold}`;
@@ -10908,7 +10912,7 @@ Object.assign(window.RF = window.RF || {}, {dashItems});
      or erasing a phone that is not on a shared database.
    • Fleet Cloud photos are private: the app shows them with short-lived signed links (needs SQL update 9.0).
    • Unsent changes stay with the login that made them (see Cloud.myOutbox in core). */
-const TERMS_VERSION = '2026-12';
+const TERMS_VERSION = '2026-12-25';
 function legalUrl(page){ return (EDITION === 'robotik' ? '' : '../') + 'legal/' + page + '.html'; }
 const RET_DEF = {keepYears:6, leftMonths:12, dutyMonths:24};
 function retCfg(){ return Object.assign({}, RET_DEF, Store.setting().retention || {}); }
@@ -11036,7 +11040,7 @@ function privacyCardHtml(){
     <div class="fl-privwho"><b>Who can see your ${FLEET ? 'fleet' : 'garage'} records</b><ul>
       <li>Only people you add to your account, by role. ${cloud ? 'Other companies in the ' + esc(TC.name) + ' can never see them — the database itself keeps each company apart.' : 'They are kept on this phone' + (mode === 'cloud' ? ' and your own team database.' : '.')}</li>
       ${FLEET ? `<li><b>Robotik Fix</b> receives only what you send: jobs (vehicles, the problem, your contact) and quote approvals${s.fleetShareDue ? ', and the list of vehicles due for service (switched on below)' : ''}. ${cloud ? 'As the operator of the Fleet Cloud it sees only your company name, number of users and vehicles and the date of last use — not your records — and its staff open your records only with your written permission to fix a problem.' : ''}</li>` : ''}</ul>
-      <div class="rf-tools"><a class="rf-btn grey sm" href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a><a class="rf-btn grey sm" href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a></div>
+      <div class="rf-tools"><a class="rf-btn grey sm" href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a><a class="rf-btn grey sm" href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a><a class="rf-btn grey sm" href="${legalUrl('cookies')}" target="_blank" rel="noopener">Cookie notice</a></div>
       ${acc ? `<p class="rf-note">Terms accepted on ${esc(fmtDate(localDay(acc.at)))} by ${esc(acc.by || '')}.</p>` : ''}</div>
     ${FLEET ? `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="pvShare"${s.fleetShareDue ? ' checked' : ''}${mgr ? '' : ' disabled'} style="width:20px;height:20px;flex:none"> <span>Share our list of vehicles due for service, worn tyres and open defects with Robotik Fix so they can offer the work (plates, models, km and the fault — no driver details).</span></label>
     <div class="field"><label for="pvContact">Who drivers contact about their data</label><input id="pvContact" value="${esc(s.privacyContact || '')}" placeholder="e.g. HR manager, hr@company.com, 0803…"${adm ? '' : ' disabled'}></div>
@@ -13488,7 +13492,7 @@ const RF_COPY = '© 2026 Robotik Fix Automobile Services Ltd. All rights reserve
 const RF_PRODUCT = () => EDITION === 'fleet' ? (HQ_JOBS ? 'WakaFleet by Robotik' : 'WakaFleet Global by Robotik') : EDITION === 'partner' ? 'AikiBridge by Robotik' : 'AikiPro by Robotik';
 const RF_FREE = EDITION !== 'robotik';                 // the free editions carry the credit; the HQ app is Robotik Fix's own
 const RF_LEGAL = (EDITION === 'robotik' ? '' : '../') + 'legal/';
-const rfCredit = (sz) => `<div class="rf-credit" style="text-align:center;font-size:${sz || 9}px;color:#888;margin-top:6px">Powered by Robotik Fix · ${RF_COPY}</div>`;
+const rfCredit = (sz) => `<div class="rf-credit" style="text-align:center;font-size:${sz || 9}px;color:#5f6673;margin-top:6px">Powered by Robotik Fix · ${RF_COPY}</div>`;
 try{ console.info('%cRobotik apps', 'font-weight:bold;color:#1F3864', '\n' + RF_COPY + '\nFree to use. Copying, modifying, rebranding or reselling this software is not permitted without written permission. Licence: ' + location.origin + '/robotik-fix-app/legal/licence.html'); }catch(e){}
 // title strip: "Powered by Robotik Fix" (the partner app already adds its own)
 if(RF_FREE && EDITION !== 'partner') window.addEventListener('load', () => setTimeout(() => { if($('rfPowered')) return; const tb = $('syncStatus'); if(!tb) return;
@@ -13501,7 +13505,7 @@ if(RF_FREE) printHtmlDoc = (orig => function(inner, title, a5){ return orig.call
 renderSetup = (orig => function(){ const r = orig.apply(this, arguments); const box = $('tab-sync') || $('rfSetupCards');
   if(box && !$('rfCopyCard')){ const c = document.createElement('div'); c.className = 'card'; c.id = 'rfCopyCard';
     c.innerHTML = `<h2>© COPYRIGHT AND LICENCE</h2><p class="rf-note" style="margin-bottom:4px"><b>${esc(RF_PRODUCT())}</b> · part of the <b>ROBOTIK Ecosystem</b> — <i>Born in Nigeria. Built for the World.</i></p><p class="rf-note"><b>${esc(RF_COPY)}</b><br>${RF_FREE ? 'This app is free to use. ' : ''}It is protected by the Copyright Act 2022. Copying, modifying, rebranding or reselling it — or removing this notice or the “Powered by Robotik Fix” credit — is not permitted without written permission from Robotik Fix.</p>
-      <p class="rf-note">Version ${esc(typeof RF_VERSION !== 'undefined' ? RF_VERSION : '')} · <a href="${RF_LEGAL}licence.html" target="_blank" rel="noopener">Licence</a> · <a href="${RF_LEGAL}terms.html" target="_blank" rel="noopener">Terms of use</a> · <a href="${RF_LEGAL}privacy.html" target="_blank" rel="noopener">Privacy policy</a><br>Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · WhatsApp 0803 251 6258</p>`;
+      <p class="rf-note">Version ${esc(typeof RF_VERSION !== 'undefined' ? RF_VERSION : '')} · <a href="${RF_LEGAL}licence.html" target="_blank" rel="noopener">Licence</a> · <a href="${RF_LEGAL}terms.html" target="_blank" rel="noopener">Terms of use</a> · <a href="${RF_LEGAL}privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="${RF_LEGAL}cookies.html" target="_blank" rel="noopener">Cookie notice</a><br>Robotik Fix Automobile Services Ltd · 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos · WhatsApp 0803 251 6258</p>`;
     box.appendChild(c); }
   return r; })(renderSetup);
 Object.assign(window.RF = window.RF || {}, {RF_COPY, rfCredit, printHtmlDoc, footerStripHtml});
@@ -14362,14 +14366,14 @@ function lsAdvance(id, to){
 function podModal(id){
   const s = Store.get('lship', id); let photo = '';
   const box = formModal('Proof of delivery — ' + s.no, [{k:'receiver', label:'Received by (name)', req:true}, {k:'note', label:'Condition / remarks', type:'textarea', rows:2},
-    {k:'ph', label:'Photo', type:'html', html:'<div class="field"><label>Photo of signed waybill or goods</label><input type="file" id="lsPodPh" accept="image/*" capture="environment"><div id="lsPodPv" class="m"></div></div>'}], {},
+    {k:'ph', label:'Photo', type:'html', html:'<div class="field"><label for="lsPodPh">Photo of signed waybill or goods</label><input type="file" id="lsPodPh" accept="image/*" capture="environment"><div id="lsPodPv" class="m"></div></div>'}], {},
     v => { const o = Object.assign({}, s, {status:'delivered', pod:{at:nowIso(), receiver:v.receiver, note:v.note || '', photo, by:myName() || ''},
         stops:(s.stops || []).map(x => x.done ? x : Object.assign({}, x, {done:nowIso()})), events:lsLog(s, 'delivered', 'Received by ' + v.receiver)});
       Store.put('lship', o); toast(s.no + ' delivered — received by ' + v.receiver + '.'); renderView(curTab); });
   const inp = box.querySelector('#lsPodPh'); if(inp) inp.onchange = () => { const f = inp.files[0]; if(!f) return; const img = new Image(), url = URL.createObjectURL(f);
     img.onload = () => { const sc = Math.min(1, 900 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); let q = 0.7; photo = cv.toDataURL('image/jpeg', q); while(photo.length > 160000 && q > 0.3){ q -= 0.1; photo = cv.toDataURL('image/jpeg', q); }
-      box.querySelector('#lsPodPv').innerHTML = `<img src="${photo}" style="max-width:120px;border-radius:6px;margin-top:6px">`; URL.revokeObjectURL(url); }; img.src = url; };
+      box.querySelector('#lsPodPv').innerHTML = `<img src="${photo}" alt="Proof of delivery photo" style="max-width:120px;border-radius:6px;margin-top:6px">`; URL.revokeObjectURL(url); }; img.src = url; };
   return box;
 }
 function waybillHtml(s){
@@ -14391,7 +14395,7 @@ function shipmentModal(id){
     ${(s.stops || []).map((x, i) => `<div class="m">${x.done ? '✓' : '○'} ${i + 1}. ${x.type === 'pickup' ? 'Pickup' : 'Drop'}: ${esc(x.place)}${x.contact ? ' · ' + esc(x.contact) : ''}${x.phone ? ' · <a href="tel:' + esc(x.phone) + '">' + esc(x.phone) + '</a>' : ''}</div>`).join('')}
     <div class="m">${s.hired ? 'Hired: ' + esc(s.hired.haulier + ' ' + (s.hired.plate || '')) : s.vehicleId ? esc(fvShort(fv(s.vehicleId))) + (s.driverId ? ' · ' + esc((fd(s.driverId) || {}).name || '') : '') : 'Not dispatched'}${s.override ? ' · <b style="color:#b91c1c">dispatched with override</b>' : ''}</div>
     ${mgr ? `<div class="fl-rem">Charge ${money(p.revenue)} · Costs ${money(p.cost)} (fuel ${money(c.fuel)}${c.tolls ? ', tolls ' + money(c.tolls) : ''}${c.allowance ? ', allowance ' + money(c.allowance) : ''}${c.hired ? ', hired ' + money(c.hired) : ''}) · <b>${p.profit >= 0 ? 'Profit' : 'Loss'} ${money(Math.abs(p.profit))}${p.revenue ? ' (' + nf(p.margin, 0) + '%)' : ''}</b></div>` : ''}
-    ${s.pod ? `<div class="m"><b>Delivered</b> ${esc(new Date(s.pod.at).toLocaleString('en-GB'))} · received by ${esc(s.pod.receiver)}${s.pod.note ? ' · ' + esc(s.pod.note) : ''}</div>${s.pod.photo ? `<img src="${s.pod.photo}" style="max-width:160px;border-radius:6px">` : ''}` : ''}
+    ${s.pod ? `<div class="m"><b>Delivered</b> ${esc(new Date(s.pod.at).toLocaleString('en-GB'))} · received by ${esc(s.pod.receiver)}${s.pod.note ? ' · ' + esc(s.pod.note) : ''}</div>${s.pod.photo ? `<img src="${s.pod.photo}" alt="Proof of delivery photo" style="max-width:160px;border-radius:6px">` : ''}` : ''}
     <div class="rf-tools">${nextS && (mgr || mine) ? `<button class="rf-btn green" id="lsNext">${nextS === 'delivered' ? '✓ Delivered (proof)' : '→ ' + LS_STATUS[nextS][0]}</button>` : ''}
       ${mgr && ['booked', 'assigned'].includes(s.status) ? '<button class="rf-btn" id="lsDisp">Dispatch</button>' : ''}${mgr ? '<button class="rf-btn grey" id="lsWb">Waybill</button><button class="rf-btn grey" id="lsTrk">' + (fcOn() && mode === 'cloud' ? 'Customer link' : 'Send status') + '</button>' : ''}
       ${mgr && s.status === 'delivered' ? '<button class="rf-btn green" id="lsInv">Mark invoiced</button>' : ''}${mgr && !['delivered', 'invoiced', 'cancelled'].includes(s.status) ? '<button class="rf-btn grey" id="lsEdit">Edit</button>' : ''}
@@ -15850,8 +15854,8 @@ function prodSeg(box){
 function apprenticeModal(id){
   const w = Store.get('worker', id); if(!w) return; const sk = Object.assign({}, w.skills || {});
   const box = modal(`<h3>${esc(w.name)} — grade and skills</h3>
-    <div class="grid2"><div class="field"><label>Grade</label><select id="apG">${AP_GRADES.map(g => `<option${g === (w.grade || '') ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
-    <div class="field"><label>Mentor</label><input id="apM" list="rfWorkerList" value="${esc(w.mentor || '')}"></div></div>
+    <div class="grid2"><div class="field"><label for="apG">Grade</label><select id="apG">${AP_GRADES.map(g => `<option${g === (w.grade || '') ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
+    <div class="field"><label for="apM">Mentor</label><input id="apM" list="rfWorkerList" value="${esc(w.mentor || '')}"></div></div>
     <p class="rf-note">A skill is signed off by a manager who has seen the work done to standard. Each sign-off records who and when.</p>
     ${apSkills().map((s, i) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" class="aps" data-i="${i}" style="width:auto;margin-top:3px"${sk[s] ? ' checked' : ''}> <span>${esc(s)}${sk[s] ? ' <span class="rf-note">— ' + esc(sk[s].by) + ', ' + esc(fmtDate(sk[s].at)) + '</span>' : ''}</span></label>`).join('')}
     <div class="btns"><button id="apX" style="background:#eee">Cancel</button><button id="apS" style="background:#1F3864;color:#fff">Save</button></div>`);
@@ -15896,9 +15900,9 @@ qcModal = function(rootId, cur, onOk){
   const tech = cur.tech || (Store.get('doc', rootId) || {}).jcTech || '', own = qcConflict(rootId);
   if(own && !can('admin')){ toast('Quality control must be done by someone who did not work on this job. Ask a colleague or a manager to sign it off.', true); return; }
   const box = modal(`<h3>✅ Quality-control sign-off</h3><p class="rf-note">Required before the vehicle is marked ready or delivered. Job owner: <b>${esc(tech || 'not set')}</b>. Signed off as <b>${esc(myName() || 'you')}</b>.</p>
-    ${own ? '<div class="banner" style="background:#fdecea;border-color:#e6b0aa">You worked on this job. As an admin you may still sign it off, with a reason (kept in the job history).</div><div class="field"><label>Reason *</label><input id="qcWhy" placeholder="e.g. Saturday — only person on site"></div>' : ''}
+    ${own ? '<div class="banner" style="background:#fdecea;border-color:#e6b0aa">You worked on this job. As an admin you may still sign it off, with a reason (kept in the job history).</div><div class="field"><label for="qcWhy">Reason *</label><input id="qcWhy" placeholder="e.g. Saturday — only person on site"></div>' : ''}
     ${QC_CHECKS.map((c, i) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" class="qcc" data-i="${i}" style="width:auto;margin-top:3px"> <span>${esc(c)}</span></label>`).join('')}
-    <div class="grid2"><div class="field"><label>Final odometer (km)</label><input id="qcKm" type="number"></div><div class="field"><label>Notes</label><input id="qcNote" placeholder="Anything the customer should know"></div></div>
+    <div class="grid2"><div class="field"><label for="qcKm">Final odometer (km)</label><input id="qcKm" type="number"></div><div class="field"><label for="qcNote">Notes</label><input id="qcNote" placeholder="Anything the customer should know"></div></div>
     <div class="rf-tools"><button class="rf-btn green big" id="qcOk">Pass — sign off</button><button class="rf-btn red" id="qcFail">Fail — back to work</button><button class="rf-btn grey" id="qcX">Cancel</button></div>`);
   box.querySelector('#qcX').onclick = closeModal;
   box.querySelector('#qcFail').onclick = () => { closeModal(); onOk(null); };
@@ -16128,13 +16132,13 @@ function sheetModal(type, rootId, id){
     box.querySelectorAll('[data-x]').forEach(el => { s.extra[el.dataset.x] = el.value.trim(); }); s.date = box.querySelector('#wsDate').value || today(); };
   const draw = () => {
     const box = modal(`<h3>${D.icon} ${esc(D.title)}</h3><p class="rf-note">${esc((s.vehReg || '') + ' · ' + (s.vehMakeModel || '') + ' · ' + (s.custName || ''))}${type === 'align' ? ' · units: ' + esc(WS_UNITS()) : ''}</p>
-      <div class="field" style="max-width:180px"><label>Date</label><input id="wsDate" type="date" value="${esc(s.date)}"></div>
+      <div class="field" style="max-width:180px"><label for="wsDate">Date</label><input id="wsDate" type="date" value="${esc(s.date)}"></div>
       <div style="overflow-x:auto"><table class="rf-table ws-sheet"><tr><th>${type === 'brake' ? 'Disc / drum' : type === 'wheel' ? 'Wheel' : 'Position'}</th>${D.cols.map(c => `<th>${esc(c.l)}</th>`).join('')}<th>Result</th></tr>
       ${s.rows.map((r, i) => { const res = D.result(r, s.extra) || {}; return `<tr><td>${D.addRows ? `<input data-lbl="${i}" value="${esc(r.label)}" style="min-width:110px">` : esc(r.label)}</td>${D.cols.map(c => `<td>${cell(c, r, i)}</td>`).join('')}
         <td class="ws-res" data-res="${i}">${res.t ? `<span class="rf-badge ${res.bad ? 'red' : 'green'}">${esc(res.t)}</span>` : ''}</td></tr>`; }).join('')}</table></div>
       ${D.addRows ? '<button class="rf-btn grey" id="wsAdd">＋ Row</button>' : ''}
       <div class="grid2">${D.extra.map(xf).join('')}</div><div class="field"><label>Notes for the customer</label><input data-x="note" value="${esc(s.extra.note || '')}"></div>
-      <div class="field"><label>Machine report (photo of the printout, PDF${type === 'align' || type === 'tyre' ? ', or the CSV/text export to read the figures in' : ''})</label>
+      <div class="field"><label for="wsFile">Machine report (photo of the printout, PDF${type === 'align' || type === 'tyre' ? ', or the CSV/text export to read the figures in' : ''})</label>
         <input type="file" id="wsFile" accept="image/*,application/pdf,.csv,.txt,text/csv,text/plain"><div id="wsFiles">${(s.files || []).map((f, i) => `<div class="rf-note">📎 ${esc(f.name)} <a href="#" data-fdel="${i}">remove</a></div>`).join('')}</div></div>
       <div class="btns"><button id="wsX" style="background:#eee">Cancel</button>${old ? '<button id="wsDel" style="background:#fdecea;color:#c0392b">Delete</button>' : ''}<button id="wsP" style="background:#eaf2fb">Save &amp; print</button><button id="wsS" style="background:#1F3864;color:#fff">Save</button></div>`);
     const live = () => { read(box); s.rows.forEach((r, i) => { const res = D.result(r, s.extra) || {}; const td = box.querySelector(`[data-res="${i}"]`); if(td) td.innerHTML = res.t ? `<span class="rf-badge ${res.bad ? 'red' : 'green'}">${esc(res.t)}</span>` : ''; }); };
@@ -16284,14 +16288,14 @@ function claimModal(rootId, id){
   const draw = () => {
     const sp = claimSplit(c);
     const box = modal(`<h3>🛡️ Insurance claim — ${esc(c.vehReg || '')} ${esc(c.custName || '')}</h3>
-      <div class="grid2"><div class="field"><label>Insurance company</label><input id="clIns" list="rfInsList" value="${esc(c.insurer || '')}"></div><div class="field"><label>Status</label><select id="clSt">${CL_STAGES.map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
-      <div class="field"><label>Policy number</label><input id="clPol" value="${esc(c.policyNo || '')}"></div><div class="field"><label>Claim number</label><input id="clNo" value="${esc(c.claimNo || '')}"></div>
-      <div class="field"><label>Assessor / adjuster</label><input id="clAs" value="${esc(c.assessor || '')}"></div><div class="field"><label>Assessor visit</label><input id="clAd" type="date" value="${esc(c.assessDate || '')}"></div>
-      <div class="field"><label>Amount approved by the insurer</label><input id="clAp" type="number" value="${esc(c.approved || '')}"></div><div class="field"><label>Excess (customer pays)</label><input id="clEx" type="number" value="${esc(c.excess || '')}"></div></div>
+      <div class="grid2"><div class="field"><label for="clIns">Insurance company</label><input id="clIns" list="rfInsList" value="${esc(c.insurer || '')}"></div><div class="field"><label for="clSt">Status</label><select id="clSt">${CL_STAGES.map(s => `<option${s === c.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label for="clPol">Policy number</label><input id="clPol" value="${esc(c.policyNo || '')}"></div><div class="field"><label for="clNo">Claim number</label><input id="clNo" value="${esc(c.claimNo || '')}"></div>
+      <div class="field"><label for="clAs">Assessor / adjuster</label><input id="clAs" value="${esc(c.assessor || '')}"></div><div class="field"><label for="clAd">Assessor visit</label><input id="clAd" type="date" value="${esc(c.assessDate || '')}"></div>
+      <div class="field"><label for="clAp">Amount approved by the insurer</label><input id="clAp" type="number" value="${esc(c.approved || '')}"></div><div class="field"><label for="clEx">Excess (customer pays)</label><input id="clEx" type="number" value="${esc(c.excess || '')}"></div></div>
       <b style="font-size:12.5px">Supplementary estimates</b>${c.supps.map((x, i) => `<div class="rf-row" style="padding:5px 8px"><div class="t"><span>${esc(x.what)} · ${money(x.amount)}</span><label style="font-weight:normal"><input type="checkbox" data-sok="${i}"${x.ok ? ' checked' : ''} style="width:auto"> approved</label></div></div>`).join('')}
       <div class="rf-tools"><input id="clSw" placeholder="Supplementary: what was found" style="flex:1"><input id="clSa" type="number" placeholder="Amount" style="width:110px"><button class="rf-btn grey" id="clSadd">＋ Add</button></div>
       <div class="banner" style="background:#f6f8fc">Invoice total <b>${money(sp.total)}</b>${sp.invs.length ? '' : ' (no invoice yet)'} · insurer pays <b>${money(sp.insurer)}</b> (paid ${money(sp.insPaid)}) · customer pays <b>${money(sp.customer)}</b> (paid ${money(sp.custPaid)})</div>
-      <div class="field"><label>Notes</label><input id="clN" value="${esc(c.notes || '')}"></div>
+      <div class="field"><label for="clN">Notes</label><input id="clN" value="${esc(c.notes || '')}"></div>
       <div class="btns"><button id="clX" style="background:#eee">Cancel</button>${sp.invs.length && sp.insOwed > 0 ? '<button id="clPay" style="background:#eaf2fb">Record insurer payment</button>' : ''}<button id="clS" style="background:#1F3864;color:#fff">Save</button></div>`);
     const read = () => { Object.assign(c, {insurer:box.querySelector('#clIns').value.trim(), status:box.querySelector('#clSt').value, policyNo:box.querySelector('#clPol').value.trim(), claimNo:box.querySelector('#clNo').value.trim(),
       assessor:box.querySelector('#clAs').value.trim(), assessDate:box.querySelector('#clAd').value, approved:box.querySelector('#clAp').value, excess:box.querySelector('#clEx').value, notes:box.querySelector('#clN').value.trim()});
@@ -17012,19 +17016,23 @@ const SME_T = {
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit go open after field officer verify your garage.', creditSoon:'Balance and due date go show here soon.',
     refresh:'Check again', chat:'Chat field officer for WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
-    c2:'I gree say Robotik Fix fit use my records to decide my credit.',
+    c2:'(No be must) I gree say Robotik Fix fit use my orders and payments with dem to decide my credit. If dem stop my credit, I fit ask make person check am again.',
+    terms:'If you press Start, you don accept our:', myPriv:'Privacy and my choices', shareOn:'You dey share your monthly totals.', shareOff:'You no dey share your monthly totals.', shareStop:'Stop to share', shareStopped:'E don stop. Robotik Fix no go share your totals again.', askData:'Ask to see, correct or delete my details', cancel:'No, leave am',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
     wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.',
-    shareQ:'One question from Robotik Fix', shareTxt:'You gree make Robotik Fix share your total numbers every month (how many jobs, total money, WhatsApp receipts — no customer name, no phone) with organisations wey dey support dis programme? You fit change your mind anytime: call 0803 251 6258.', yes:'Yes, I gree', no:'No',
+    micNote:'When you press 🎤, your voice go go Google make dem write am down for you. You need network. Your voice no dey stay for Google app inside your phone.', micOk:'OK, I understand', micNo:'Voice typing no dey work for dis phone. Open the app for Chrome.', micTalk:'Talk now…', micTap:'Tap the box first, then press 🎤', micErr:'I no hear well. Try again, talk small slow.', readTxt:'🔊 Read am', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note don save for dis job (e dey your phone only).', vnNoMic:'Allow microphone make you fit record.', vnFull:'Voice note fit reach 1 minute only.',
+    shareQ:'One question from Robotik Fix', shareTxt:'You gree make Robotik Fix share your total numbers every month (how many jobs, total money, WhatsApp receipts — no customer name, no phone) with organisations wey dey support dis programme? You fit stop am anytime: Help, then Privacy and my choices.', yes:'Yes, I gree', no:'No',
     used:'Wetin you don use', avail:'Wetin remain', due:'Next date to pay', overdue:'E don pass due date', stopped:'Credit don pause because one bill don pass due date reach 7 days. Pay am make credit open again. Call 0803 251 6258.', rules:'You fit use credit for Robotik service and parts. Pay each bill before the date.', checked:'Last check', dueSoon:'Your Robotik bill go due on'},
   en:{hi:'Welcome back', newJob:'New Job', jobs:'My Jobs', money:'My Money', book:'Book Robotik', credit:'My Credit', help:'Help', verified:'Verified', notVer:'Not yet verified',
     limit:'Credit limit', days:'Days to pay', creditNote:'Credit opens after a field officer verifies your garage.', creditSoon:'Balance and due date will show here soon.',
     refresh:'Check again', chat:'Chat the field officer on WhatsApp', welcome:'Welcome to AikiBridge SME', code:'Your garage code (from Robotik Fix)', area:'Area (e.g. Ajah)',
     tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
-    c2:'I agree that Robotik Fix may use my records to decide my credit.',
+    c2:'(Optional) I agree that Robotik Fix may use my orders and payments with them to decide my credit. If my credit is stopped, I can ask a person to check it again.',
+    terms:'By pressing Start you accept our:', myPriv:'Privacy and my choices', shareOn:'You are sharing your monthly totals.', shareOff:'You are not sharing your monthly totals.', shareStop:'Stop sharing', shareStopped:'Stopped. Robotik Fix will no longer share your totals.', askData:'Ask to see, correct or delete my details', cancel:'No, cancel',
     start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
     wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.',
-    shareQ:'One question from Robotik Fix', shareTxt:'Do you agree that Robotik Fix may share your monthly totals (number of jobs, total money, WhatsApp receipts — no customer names or phone numbers) with organisations that support this programme? You can change your mind at any time: call 0803 251 6258.', yes:'Yes, I agree', no:'No',
+    micNote:'When you press 🎤, your voice is sent to Google to write it down for you. You need internet.', micOk:'OK, I understand', micNo:'Voice typing does not work on this phone. Open the app in Chrome.', micTalk:'Speak now…', micTap:'Tap the box first, then press 🎤', micErr:'I did not hear that well. Try again, a little slower.', readTxt:'🔊 Read aloud', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note saved for this job (on your phone only).', vnNoMic:'Allow the microphone to record.', vnFull:'A voice note can be up to 1 minute.',
+    shareQ:'One question from Robotik Fix', shareTxt:'Do you agree that Robotik Fix may share your monthly totals (number of jobs, total money, WhatsApp receipts — no customer names or phone numbers) with organisations that support this programme? You can stop at any time: Help, then Privacy and my choices.', yes:'Yes, I agree', no:'No',
     used:'Used', avail:'Available', due:'Next payment due', overdue:'Overdue', stopped:'Credit is paused because a bill is more than 7 days overdue. Pay it to reopen your credit. Call 0803 251 6258.', rules:'Use credit for Robotik services and parts. Pay each bill by its due date.', checked:'Last checked', dueSoon:'Your Robotik bill is due on'}
 };
 function smeT(k){ const l = smeState().lang === 'en' ? 'en' : 'pcm'; return SME_T[l][k] || SME_T.en[k] || k; }
@@ -17050,11 +17058,12 @@ function smeGate(){
   const draw = () => {
     d.innerHTML = `<div style="max-width:460px;margin:0 auto">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;color:#1F3864">${esc(smeT('welcome'))}</h2><button id="smeLang" class="rf-btn ghost">${esc(smeT('lang'))}</button></div>
-      <label style="display:block;margin:16px 0 4px;font-weight:600">${esc(smeT('code'))}</label><input id="smeCode" value="${esc(partnerCode())}" style="width:100%;min-height:48px;font-size:16px;text-transform:uppercase" placeholder="RF-…">
-      <label style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('area'))}</label><input id="smeArea" value="${esc(st.area || '')}" style="width:100%;min-height:48px;font-size:16px">
-      <label style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('tin'))}</label><input id="smeTin" inputmode="numeric" value="${esc(st.tin || '')}" style="width:100%;min-height:48px;font-size:16px">
+      <label for="smeCode" style="display:block;margin:16px 0 4px;font-weight:600">${esc(smeT('code'))}</label><input id="smeCode" value="${esc(partnerCode())}" style="width:100%;min-height:48px;font-size:16px;text-transform:uppercase" placeholder="RF-…">
+      <label for="smeArea" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('area'))}</label><input id="smeArea" value="${esc(st.area || '')}" style="width:100%;min-height:48px;font-size:16px">
+      <label for="smeTin" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('tin'))}</label><input id="smeTin" inputmode="numeric" value="${esc(st.tin || '')}" style="width:100%;min-height:48px;font-size:16px">
       <label style="display:flex;gap:10px;margin:16px 0 8px;align-items:flex-start"><input type="checkbox" id="smeC1" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c1'))}</span></label>
       <label style="display:flex;gap:10px;margin:8px 0;align-items:flex-start"><input type="checkbox" id="smeC2" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c2'))}</span></label>
+      <p style="margin:12px 0 0">${esc(smeT('terms'))} <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a></p>
       <button id="smeGo" class="rf-btn" style="width:100%;min-height:52px;margin-top:12px;font-size:17px">${esc(smeT('start'))}</button>
       <p class="rf-note" style="margin-top:12px">${esc(smeT('chat'))}: 0803 251 6258</p></div>`;
     $('smeLang').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); draw(); };
@@ -17086,7 +17095,7 @@ if(SME){
       <div style="margin:8px 0 14px"><span class="rf-badge ${st.verified ? 'green' : ''}">${st.verified ? '✓ ' + esc(smeT('verified')) : esc(smeT('notVer'))}</span></div>
       ${st.stopped ? `<div class="banner" style="background:#fdecea;border-color:#e6b0aa;margin-bottom:12px">${esc(smeT('stopped'))}</div>` : st.next_due && N(st.owed) > 0.5 && st.next_due <= addDays(today(), 3) ? `<div class="banner" style="background:#fff7e6;border-color:#f5c26b;margin-bottom:12px">⏰ ${esc(smeT('dueSoon'))} ${esc(fmtDate(st.next_due))}: ${money(st.owed)}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-        ${big('doc', '🧾', smeT('newJob'), '#E84A6F')}${big('money', '💵', smeT('money'), '#1F3864')}${big('send', '🛞', smeT('book'), '#1F3864')}${big('credit', '💳', smeT('credit'), '#1F3864')}
+        ${big('doc', '🧾', smeT('newJob'), '#C22D55')}${big('money', '💵', smeT('money'), '#1F3864')}${big('send', '🛞', smeT('book'), '#1F3864')}${big('credit', '💳', smeT('credit'), '#1F3864')}
         ${big('search', '📁', smeT('jobs'), '#3d5a80')}${big('help', '❓', smeT('help'), '#3d5a80')}
       </div><div id="smePanel" style="margin-top:14px"></div></div>`;
     $('smeLangH').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); renderHome(); };
@@ -17094,14 +17103,24 @@ if(SME){
       const k = b.dataset.smego, p = $('smePanel');
       if(k === 'credit'){ const s = smeState();
         const used = N(s.owed), lim = N(s.credit_limit), pct = lim ? Math.min(100, Math.round(100 * used / lim)) : 0, row = (l, v, red) => `<div class="rf-row"><div class="t"><span>${esc(l)}</span><span style="${red ? 'color:#b91c1c;font-weight:700' : ''}">${v}</span></div></div>`;
-        p.innerHTML = s.verified ? `<div style="height:12px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:4px 0 8px"><i style="display:block;height:100%;width:${pct}%;background:${pct > 80 ? '#E84A6F' : '#1F3864'}"></i></div>`
+        p.innerHTML = s.verified ? `<div style="height:12px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:4px 0 8px"><i style="display:block;height:100%;width:${pct}%;background:${pct > 80 ? '#C22D55' : '#1F3864'}"></i></div>`
           + row(smeT('limit'), money(lim)) + row(smeT('used'), money(used)) + row(smeT('avail'), money(s.stopped ? 0 : Math.max(0, lim - used)), s.stopped) + row(smeT('due'), s.next_due ? esc(fmtDate(s.next_due)) : '—')
           + (N(s.overdue) > 0.5 ? row(smeT('overdue'), money(s.overdue), true) : '') + row(smeT('days'), N(s.credit_days))
-          + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`
+          + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button> <button id="smeReadC" class="rf-btn ghost">${esc(smeT('readTxt'))}</button>`
           : `<p>${esc(smeT('creditNote'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
+        if($('smeReadC')) $('smeReadC').onclick = () => smeSpeak($('smePanel').innerText);
         $('smeRef').onclick = async () => { await smeRefresh(); renderHome(); $('smePanel') && document.querySelector('[data-smego="credit"]').click(); };
       } else if(k === 'help'){
-        p.innerHTML = `<button id="smeWa" class="rf-btn" style="width:100%;min-height:52px">${esc(smeT('chat'))}</button><p class="rf-note">0803 251 6258</p>`;
+        const cs = smeState().consent || {};
+        p.innerHTML = `<button id="smeWa" class="rf-btn" style="width:100%;min-height:52px">${esc(smeT('chat'))}</button><p class="rf-note">0803 251 6258</p>
+          <h3 style="margin:16px 0 6px;color:#1F3864">${esc(smeT('myPriv'))}</h3><p><a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('cookies')}" target="_blank" rel="noopener">Cookie notice</a></p>
+          <p>${esc(smeT(cs.share ? 'shareOn' : 'shareOff'))}</p>${cs.share ? `<button id="smeStopShare" class="rf-btn ghost" style="width:100%;min-height:48px">${esc(smeT('shareStop'))}</button>` : ''}
+          <button id="smeAskData" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeT('askData'))}</button>`;
+        $('smeAskData').onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, this is a data request from ' + (smeState().garage || '') + ' (' + partnerCode() + '). I want to: see / correct / delete my details. ');
+        if($('smeStopShare')) $('smeStopShare').onclick = async () => { $('smeStopShare').disabled = true;
+          try{ const s2 = smeState(), r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:false, p_tin:s2.tin || null, p_area:s2.area || null, p_app:'sme-' + RF_VERSION + ' share:no'})});
+            if(!r || !r.ok) throw new Error('x'); smeSave({consent:Object.assign({}, s2.consent, {share:false, shareStoppedAt:nowIso()})}); toast(smeT('shareStopped')); document.querySelector('[data-smego="help"]').click(); }
+          catch(e){ toast(smeT('noNet'), true); if($('smeStopShare')) $('smeStopShare').disabled = false; } };
         $('smeWa').onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, I need help with AikiBridge SME – ' + (smeState().garage || '') + ' (' + partnerCode() + ')');
       } else showTab(k);
     });
@@ -17126,7 +17145,7 @@ if(SME){
   };
   const smeWaBtn = () => {
     const share = document.querySelector('.bottombar .btn-share'); if(!share || $('smeWaDoc')) return;
-    const b = document.createElement('button'); b.id = 'smeWaDoc'; b.type = 'button'; b.className = 'btn-share'; b.style.background = '#25D366'; b.textContent = smeT('wa');
+    const b = document.createElement('button'); b.id = 'smeWaDoc'; b.type = 'button'; b.className = 'btn-share'; b.style.background = '#0B7468'; b.textContent = smeT('wa');
     b.onclick = () => { const d = window.smeDocText();
       if(!d.phone.trim()){ toast(smeT('needPhone'), true); return; }
       if(!d.lines.length){ toast(smeT('needLine'), true); return; }
@@ -17174,9 +17193,89 @@ if(SME){
         if(r && r.ok){ smeSave({shareAsked:today(), consent:Object.assign({}, st.consent, {share:true, shareAt:nowIso()})}); d.remove(); smeSyncing = false; setTimeout(window.smeSync, 300); }
         else { toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } }catch(e){ toast(smeT('noNet'), true); $('smeShareYes').disabled = false; } };
   }
+  /* v11.6 Voice for garages that find typing hard:
+     🎤 voice typing into the box you tapped (phone's speech recognition, Nigerian English; voice goes to Google — told once),
+     🔊 read aloud (phone's own voice, nothing sent anywhere), 🎙 voice note kept with the job on the phone only. */
+  const NUMW = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+  window.smeNum = function(t){   // "2,500" / "two thousand five hundred" / "5k" → number
+    t = String(t || '').toLowerCase().replace(/naira|₦/g, ' ').trim();
+    const k = t.match(/(\d+(?:\.\d+)?)\s*k\b/); if(k) return Math.round(parseFloat(k[1]) * 1000);
+    const d = t.replace(/(\d),(\d)/g, '$1$2').match(/\d+(?:\.\d+)?/); if(d) return parseFloat(d[0]);
+    let total = 0, cur = 0, any = false;
+    t.split(/[\s-]+/).forEach(w => { w = w.replace(/tousand/, 'thousand');
+      if(w in NUMW){ cur += NUMW[w]; any = true; } else if(w === 'hundred'){ cur = (cur || 1) * 100; any = true; }
+      else if(w === 'thousand'){ total += (cur || 1) * 1000; cur = 0; any = true; } else if(w === 'million'){ total += (cur || 1) * 1e6; cur = 0; any = true; } });
+    return any ? total + cur : null;
+  };
+  let smeField = null, smeRec = null;
+  document.addEventListener('focusin', e => { const el = e.target; if(el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file]), textarea') && !el.closest('#smeVoice')) smeField = el; });
+  const smeSpeak = text => { try{ const u = new SpeechSynthesisUtterance(String(text).replace(/₦/g, 'naira ').replace(/\n+/g, '. '));
+    const vs = speechSynthesis.getVoices(), v = vs.find(x => /en-NG/i.test(x.lang)) || vs.find(x => /en-GB/i.test(x.lang)) || vs.find(x => /^en/i.test(x.lang)); if(v){ u.voice = v; u.lang = v.lang; } else u.lang = 'en-NG';
+    u.rate = 0.92; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){ toast(smeT('micNo'), true); } };
+  window.smeSpeak = smeSpeak;
+  function smeDictate(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if(!SR){ toast(smeT('micNo'), true); return; }
+    const el = smeField; if(!el || !document.body.contains(el) || el.offsetParent === null){ toast(smeT('micTap'), true); return; }
+    if(!smeState().micOk){ smeAsk(smeT('micNote'), smeT('micOk'), () => { smeSave({micOk:today()}); smeDictate(); }); return; }
+    if(smeRec){ try{ smeRec.stop(); }catch(e){} return; }
+    const r = new SR(); smeRec = r; r.lang = 'en-NG'; r.interimResults = false; r.maxAlternatives = 1;
+    const b = $('smeMic'); if(b){ b.classList.add('on'); b.textContent = '●'; } toast(smeT('micTalk'));
+    r.onresult = ev => { const said = Array.from(ev.results).map(x => x[0].transcript).join(' ').trim(); if(!said) return;
+      if(el.type === 'number' || el.inputMode === 'numeric' || /qty|price|amount|discount/i.test(el.className + ' ' + el.id)){ const n = window.smeNum(said); if(n == null){ toast(smeT('micErr'), true); return; } el.value = String(n); }
+      else { const pre = el.value && !/\s$/.test(el.value) ? el.value + ' ' : el.value; el.value = pre + said.charAt(0).toUpperCase() + said.slice(1); }
+      el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); };
+    r.onerror = ev => { if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast(smeT('vnNoMic'), true); else if(ev.error !== 'aborted') toast(smeT('micErr'), true); };
+    r.onend = () => { smeRec = null; const bb = $('smeMic'); if(bb){ bb.classList.remove('on'); bb.textContent = '🎤'; } };
+    try{ r.start(); }catch(e){ smeRec = null; toast(smeT('micErr'), true); }
+  }
+  function smeAsk(text, ok, then){
+    const d = document.createElement('div'); d.id = 'smeAsk'; d.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<div style="background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 24px;max-width:480px;width:100%"><p style="margin:0 0 14px;font-size:16px">${esc(text)}</p><button id="smeAskOk" class="rf-btn" style="width:100%;min-height:52px">${esc(ok)}</button><button id="smeAskNo" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeT('cancel'))}</button></div>`;
+    document.body.appendChild(d); $('smeAskOk').onclick = () => { d.remove(); then(); }; $('smeAskNo').onclick = () => d.remove();
+  }
+  /* voice notes: kept in the phone's own storage (IndexedDB), one per job number */
+  const VDB = () => new Promise((res, rej) => { const q = indexedDB.open('rf-sme-voice', 1); q.onupgradeneeded = () => q.result.createObjectStore('notes'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const vGet = async k => { const db = await VDB(); return new Promise(r => { const q = db.transaction('notes').objectStore('notes').get(k); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); }); };
+  const vPut = async (k, v) => { const db = await VDB(); return new Promise(r => { const t = db.transaction('notes', 'readwrite'); v == null ? t.objectStore('notes').delete(k) : t.objectStore('notes').put(v, k); t.oncomplete = () => r(true); t.onerror = () => r(false); }); };
+  window.smeVoiceNote = {get:vGet, put:vPut};
+  let vRec = null, vChunks = [], vTimer = null;
+  async function smeVoiceBtn(){
+    const no = ($('docNo') || {}).value || ''; if(!no) return;
+    if(vRec){ vRec.stop(); return; }
+    let stream; try{ stream = await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ toast(smeT('vnNoMic'), true); return; }
+    try{ vRec = new MediaRecorder(stream, MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? {mimeType:'audio/webm;codecs=opus', audioBitsPerSecond:24000} : undefined); }catch(e){ vRec = new MediaRecorder(stream); }
+    vChunks = []; vRec.ondataavailable = ev => { if(ev.data && ev.data.size) vChunks.push(ev.data); };
+    vRec.onstop = async () => { clearTimeout(vTimer); stream.getTracks().forEach(t => t.stop()); const blob = new Blob(vChunks, {type:vRec.mimeType || 'audio/webm'}); vRec = null;
+      await vPut(no, {blob, at:nowIso()}); toast(smeT('vnSaved')); smeVoiceUi(); };
+    vRec.start(); smeVoiceUi(); vTimer = setTimeout(() => { if(vRec){ toast(smeT('vnFull')); vRec.stop(); } }, 60000);
+  }
+  async function smeVoiceUi(){
+    const box = $('smeVoice'); if(!box) return; const no = ($('docNo') || {}).value || '', note = no ? await vGet(no) : null;
+    $('smeVn').textContent = vRec ? '■' : '🎙'; $('smeVn').setAttribute('aria-label', vRec ? smeT('vnStop') : smeT('vnRec')); $('smeVn').classList.toggle('on', !!vRec);
+    $('smeVp').style.display = note && !vRec ? '' : 'none'; $('smeVd').style.display = note && !vRec ? '' : 'none';
+  }
+  function smeVoiceBar(){
+    if($('smeVoice')) return;
+    const css = document.createElement('style');
+    css.textContent = '#smeVoice{position:fixed;right:10px;bottom:84px;z-index:900;display:none;flex-direction:column;gap:8px;align-items:flex-end}#smeVoice button{width:52px;height:52px;border-radius:50%;border:0;padding:0;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.25);background:#1F3864;color:#fff;opacity:.95}html.rf-sme #view-doc{padding-bottom:220px}#smeVoice #smeMic{width:60px;height:60px;border-radius:50%;font-size:26px;padding:0;background:#C22D55}#smeVoice .on{background:#b91c1c!important;animation:smePulse 1s infinite}@keyframes smePulse{50%{opacity:.6}}@media(prefers-reduced-motion:reduce){#smeVoice .on{animation:none}}';
+    document.head.appendChild(css);
+    const box = document.createElement('div'); box.id = 'smeVoice';
+    box.innerHTML = `<button id="smeVp" type="button" title="${esc(smeT('vnPlay'))}" aria-label="${esc(smeT('vnPlay'))}" style="background:#128C7E">▶</button><button id="smeVd" type="button" title="${esc(smeT('vnDel'))}" aria-label="${esc(smeT('vnDel'))}" style="background:#6b7280">🗑</button><button id="smeVn" type="button" title="${esc(smeT('vnRec'))}" aria-label="${esc(smeT('vnRec'))}">🎙</button><button id="smeRead" type="button" title="${esc(smeT('readTxt'))}" aria-label="${esc(smeT('readTxt'))}">🔊</button><button id="smeMic" type="button" title="Voice typing" aria-label="Voice typing">🎤</button>`;
+    document.body.appendChild(box);
+    box.addEventListener('mousedown', e => e.preventDefault());   // keep the tapped box selected
+    $('smeMic').onclick = smeDictate;
+    $('smeRead').onclick = () => smeSpeak(window.smeDocText().text);
+    $('smeVn').onclick = smeVoiceBtn;
+    $('smeVp').onclick = async () => { const n = await vGet(($('docNo') || {}).value || ''); if(n){ const a = new Audio(URL.createObjectURL(n.blob)); a.play().catch(() => {}); } };
+    $('smeVd').onclick = async () => { await vPut(($('docNo') || {}).value || '', null); smeVoiceUi(); };
+    let lastNo = '';
+    setInterval(() => { const on = curTab === 'doc' && !$('smeGate'); box.style.display = on ? 'flex' : 'none';
+      const no = ($('docNo') || {}).value || ''; if(on && no !== lastNo){ lastNo = no; smeVoiceUi(); } }, 500);
+  }
+  window.smeVoiceBar = smeVoiceBar;
   window.addEventListener('online', () => setTimeout(window.smeSync, 1500));
   setInterval(() => { if(document.visibilityState === 'visible') window.smeSync(); }, 10 * 60 * 1000);
-  const smeStart = () => { smeWaBtn(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
+  const smeStart = () => { smeWaBtn(); smeVoiceBar(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
 }
 
@@ -17318,5 +17417,140 @@ if(EDITION === 'robotik'){
   };
 }
 Object.assign(window.RF = window.RF || {}, {smeState});
+
+/* ===================== v11.7: ACCESSIBILITY AND PRIVACY NOTICES (all editions) =====================
+   • Every form field gets a name a screen reader can say; every row or tile you can tap also works with Tab + Enter/Space.
+   • Pop-ups: the keyboard stays inside, Escape closes, and focus goes back to where you were.
+   • Tables wider than the screen can be scrolled with the arrow keys; the car damage diagram works from the keyboard.
+   • One short notice about what the app keeps on the device (no cookies, no tracking), shown until it is read.
+   • Voice typing says where the voice goes before the microphone is first used. */
+const A11Y_NAMES = {wsPer:'Period', rfPeriod:'Period', wsSort:'Sort jobs by', docType:'Document type', docStatus:'Status', companySelect:'Company for this document', lgK:'Kind of change', bkCo:'Company', bkAcct:'Account', bkDate:'Date',
+  crmTagF:'Filter by tag', crmWbMode:'Which customers', crmWbDays:'Not seen for', slF:'Kind of document', rfStockCat:'Category', bdTech:'Technician', wsT:'Kind of service sheet', prPer:'Period', acS:'Accounting software', acD:'Date format', acC:'Company',
+  acF:'From date', acT:'To date', asT:'Type of asset', rfOwner:'Fleet', rfClockJob:'Job to clock on to', rfTP:'Period', duP:'Period', fvF:'Vehicle status', fsV:'Vehicle', maVsel:'Vehicle', csSt:'Reminder choice', csPh:'Customer phone number',
+  rfDay:'Day', wkDay:'Week of', wsMarkup:'Parts mark-up (%)', wsWd:'Warranty (days)', wsWk:'Warranty (km)', wsTb:'Towing base price', wsTk:'Towing price per km', rtM:'Month', hrAttD:'Attendance date', hrPm:'Payroll month', ptIn:'Your answer', rfFrom:'From date', rfTo:'To date', botIn:'Your question', rfF_:'Value'};
+let a11ySeq = 0;
+const a11yText = el => String(el ? el.textContent : '').replace(/\s+/g, ' ').trim();
+const A11Y_NATIVE = 'a[href],button,input,select,textarea,summary,label,audio,video,iframe,[contenteditable=""],[contenteditable="true"]';
+function a11yFieldName(el){
+  if(el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+  if(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || (el.labels && el.labels.length && [...el.labels].some(a11yText))) return;
+  // 1. a visible caption just before the field: tie the two together
+  const box = el.closest('.field') || el.parentElement;
+  let cap = null; for(let p = el.previousElementSibling; p && !cap; p = p.previousElementSibling){ if(p.tagName === 'LABEL' && !p.htmlFor && !p.querySelector('input,select,textarea')) cap = p; else if(p.matches('input,select,textarea')) break; }
+  if(!cap && box && box.classList.contains('field')){ const l = box.querySelector('label'); if(l && !l.htmlFor && !l.querySelector('input,select,textarea') && box.querySelectorAll('input:not([type=hidden]),select,textarea').length === 1) cap = l; }
+  if(cap && a11yText(cap)){ if(!el.id) el.id = 'a11yF' + (++a11ySeq); cap.htmlFor = el.id; return; }
+  // 2. a name we know, 3. the row and column of a table, 4. the hint inside the field, 5. the nearest text
+  let n = A11Y_NAMES[el.id] || '';
+  if(!n){ const td = el.closest('td,th'), tr = td && td.closest('tr'), tb = td && td.closest('table');
+    if(tr){ const first = tr.cells[0] !== td ? a11yText(tr.cells[0]).slice(0, 60) : '', head = tb.rows[0] && tb.rows[0] !== tr && tb.rows[0].cells[td.cellIndex] ? a11yText(tb.rows[0].cells[td.cellIndex]) : ''; n = [first, head].filter(Boolean).join(', '); } }
+  if(!n) n = el.title || el.placeholder || '';
+  if(!n){ const row = el.closest('.rf-row,.rf-tools,.row,p,div'), t = row ? a11yText(row.cloneNode(true)) : ''; const own = el.tagName === 'SELECT' ? a11yText(el) : ''; n = t.replace(own, '').trim().slice(0, 60); }
+  if(!n){ const h = el.closest('.card,.box'), t = h && h.querySelector('h2,h3'); n = a11yText(t).slice(0, 60); }
+  el.setAttribute('aria-label', n || (el.type === 'date' ? 'Date' : 'Value'));
+}
+function a11yTap(el){   // something that reacts to a tap but is not a button or a link
+  if(el.dataset.a11y || el.matches(A11Y_NATIVE) || el.closest('svg') || el.querySelector(':scope > label')) return;
+  const twin = el.previousElementSibling;   // two lines of one row that open the same thing: one stop is enough
+  if(twin && twin.dataset.a11y && !twin.matches('.rf-row,tr') && JSON.stringify(Object.assign({}, twin.dataset, {a11y:0})) === JSON.stringify(Object.assign({}, el.dataset, {a11y:0})) && Object.keys(el.dataset).length){ return; }
+  el.dataset.a11y = '1'; if(!el.hasAttribute('tabindex')) el.tabIndex = 0;
+  for(let p = el.parentElement; p; p = p.parentElement) if(p.dataset.a11y && p.getAttribute('role') === 'button'){ p.setAttribute('role', 'group'); p.setAttribute('aria-label', a11yText(p).slice(0, 90) + ' — press Enter to open'); }
+  if(el.tagName !== 'TR' && !el.hasAttribute('role')){
+    if(el.querySelector(A11Y_NATIVE + ',[data-a11y],[tabindex]')){ el.setAttribute('role', 'group'); el.setAttribute('aria-label', a11yText(el).slice(0, 90) + ' — press Enter to open'); }
+    else el.setAttribute('role', 'button');
+  }
+  el.addEventListener('keydown', e => { if(e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); el.click(); });
+}
+function a11yScan(root){
+  if(!root || root.nodeType !== 1) return;
+  const all = sel => (root.matches(sel) ? [root] : []).concat([...root.querySelectorAll(sel)]);
+  all('input,select,textarea').forEach(a11yFieldName);
+  all('[style*="cursor:pointer"],[style*="cursor: pointer"],.crm-deal').forEach(a11yTap);
+  all('img:not([alt])').forEach(i => { i.alt = ''; });
+  all('[style*="overflow-x:auto"],[style*="overflow:auto"],.tbl-wrap,.crm-board').forEach(b => { if(!b.hasAttribute('tabindex') && b.id !== 'smeGate'){ b.tabIndex = 0; if(!b.hasAttribute('role')){ b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Table — use the arrow keys to scroll'); } } });
+}
+function a11yRoles(){
+  document.querySelectorAll('[data-a11y][role=button]').forEach(el => { if(el.querySelector(A11Y_NATIVE + ',[data-a11y],[tabindex]')){ el.setAttribute('role', 'group'); el.setAttribute('aria-label', a11yText(el).slice(0, 90) + ' — press Enter to open'); } });
+}
+bind = (orig => function(root, sel, ev, fn){ const r = orig.apply(this, arguments); if(ev === 'click') root.querySelectorAll(sel).forEach(a11yTap); return r; })(bind);
+const a11yCss = document.createElement('style'); a11yCss.id = 'rf-a11y-css';
+a11yCss.textContent = `
+  html body :focus-visible{outline:3px solid #1d4ed8!important;outline-offset:2px;box-shadow:0 0 0 2px #fff}
+  .rf-row [data-a11y],.dv-per button{min-height:26px}
+  html body [role=dialog]:focus{outline:none!important;box-shadow:none}
+  .topbar :focus-visible{outline-color:#ffd166!important;box-shadow:none}
+  label:has(> input[type=file]){position:relative}
+  label > input[type=file]{display:block!important;position:absolute;opacity:0;width:1px;height:1px;padding:0;border:0;overflow:hidden;left:50%;bottom:0;pointer-events:none}
+  label:has(> input[type=file]:focus-visible){outline:3px solid #1d4ed8;outline-offset:2px}
+  #rfNotice{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#eaf2fb;color:#1b2433;border:1px solid #b6cdec;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.45}
+  #rfNotice p{margin:0;flex:1 1 220px} #rfNotice a{color:#1F3864;font-weight:bold} #rfNotice button{min-height:40px;padding:8px 18px;border:0;border-radius:8px;background:#1F3864;color:#fff;font-weight:bold;font-size:14px}
+  #carCross{pointer-events:none}`;
+document.head.appendChild(a11yCss);
+
+/* ---------- pop-ups ---------- */
+const a11yOpen = new Map();   // pop-up → what had the focus before it opened
+const A11Y_POPUPS = [['rfModal', 'on', () => closeModal()], ['confirmOverlay', 'show', () => $('confirmCancel').click()], ['flTrial', 'on', null], ['smeGate', null, null], ['smeShareQ', null, () => $('smeShareNo').click()], ['smeAsk', null, () => { const n = $('smeAskNo'); if(n) n.click(); }]];
+const a11yShown = ([id, cls]) => { const m = $(id); return m && (!cls || m.classList.contains(cls)) ? m : null; };
+const a11yTop = () => { let top = null; A11Y_POPUPS.forEach(p => { const m = a11yShown(p); if(m) top = [m, p]; }); return top; };
+const a11yStops = m => [...m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]')].filter(x => x.getClientRects().length);
+function a11yPopups(){
+  document.querySelectorAll('.tabs button').forEach(b => { const on = b.classList.contains('active'); if(on !== (b.getAttribute('aria-current') === 'page')) on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  A11Y_POPUPS.forEach(p => { const m = a11yShown(p), id = p[0];
+    if(m && !a11yOpen.has(id)){ a11yOpen.set(id, document.activeElement); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); const h = m.querySelector('h2,h3,p'); if(h){ if(!h.id) h.id = 'a11yH' + (++a11ySeq); m.setAttribute('aria-labelledby', h.id); }
+      if(!m.contains(document.activeElement)) setTimeout(() => { if(a11yShown(p) && !m.contains(document.activeElement)){ m.tabIndex = -1; m.focus({preventScroll:true}); } }, 80); }
+    else if(!m && a11yOpen.has(id)){ const back = a11yOpen.get(id); a11yOpen.delete(id); if(back && back !== document.body && document.contains(back) && !a11yTop()) try{ back.focus({preventScroll:true}); }catch(e){} } });
+}
+document.addEventListener('keydown', e => {
+  const t = a11yTop(); if(!t) return; const [m, p] = t;
+  if(e.key === 'Escape' && p[2]){ e.preventDefault(); p[2](); return; }
+  if(e.key !== 'Tab') return; const s = a11yStops(m); if(!s.length) return;
+  const i = s.indexOf(document.activeElement);
+  if(e.shiftKey ? i <= 0 : i === s.length - 1 || i < 0){ e.preventDefault(); (e.shiftKey ? s[s.length - 1] : s[0]).focus(); }
+});
+
+/* ---------- car damage diagram: arrow keys move the cross, Enter marks or clears a spot ---------- */
+function a11yCar(){
+  const svg = $('carSvgUnified'); if(!svg || svg.dataset.a11y) return; svg.dataset.a11y = '1'; svg.tabIndex = 0; svg.setAttribute('role', 'application');
+  svg.setAttribute('aria-label', 'Car damage diagram: rear at the top, front at the bottom. Arrow keys move the cross, Enter marks a spot or removes a mark near it.');
+  let x = 240, y = 380; const say = t => { const b = $('a11ySay'); if(b) b.textContent = t; };
+  const cross = on => { const o = document.getElementById('carCross'); if(o) o.remove(); if(!on) return; const g = document.createElementNS('http://www.w3.org/2000/svg', 'path'); g.id = 'carCross'; g.setAttribute('d', `M${x - 16} ${y}h32M${x} ${y - 16}v32`); g.setAttribute('stroke', '#1d4ed8'); g.setAttribute('stroke-width', '4'); svg.appendChild(g); };
+  const press = () => { const r = svg.createSVGPoint(); r.x = x; r.y = y; const s = r.matrixTransform(svg.getScreenCTM()); const near = [...svg.querySelectorAll('.dmg-mark')].find(m => Math.hypot(m.getAttribute('cx') - x, m.getAttribute('cy') - y) < 18);
+    window.markDamage({target:near || svg, clientX:s.x, clientY:s.y}); cross(true); say(near ? 'Mark removed.' : 'Spot marked. ' + svg.querySelectorAll('.dmg-mark').length + ' on the diagram.'); };
+  svg.addEventListener('focus', () => { if(svg.matches(':focus-visible')) cross(true); }); svg.addEventListener('blur', () => cross(false));
+  svg.addEventListener('keydown', e => { const d = {ArrowLeft:[-15, 0], ArrowRight:[15, 0], ArrowUp:[0, -15], ArrowDown:[0, 15]}[e.key];
+    if(d){ e.preventDefault(); x = Math.max(0, Math.min(480, x + d[0])); y = Math.max(0, Math.min(760, y + d[1])); cross(true); } else if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); press(); } });
+}
+
+/* ---------- the notice about what is kept on this device (shown again when the terms change) ---------- */
+const NOTICE_KEY = 'rf3_notice';
+function privacyNotice(){
+  let seen = ''; try{ seen = localStorage.getItem(NOTICE_KEY) || ''; }catch(e){}
+  const app = document.querySelector('.app'); if(!app || $('rfNotice') || seen === TERMS_VERSION) return;
+  const d = document.createElement('section'); d.id = 'rfNotice'; d.className = 'no-print'; d.setAttribute('aria-label', 'Privacy and cookies');
+  d.innerHTML = `<p><b>No cookies, no tracking.</b> This app keeps your records and settings on this device so that it works. We updated our <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a>, <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms</a> and <a href="${legalUrl('cookies')}" target="_blank" rel="noopener">Cookie notice</a>.</p><button type="button" id="rfNoticeOk">OK</button>`;
+  app.insertBefore(d, app.firstChild);
+  $('rfNoticeOk').onclick = () => { try{ localStorage.setItem(NOTICE_KEY, TERMS_VERSION); }catch(e){} d.remove(); const b = document.querySelector('.tabs button'); if(b) b.focus({preventScroll:true}); };
+}
+
+/* ---------- voice typing in the Technical Assistant: say where the voice goes before the first use ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('#botMic'); if(!b) return;
+  let ok = ''; try{ ok = localStorage.getItem('rf3_mic_ok') || ''; }catch(x){} if(ok) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  if(await askConfirm('Voice typing sends what you say to your browser\'s speech service (Google on Android and Chrome, Apple on iPhone) to turn it into text. Robotik Fix does not keep the recording. Go ahead?')){ try{ localStorage.setItem('rf3_mic_ok', nowIso()); }catch(x){} const m = $('botMic'); if(m) m.click(); }
+}, true);
+
+(function a11yStart(){
+  const go = () => {
+    const tb = $('toastBox'); if(tb){ tb.setAttribute('role', 'status'); tb.setAttribute('aria-live', 'polite'); }
+    if(!$('a11ySay')){ const s = document.createElement('div'); s.id = 'a11ySay'; s.setAttribute('aria-live', 'polite'); s.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'; document.body.appendChild(s); }
+    a11yScan(document.body); a11yRoles(); a11yCar(); a11yPopups(); privacyNotice();
+    let q = [], due = false;
+    new MutationObserver(ms => { ms.forEach(m => { if(m.type === 'childList') m.addedNodes.forEach(n => { if(n.nodeType === 1) q.push(n); }); });
+      if(!due){ due = true; setTimeout(() => { due = false; const l = q; q = []; const top = new Set(l.filter(n => n.isConnected)); if(top.size){ top.forEach(n => { for(let p = n.parentElement; p; p = p.parentElement) if(top.has(p)) return; a11yScan(n); }); a11yRoles(); } a11yPopups(); }, 30); } })
+      .observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+Object.assign(window.RF = window.RF || {}, {a11yScan, privacyNotice});
 
 })();

@@ -8,6 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Vehicle request</title>
 <style>
+  :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px} header :focus-visible{outline-color:#fff}
   :root{--ink:#1d2433;--mute:#5b6475;--line:#dfe3ea;--brand:#c0392b;--ok:#1e8449;--warn:#b9770e;--bg:#f5f6f8}
   *{box-sizing:border-box} body{margin:0;font:16px/1.45 Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
   header{background:var(--brand);color:#fff;padding:14px 16px} header b{display:block;font-size:19px} header span{opacity:.9;font-size:14px}
@@ -32,7 +33,7 @@
 <body>
 <header><b id="co">Vehicle request</b><span id="who">Opening your link…</span></header>
 <main>
-  <div id="msg"></div>
+  <div id="msg" role="status" aria-live="polite"></div>
   <div id="approve"></div>
   <div class="card" id="reqCard" hidden>
     <h2>REQUEST A VEHICLE</h2>
@@ -41,6 +42,7 @@
     <div class="two"><div><label for="dest">Destination</label><input id="dest" maxlength="120" placeholder="e.g. Ikeja"></div><div><label for="pax">Passengers</label><input id="pax" type="number" min="0" max="60" inputmode="numeric"></div></div>
     <label for="purpose">What is it for?</label><textarea id="purpose" rows="2" maxlength="300" placeholder="e.g. Client meeting at Dangote Refinery"></textarea>
     <p class="m" id="flow"></p>
+    <p class="m">Your company uses this request to approve the trip and plan vehicles and drivers. The people who approve it can see it. <a href="../legal/privacy.html">Privacy policy</a></p>
     <button class="go" id="send">Send request</button>
   </div>
   <div class="card" id="mineCard" hidden><h2>MY REQUESTS</h2><div id="mine"></div></div>

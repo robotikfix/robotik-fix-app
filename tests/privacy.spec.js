@@ -63,7 +63,7 @@ const HQ = 'https://api-hq.robotikfix.com';
     await F.evaluate(() => window.showTab('sync')); await F.waitForTimeout(800);
     const t = (await F.textContent('#rfPriv')).replace(/\s+/g, ' ');
     if(!/Other companies in the Robotik Fleet Cloud can never see them/.test(t) || !/receives only what you send/.test(t) || !/Terms accepted on/.test(t)) throw new Error(t.slice(0, 600));
-    const links = await F.$$eval('#rfPriv a', a => a.map(x => x.getAttribute('href')).join(',')); if(links !== '../legal/privacy.html,../legal/terms.html') throw new Error(links);
+    const links = await F.$$eval('#rfPriv a', a => a.map(x => x.getAttribute('href')).join(',')); if(links !== '../legal/privacy.html,../legal/terms.html,../legal/cookies.html') throw new Error(links);
   });
   await step('sharing with Robotik Fix is a switch, off by default', async () => {
     if(await F.isChecked('#pvShare')) throw new Error('on by default'); await F.check('#pvShare'); await F.waitForTimeout(500);

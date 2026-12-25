@@ -1,11 +1,11 @@
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
-const CACHE_NAME = 'robotik-garage-v11-6-0';
+const CACHE_NAME = 'robotik-garage-v11-7-0';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.22d8cb88dd.js';
+const OPS_FILE = '../app/rf-ops.b6b2059761.js';
 const urlsToCache = [
   './',
   './index.html',
@@ -78,7 +78,7 @@ self.addEventListener('fetch', event => {
 
   // Cache-first for everything else.
   // The shared app code is kept as soon as it has been fetched, so the app always opens offline.
-  const isOps = /\/app\/rf-ops\.[0-9a-f]+\.js$/.test(url.pathname);
+  const isOps = /\/app\/(rf-ops\.[0-9a-f]+|html2pdf\.bundle\.min)\.js$/.test(url.pathname);
   event.respondWith(
     caches.open(CACHE_NAME).then(cache => cache.match(event.request).then(response => response || fetch(event.request).then(r => {
       if (isOps && r && r.ok) cache.put(event.request, r.clone()).catch(() => null);
