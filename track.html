@@ -158,7 +158,7 @@
       h += state.data.jobs.map(jobHtml).join('') + bookHtml() + contactHtml();
       h += '<p class="foot">Updated ' + esc(new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})) + ' · this page refreshes every 2 minutes</p>';
     } else h += formHtml() + contactHtml();
-    h += '<p class="foot">This page sets no cookies. Your sign-in lasts until you close it, up to 12 hours. <a href="legal/privacy.html">Privacy policy</a> · <a href="legal/cookies.html">Cookie notice</a></p>';
+    h += '<p class="foot">This page sets no cookies. Your sign-in lasts until you close it, up to 12 hours. <a href="legal/privacy.html">Privacy policy</a> · <a href="legal/cookies.html">Cookie notice</a> · <a href="legal/refunds.html">Refunds</a> · <a href="legal/support.html">Support</a></p>';
     var af = document.activeElement && app.contains(document.activeElement) ? document.activeElement.id : '';
     app.innerHTML = h; bind(); if(af && $(af)) $(af).focus();
   }

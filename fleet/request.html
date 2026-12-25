@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:*; base-uri 'none'; form-action 'none'">
 <title>Vehicle request</title>
 <style>
   :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px} header :focus-visible{outline-color:#fff}
@@ -47,7 +48,7 @@
   </div>
   <div class="card" id="mineCard" hidden><h2>MY REQUESTS</h2><div id="mine"></div></div>
 </main>
-<footer>Robotik Fleet Manager · this link is personal — do not share it<br><span id="exp"></span></footer>
+<footer>Robotik Fleet Manager · this link is personal — do not share it<br><a href="../legal/support.html">Support</a><br><span id="exp"></span></footer>
 <script>
 (function(){
   'use strict';
@@ -60,7 +61,8 @@
   function when(s){ var d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); }
   function local(d){ var z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 16); }
   function wa(phone, text){ var p = String(phone || '').replace(/\D/g, ''); if(p.charAt(0) === '0') p = '234' + p.slice(1); window.open('https://wa.me/' + p + '?text=' + encodeURIComponent(text), '_blank'); }
-  var okUrl = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(P.u || '') || /^http:\/\/localhost(:\d+)?$/.test(P.u || '');
+  // only Robotik's own database addresses (or this same server, for a company that hosts its own copy), so a changed link cannot show someone else's content here
+  var okUrl = /^https:\/\/([a-z0-9-]+\.)+(robotikfix\.com|supabase\.co)$/i.test(P.u || '') || /^http:\/\/localhost(:\d+)?$/.test(P.u || '') || P.u === location.origin;
   function rpc(fn, body){
     return fetch(P.u + '/rest/v1/rpc/' + fn, {method:'POST', headers:{apikey:P.k, 'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({p_token:P.t}, body || {}))})
       .then(function(r){ return r.text().then(function(t){ var j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){}

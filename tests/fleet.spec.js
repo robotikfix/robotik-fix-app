@@ -24,7 +24,7 @@ const HQ = 'https://api-hq.robotikfix.com';
   let code = '';
   await step('HQ admin signs in and creates a fleet code', async () => {
     await c(R, '#tabSyncBtn'); await R.fill('#rfCfgUrl', HQ); await R.fill('#rfCfgKey', 'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo'); await c(R, '#rfConnectTeam'); await R.waitForTimeout(500);
-    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret1'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
+    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret12'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
     await c(R, '#rfTab_fleet'); await R.waitForTimeout(500); await c(R, '[data-seg=fleet][data-k=clients]'); await R.waitForTimeout(800);
     await R.fill('#hfN', 'Lagos Haulage Ltd'); await c(R, '#hfNew'); await R.waitForTimeout(800);
     if(mock.pkeys.length !== 1 || mock.pkeys[0].kind !== 'fleet') throw new Error(JSON.stringify(mock.pkeys)); code = mock.pkeys[0].code;

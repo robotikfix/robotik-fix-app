@@ -28,7 +28,7 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
     if(s.ls || !s.ss || s.flag !== '1') throw new Error(JSON.stringify(s));
     if(await A.isVisible('#rfLogin')) throw new Error('not signed in');
   });
-  await step('CSP + SRI present', async () => { const h = await A.content(); if(!h.includes('Content-Security-Policy') || !h.includes('integrity="sha512-GsLl')) throw new Error('missing'); });
+  await step('CSP + SRI present', async () => { const h = await A.content(); if(!h.includes('Content-Security-Policy') || !h.includes('integrity="sha512-d6Dg')) throw new Error('missing'); });
   await A.evaluate(() => RF.Store.put('item', {name:'Brake pads', costPrice:1000, sellPrice:2000})); await A.waitForTimeout(800);
   await step('secure sign-out: server logout + data removed (shared)', async () => {
     await A.evaluate(() => { showTab('system'); }); await A.waitForTimeout(400); await c(A, '[data-seg=system][data-k=security]'); await A.waitForTimeout(300);

@@ -47,6 +47,11 @@ for d in /srv/supabase /srv/supabase-*; do
   k=$(grep '^ANON_KEY=' "$d/.env" | head -1 | cut -d= -f2- | tr -d '"')
   case "$u" in https://*.robotikfix.com) ;; *) continue ;; esac
   [ -n "$k" ] || continue
+  # company databases: only active members may use the AI, not everyone who signed up
+  case "$d" in */supabase) c=supabase-db ;; *) c="${d##*/supabase-}-db" ;; esac
+  has=$(docker exec "$c" psql -h 127.0.0.1 -U postgres -d postgres -qAt -c "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='rf_ai_allowed'" 2>/dev/null || \
+        docker exec -e PGPASSWORD="$(grep '^POSTGRES_PASSWORD=' "$d/.env" | head -1 | cut -d= -f2-)" "$c" psql -h 127.0.0.1 -U postgres -d postgres -qAt -c "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='rf_ai_allowed'" 2>/dev/null || echo 0)
+  [ "${has:-0}" -ge 1 ] 2>/dev/null && k="$k|rf_ai_allowed"
   PROJ="${PROJ:+$PROJ;}$u=$k"; echo "  $u"
 done
 [ -n "$PROJ" ] || fail "could not read any database address from /srv/supabase*/.env."
