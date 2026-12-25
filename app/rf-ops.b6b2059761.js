@@ -17465,9 +17465,11 @@ function a11yScan(root){
   const all = sel => (root.matches(sel) ? [root] : []).concat([...root.querySelectorAll(sel)]);
   all('input,select,textarea').forEach(a11yFieldName);
   all('[style*="cursor:pointer"],[style*="cursor: pointer"],.crm-deal').forEach(a11yTap);
-  document.querySelectorAll('[data-a11y][role=button]').forEach(el => { if(el.querySelector(A11Y_NATIVE + ',[data-a11y],[tabindex]')){ el.setAttribute('role', 'group'); el.setAttribute('aria-label', a11yText(el).slice(0, 90) + ' — press Enter to open'); } });
   all('img:not([alt])').forEach(i => { i.alt = ''; });
   all('[style*="overflow-x:auto"],[style*="overflow:auto"],.tbl-wrap,.crm-board').forEach(b => { if(!b.hasAttribute('tabindex') && b.id !== 'smeGate'){ b.tabIndex = 0; if(!b.hasAttribute('role')){ b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Table — use the arrow keys to scroll'); } } });
+}
+function a11yRoles(){
+  document.querySelectorAll('[data-a11y][role=button]').forEach(el => { if(el.querySelector(A11Y_NATIVE + ',[data-a11y],[tabindex]')){ el.setAttribute('role', 'group'); el.setAttribute('aria-label', a11yText(el).slice(0, 90) + ' — press Enter to open'); } });
 }
 bind = (orig => function(root, sel, ev, fn){ const r = orig.apply(this, arguments); if(ev === 'click') root.querySelectorAll(sel).forEach(a11yTap); return r; })(bind);
 const a11yCss = document.createElement('style'); a11yCss.id = 'rf-a11y-css';
@@ -17541,10 +17543,10 @@ document.addEventListener('click', async e => {
   const go = () => {
     const tb = $('toastBox'); if(tb){ tb.setAttribute('role', 'status'); tb.setAttribute('aria-live', 'polite'); }
     if(!$('a11ySay')){ const s = document.createElement('div'); s.id = 'a11ySay'; s.setAttribute('aria-live', 'polite'); s.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'; document.body.appendChild(s); }
-    a11yScan(document.body); a11yCar(); a11yPopups(); privacyNotice();
+    a11yScan(document.body); a11yRoles(); a11yCar(); a11yPopups(); privacyNotice();
     let q = [], due = false;
     new MutationObserver(ms => { ms.forEach(m => { if(m.type === 'childList') m.addedNodes.forEach(n => { if(n.nodeType === 1) q.push(n); }); });
-      if(!due){ due = true; setTimeout(() => { due = false; const l = q; q = []; l.forEach(n => { if(document.contains(n)) a11yScan(n); }); a11yPopups(); }, 30); } })
+      if(!due){ due = true; setTimeout(() => { due = false; const l = q; q = []; const top = new Set(l.filter(n => n.isConnected)); if(top.size){ top.forEach(n => { for(let p = n.parentElement; p; p = p.parentElement) if(top.has(p)) return; a11yScan(n); }); a11yRoles(); } a11yPopups(); }, 30); } })
       .observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
