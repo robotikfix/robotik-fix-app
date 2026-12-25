@@ -30,10 +30,10 @@ const fs = require('fs');
     });
     await step(ed + ': a new release replaces the old cache', async () => {
       const file = require('path').resolve(__dirname, '..') + '/' + (ed === 'main' ? '' : ed + '/') + 'sw.js', orig = fs.readFileSync(file, 'utf8');
-      fs.writeFileSync(file, orig.replace(/v11-8-0'/, "v11-8-0'"));
+      fs.writeFileSync(file, orig.replace(/v11-8-0'/, "v11-9-0'"));
       try{ await p.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update(); }); await p.waitForTimeout(2500); }
       finally{ fs.writeFileSync(file, orig); }
-      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v11-8-0$/.test(k)) || keys.some(k => /v11-8-0$/.test(k))) throw new Error(keys.join());
+      const keys = await p.evaluate(() => caches.keys()); if(!keys.some(k => /v11-9-0$/.test(k)) || keys.some(k => /v11-8-0$/.test(k))) throw new Error(keys.join());
     });
     await ctx.close();
   }
