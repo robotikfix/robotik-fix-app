@@ -3921,10 +3921,11 @@ if(EDITION === 'robotik'){
     c.innerHTML = '<h2 class="red">PARTNER CODES</h2><p class="rf-note">Give each garage its own code. Orders with a valid code are marked ✓ verified and allowed up to 30 an hour; orders without a code are marked unverified and limited (5 an hour per phone), which stops strangers flooding your order list. Switch a code off if a garage stops working with you.</p><div class="rf-tools"><input id="pkG" placeholder="Garage name"><button class="rf-btn big" id="pkNew">＋ Create code</button></div><div id="pkList" class="rf-empty">Loading…</div>';
     v.appendChild(c);
     const load = async () => { try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc') || [];
+        if(!c.isConnected) return;
         $('pkList').className = ''; $('pkList').innerHTML = rows.map(k => { const link = partnerAppLink() + '?k=' + encodeURIComponent(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div><div class="m" style="word-break:break-all">${esc(link)}</div><div class="acts"><button class="rf-btn wa" data-pkw="${esc(link)}" data-g="${esc(k.garage)}">💬 Send</button><button class="rf-btn grey" data-pka="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button></div></div>`; }).join('') || '<div class="rf-empty">No codes yet.</div>';
         bind(c, '[data-pkw]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your Robotik Fix partner app with your own partner code built in:\n${el.dataset.pkw}\n\nOpen it on your phone, tap Setup → My Business, then you can send us brake discs, rims and customers in one tap.`));
         bind(c, '[data-pka]', 'click', async el => { try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.pka), {active:el.dataset.on === '1'}, 'return=minimal'); load(); }catch(e){ toast(e.message, true); } });
-      }catch(e){ $('pkList').innerHTML = esc(/rf_partner_keys|404|does not exist/.test(e.message + e.status) ? 'Run security-update.sql in Supabase first.' : e.message); } };
+      }catch(e){ if($('pkList')) $('pkList').innerHTML = esc(/rf_partner_keys|404|does not exist/.test(e.message + e.status) ? 'Run security-update.sql in Supabase first.' : e.message); } };
     $('pkNew').onclick = async () => { const g = $('pkG').value.trim(); if(!g){ toast('Type the garage name.', true); return; } try{ await Cloud.rest('POST', 'rf_partner_keys', {code:newCode(), garage:g, created_by:myName()}, 'return=minimal'); $('pkG').value = ''; toast('Code created.'); load(); }catch(e){ toast(e.message, true); } };
     load();
   };
@@ -5548,6 +5549,7 @@ async function renderAdvertsCard(v){
   const box = $('rfAdsCard');
   let ads; try{ ads = await adList(); }
   catch(e){ box.innerHTML = wrap('📣 ADVERTS FOR PARTNER GARAGES', '<p class="rf-note">' + esc(/rf_adverts|404|does not exist|schema cache/.test(e.message + e.status) ? 'Run the adverts database update (upgrade-5.2-adverts.sql) in Supabase to switch this on.' : e.message) + '</p>'); return; }
+  if(!box.isConnected) return;   // the screen was drawn again while the list was loading; the new card loads its own
   const h = '<p class="rf-note">Adverts appear in a floating box in every partner garage app (Home and Send work screens). Garages tap “I’m interested” to message you on WhatsApp.</p><div class="rf-tools"><button class="rf-btn green" id="adNew">＋ New advert</button></div>' +
     (ads.map(a => { const [st, c] = AD_STATUS(a), rate = a.views ? Math.round(a.clicks / a.views * 100) : 0;
       return `<div class="rf-row"><div class="t"><span>${esc(a.title)}${a.price ? ' · ' + esc(a.price) : ''}</span><span class="rf-badge ${c}">${st}</span></div>
