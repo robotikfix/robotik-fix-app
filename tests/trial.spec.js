@@ -22,7 +22,7 @@ const HQ = 'https://api-hq.robotikfix.com';
     await c(F, '#twGo'); if(!(await F.isVisible('#twGo'))) throw new Error('started without details');
   });
   await step('start: sample fleet loaded, banner shows days left, Robotik Fix gets the lead', async () => {
-    await F.fill('#twCo', 'Ikeja Logistics'); await F.fill('#twName', 'Bola Ade'); await F.fill('#twPh', '08035550000'); await F.selectOption('#twN', '21–50'); await c(F, '#twGo'); await F.waitForTimeout(1200);
+    await F.fill('#twCo', 'Ikeja Logistics'); await F.fill('#twName', 'Bola Ade'); await F.fill('#twPh', '08035550000'); await F.selectOption('#twN', '21–50'); await c(F, '#twGo'); if(!(await F.isVisible('#twGo'))) throw new Error('started without accepting the terms'); await F.check('#twTerms'); if(await F.isChecked('#twConsent')) throw new Error('contact box ticked in advance'); await F.check('#twConsent'); await c(F, '#twGo'); await F.waitForTimeout(1200);
     if(await F.isVisible('#flTrial.on')) throw new Error('overlay still open');
     const n = await F.evaluate(() => [RF.Store.list('truck').length, RF.Store.list('ffuel').length, RF.isGrounded(RF.Store.list('truck').find(t => t.fleetNo === 'RF-001').id)]); if(n[0] !== 5 || n[1] < 40 || !n[2]) throw new Error(JSON.stringify(n));
     const bar = await F.textContent('#flTrialBar'); if(!/4 days left/.test(bar)) throw new Error(bar);

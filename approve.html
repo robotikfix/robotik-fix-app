@@ -9,7 +9,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:*; base-uri 'none'; form-action 'none'">
 <title>Quotation approval</title>
 <style>
-  :root{--navy:#1F3864;--red:#E30613;--green:#0f9d58;--bg:#eef1f5}
+  :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+  :root{--navy:#1F3864;--red:#E30613;--green:#0b7a45;--bg:#eef1f5}
   *{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#1d1d1f}
   .wrap{max-width:640px;margin:0 auto;padding:14px}
   .card{background:#fff;border-radius:16px;padding:16px;margin:0 0 12px;box-shadow:0 1px 4px rgba(0,0,0,.07)}
@@ -28,7 +29,7 @@
 </style>
 </head>
 <body>
-<div class="wrap" id="app"><div class="card"><p class="muted">Loading your quotation…</p></div></div>
+<main class="wrap" id="app"><div class="card"><p class="muted">Loading your quotation…</p></div></main>
 <script>
 (function(){
   'use strict';
@@ -66,7 +67,7 @@
   function render(){
     var d = D, done = state.status && state.status !== 'pending';
     pick = !!token && !done && !state.error && !state.expired;
-    var h = '<div class="card"><div class="hd">' + (d.logo ? '<img src="' + esc(d.logo) + '" alt="">' : '') + '<div><h1>' + esc(d.biz) + '</h1><div class="muted">' + esc([d.bizAddr, d.bizPhone].filter(Boolean).join(' · ')) + '</div></div></div></div>';
+    var h = '<div class="card"><div class="hd">' + (d.logo ? '<img src="' + esc(d.logo) + '" alt="' + esc(d.biz) + ' logo">' : '') + '<div><h1>' + esc(d.biz) + '</h1><div class="muted">' + esc([d.bizAddr, d.bizPhone].filter(Boolean).join(' · ')) + '</div></div></div></div>';
     h += '<div class="card"><h2>' + esc(d.docType || 'Quotation') + ' ' + esc(d.docNo || '') + '</h2><div class="muted">' + esc(fmt(d.date)) + ' · for <b>' + esc(d.custName || '') + '</b></div>' +
       (d.vehicle || d.reg ? '<div class="muted">Vehicle: <b>' + esc([d.vehicle, d.reg].filter(Boolean).join(' · ')) + '</b>' + (d.km ? ' · ' + esc(N(d.km).toLocaleString()) + ' km' : '') + '</div>' : '') +
       (d.complaint ? '<p><b>Your concern:</b> ' + esc(d.complaint) + '</p>' : '') + (d.findings ? '<p><b>What we found:</b> ' + esc(d.findings) + '</p>' : '') +
@@ -79,10 +80,10 @@
     else if(state.expired) h += '<div class="card"><div class="banner bad">This link has expired. Please ask ' + esc(d.biz) + ' for a new one.</div></div>';
     else {
       h += '<div class="card"><h2>Your decision</h2>' + (pick ? '<p class="muted" id="pickNote"></p>' : '') + '<label for="nm">Your full name</label><input id="nm" autocomplete="name" value="' + esc(d.custName || '') + '">' +
-        '<label>Signature <span class="muted">(optional — draw with your finger)</span> <button class="lnk" id="clr" type="button">clear</button></label><canvas id="sig"></canvas>' +
+        '<p id="sigL" style="font-size:13px;font-weight:600;margin:10px 0 4px">Signature <span class="muted">(optional: draw with your finger. Your typed name is enough.)</span> <button class="lnk" id="clr" type="button">Clear signature</button></p><canvas id="sig" role="img" aria-labelledby="sigL"></canvas>' +
         '<label for="nt">Note to the workshop <span class="muted">(optional)</span></label><textarea id="nt" rows="2" placeholder="e.g. Please call me before replacing the pads"></textarea>' +
         '<div class="btns"><button class="btn no" id="dec" type="button">Decline</button><button class="btn ok" id="apr" type="button">Approve</button></div>' +
-        '<p class="muted" style="margin-top:10px">' + (token ? 'By tapping Approve you authorise ' + esc(d.biz) + ' to carry out the work above at the price shown. Your name, the time and your signature are recorded.' : 'Tapping a button opens WhatsApp with your answer ready to send to ' + esc(d.biz) + '.') + '</p></div>';
+        '<p class="muted" style="margin-top:10px">' + (token ? 'By tapping Approve you authorise ' + esc(d.biz) + ' to carry out the work above at the price shown. Your name, note, signature if you draw one, the time and your browser type are kept as proof of your decision.' : 'Tapping a button opens WhatsApp with your answer ready to send to ' + esc(d.biz) + '.') + ' <a href="legal/privacy.html">Privacy policy</a></p></div>';
     }
     app.innerHTML = h;
     if(!done && !state.error && !state.expired) wire();

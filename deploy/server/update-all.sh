@@ -1,0 +1,24 @@
+#!/bin/sh
+# Robotik server: bring every website and app up to the version on GitHub, in one step.
+# Run on the server as root:
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/update-all.sh -o /root/update-all.sh && sh /root/update-all.sh
+# Updates program files only. No database, no settings, no secrets. The website's previous files are kept in /srv/robotik/site.bak.
+set -e
+[ "$(id -u)" = "0" ] || { echo "Please run as root."; exit 1; }
+A=/srv/robotik/apps; M=/srv/robotik/mygarage; S=/srv/robotik/site
+[ -d "$A/.git" ] && [ -d "$M/.git" ] && [ -d "$S" ] || { echo "The server folders were not found. Nothing was changed."; exit 1; }
+echo "==> Apps";    cd "$A" && git pull -q --ff-only && grep -o '"version": "[^"]*"' version.json
+echo "==> MotaMi";  cd "$M" && git pull -q --ff-only && grep -o "const V = '[^']*'" sw.js
+echo "==> Website"; rm -rf "$S.bak"; cp -a "$S" "$S.bak"
+mkdir -p "$S/fonts"; cp "$A"/website/fonts/* "$S/fonts/"; cp "$A/website/index.html" "$A/website/business.html" "$S/"
+echo "==> Checking"
+t() { printf '%-28s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"; }
+t "Website (200):"           https://robotikfix.com/
+t "Website fonts (200):"     https://robotikfix.com/fonts/source-sans-3-latin-400-normal.woff2
+t "Apps (200):"              https://app.robotikfix.com/fleet/
+t "Privacy policy (200):"    https://app.robotikfix.com/legal/privacy.html
+t "Cookie notice (200):"     https://app.robotikfix.com/legal/cookies.html
+t "Ecosystem (200):"         https://ecosystem.robotikfix.com/
+t "MotaMi (200):"            https://mygarage.robotikfix.com/
+t "MotaMi cookies (200):"    https://mygarage.robotikfix.com/cookies.html
+echo; echo "Done. Every line above should show 200."

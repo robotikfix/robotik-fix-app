@@ -16,7 +16,7 @@ const R = require('path').resolve(__dirname, '..') + '/';
   for(const [ed, url, free] of [['robotik', '/', false], ['garage', '/garage/', true], ['partner', '/partner/', true], ['fleet', '/fleet/', true], ['fleet-global', '/fleet-global/', true]]){
     await step(ed + ': Setup shows copyright and licence' + (free ? '; "Powered by Robotik Fix" under the title' : '; no credit strip in the HQ app'), async () => {
       const p = await ctx.newPage(); const pe = []; p.on('pageerror', e => pe.push(e.message)); await p.goto('http://localhost:8080' + url); await p.waitForTimeout(1400);
-      if(await p.isVisible('#flTrial.on')){ await p.fill('#twCo', 'Copy Test Ltd'); await p.fill('#twName', 'Tester'); await p.fill('#twPh', '08032516258'); if(await p.$('#twConsent')) await p.check('#twConsent'); await p.click('#twGo'); await p.waitForTimeout(1500); }
+      if(await p.isVisible('#flTrial.on')){ await p.fill('#twCo', 'Copy Test Ltd'); await p.fill('#twName', 'Tester'); await p.fill('#twPh', '08032516258'); await p.check('#twTerms'); await p.click('#twGo'); await p.waitForTimeout(1500); }
       await p.evaluate(() => window.showTab('sync')); await p.waitForTimeout(700);
       const c = await p.$('#rfCopyCard'); if(!c) throw new Error('no card'); const t = await c.textContent();
       if(!/© 2026 Robotik Fix Automobile Services Ltd\. All rights reserved\./.test(t) || !/Licence/.test(t)) throw new Error(t.slice(0, 200));

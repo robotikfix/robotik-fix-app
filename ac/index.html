@@ -95,6 +95,7 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-size:
 .circ svg{display:block;width:100%;height:auto}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-top:10px}
 .legend i{display:inline-block;width:22px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.vh{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;opacity:0;padding:0!important}label:has(>.vh){position:relative}label:has(>.vh:focus-visible),a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.top a:focus-visible,.top button:focus-visible{outline-color:#ffd23f}
 .pulse{animation:pl 1.6s ease-in-out infinite}
 .cbar{margin-top:12px}.cbar button{min-height:40px;font-size:14px}
 #flowb[aria-pressed=true]{background:#1f6fe0;color:#fff;border-color:#1f6fe0}
@@ -120,8 +121,8 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-size:
 .ci-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .flag{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-size:13px;font-weight:700}
 .live{font-weight:600}
-.mk button[aria-pressed=true][data-m=ok]{background:#2fa84f;color:#fff;border-color:#2fa84f}
-.mk button[aria-pressed=true][data-m=bad]{background:#e23b2e;color:#fff;border-color:#e23b2e}
+.mk button[aria-pressed=true][data-m=ok]{background:#1b7a36;color:#fff;border-color:#1b7a36}
+.mk button[aria-pressed=true][data-m=bad]{background:#c62a1e;color:#fff;border-color:#c62a1e}
 .mk button[aria-pressed=true][data-m=""]{background:#5f6974;color:#fff}
 #cwrap.full{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:max(12px,env(safe-area-inset-top)) 12px 24px}
 #cwrap.full .circ svg{min-width:860px}
@@ -138,7 +139,7 @@ td.n{white-space:nowrap;font-weight:700}
 /* colourful skin */
 body{padding-bottom:env(safe-area-inset-bottom)}
 .top .wrap{padding-top:max(18px,env(safe-area-inset-top))}
-.top{background:radial-gradient(circle at 85% 20%,#ff7a45 0,transparent 38%),linear-gradient(120deg,#0a2f7a 0%,#1f6fe0 48%,#00b4d8 100%);position:relative;overflow:hidden}
+.top{background:linear-gradient(120deg,#0a2f7a 0%,#1757b5 48%,#006f8a 100%);position:relative;overflow:hidden}
 .top .wrap{align-items:center}
 .top .brand{color:#cfe8ff;font-weight:600}
 .top p{color:#e4f1ff;margin-top:6px}
@@ -156,28 +157,28 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .pg.done i{background:var(--c)}.pg.done{color:var(--ink)}
 .pg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pgn{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:18px;white-space:nowrap;padding-left:6px}
-@media(max-width:600px){.pg span{display:none}}
-.s-pre{--c:#00a6a6}.s-cmp{--c:#7b3fe4}.s-veh{--c:#2f55d4}.s-gauge{--c:#1f7ae0}.s-clutch{--c:#ff7a1a}.s-noise{--c:#e0368c}.s-sym{--c:#1e9e4a}
+@media(max-width:600px){.pg span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pg{padding:14px 0;position:relative}}
+.s-pre{--c:#00a6a6;--t:light-dark(#006b6b,#4fd6d6);--on:#006b6b}.s-cmp{--c:#7b3fe4;--t:light-dark(#6a2fd0,#b79bff);--on:#6a2fd0}.s-veh{--c:#2f55d4;--t:light-dark(#2847b8,#93abff);--on:#2847b8}.s-gauge{--c:#1f7ae0;--t:light-dark(#155fb4,#7db8ff);--on:#155fb4}.s-clutch{--c:#ff7a1a;--t:light-dark(#a84300,#ffa564);--on:#a84300}.s-noise{--c:#e0368c;--t:light-dark(#b01d68,#ff8fc4);--on:#b01d68}.s-sym{--c:#1e9e4a;--t:light-dark(#12692f,#6fdc95);--on:#12692f}
 fieldset[class^=s-]{border:0;border-top:6px solid var(--c);border-radius:18px;padding:14px clamp(14px,2.5vw,22px) 18px;background:light-dark(color-mix(in srgb,var(--c) 7%,#fff),color-mix(in srgb,var(--c) 13%,#0f1215));box-shadow:0 6px 18px light-dark(rgba(20,40,80,.08),rgba(0,0,0,.35))}
-fieldset[class^=s-] legend{float:left;width:100%;display:flex;align-items:center;gap:10px;margin-bottom:12px;color:var(--c);font-size:25px}
+fieldset[class^=s-] legend{float:left;width:100%;display:flex;align-items:center;gap:10px;margin-bottom:12px;color:var(--t);font-size:25px}
 fieldset[class^=s-] legend+*{clear:both}
-.ic{flex:none;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--c);color:#fff;box-shadow:0 4px 10px color-mix(in srgb,var(--c) 40%,transparent)}
+.ic{flex:none;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--on,var(--c));color:#fff;box-shadow:0 4px 10px color-mix(in srgb,var(--c) 40%,transparent)}
 .ic svg{width:22px;height:22px}
 fieldset[class^=s-] .chip{background:var(--bg);border-color:color-mix(in srgb,var(--c) 30%,var(--line))}
-fieldset[class^=s-] .chip:has(input:checked){background:var(--c);border-color:var(--c);color:#fff;font-weight:600;box-shadow:0 3px 10px color-mix(in srgb,var(--c) 35%,transparent)}
+fieldset[class^=s-] .chip:has(input:checked){background:var(--on);border-color:var(--on);color:#fff;font-weight:600;box-shadow:0 3px 10px color-mix(in srgb,var(--c) 35%,transparent)}
 fieldset[class^=s-] .chip input{accent-color:var(--c)}
 fieldset[class^=s-] .chip:has(input:checked) input{accent-color:#fff}
 fieldset[class^=s-] input:not([type=checkbox]):not([type=radio]),fieldset[class^=s-] select,fieldset[class^=s-] textarea{border-color:color-mix(in srgb,var(--c) 25%,var(--line))}
-.sg{margin-bottom:14px}.sg>b{display:block;font-size:14px;color:var(--c);margin-bottom:6px}
+.sg{margin-bottom:14px}.sg>b{display:block;font-size:14px;color:var(--t);margin-bottom:6px}
 .lowin{background:light-dark(#eaf3ff,#13243a)!important;border-color:#1f7ae0!important;font-weight:700}
 .hiin{background:light-dark(#fff0ee,#3a1716)!important;border-color:#e23b2e!important;font-weight:700}
 .zb button{color:#fff;border:0;font-weight:700}
-.zb [data-z=vac]{background:#8a5cf6}.zb [data-z=low]{background:#f0b400;color:#111}.zb [data-z=norm]{background:#2fa84f}.zb [data-z=high]{background:#e23b2e}
+.zb [data-z=vac]{background:#6d3fd6}.zb [data-z=low]{background:#f0b400;color:#111}.zb [data-z=norm]{background:#1b7a36}.zb [data-z=high]{background:#c62a1e}
 .row button{border-radius:99px}
 #f>.row button[data-s]{background:light-dark(#eef4ff,#16243a);border-color:#9cc0f5}
-button.pri{background:linear-gradient(110deg,#1f6fe0,#00b4d8);border:0;border-radius:99px;font-size:21px;padding:14px 40px;box-shadow:0 8px 22px rgba(31,111,224,.4)}
+button.pri{background:linear-gradient(110deg,#1a5fc4,#00708a);border:0;border-radius:99px;font-size:21px;padding:14px 40px;box-shadow:0 8px 22px rgba(31,111,224,.4)}
 button.pri:hover{filter:brightness(1.08)}
-#copy{background:linear-gradient(110deg,#1e9e4a,#2fc46a);color:#fff;border:0}
+#copy{background:linear-gradient(110deg,#12692f,#1b7a36);color:#fff;border:0}
 .gband{background:radial-gradient(circle at 15% 0,rgba(31,122,224,.45),transparent 45%),radial-gradient(circle at 90% 10%,rgba(226,59,46,.35),transparent 40%),linear-gradient(180deg,#1c222a,#101418)}
 .hd{display:inline-block;border-bottom:6px solid var(--c);padding-bottom:4px}
 .cmpl{background:light-dark(#f2ecff,#211a33);border-left:6px solid #7b3fe4}
@@ -192,13 +193,13 @@ button.pri:hover{filter:brightness(1.08)}
 .also{background:light-dark(#fff8e0,#2a2410)}
 .circ{background:linear-gradient(180deg,#f7fbff,#eef3f7);box-shadow:inset 0 0 0 2px #d6e6f5}
 .pz{display:inline-block;padding:2px 12px;border-radius:99px;color:#fff;font-size:13px}
-.pz.hi{background:#e23b2e}.pz.lo{background:#f0b400;color:#111}.pz.ok{background:#2fa84f}
+.pz.hi{background:#c62a1e}.pz.lo{background:#f0b400;color:#111}.pz.ok{background:#1b7a36}
 .ref:nth-of-type(odd){background:light-dark(#f6f2ff,#151220)}
 .ref{border-top:0}
 #paper{border-top:2px solid var(--line)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
 .tabs button{border-radius:99px;font-size:16px;padding:8px 18px}
-.tabs button[aria-selected=true]{background:#1e9e4a;border-color:#1e9e4a;color:#fff}
+.tabs button[aria-selected=true]{background:#12692f;border-color:#12692f;color:#fff}
 .ppgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(16px,3vw,36px);align-items:start}
 @media(max-width:960px){.ppgrid{grid-template-columns:minmax(0,1fr)}}
 .biz{background:var(--card);border-radius:12px;padding:10px 14px;margin-bottom:14px}
@@ -207,9 +208,9 @@ button.pri:hover{filter:brightness(1.08)}
 .ih{font-size:22px;margin:16px 0 8px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) 64px 110px 36px;gap:6px;align-items:center;margin-bottom:6px}
 .it .amt{grid-column:1/-1;font-size:13px;color:var(--mut);margin:-2px 0 4px 4px}
-.it button{min-height:44px;padding:0;font-size:20px;color:#e23b2e}
+.it button{min-height:44px;padding:0;font-size:20px;color:light-dark(#b3261a,#ff8a80)}
 @media(max-width:600px){.it{grid-template-columns:minmax(0,1fr) 56px 92px 36px}}
-.pri2{background:linear-gradient(110deg,#1e9e4a,#2fc46a);color:#fff;border:0}
+.pri2{background:linear-gradient(110deg,#12692f,#1b7a36);color:#fff;border:0}
 .sheetwrap{overflow-x:auto}
 .sheet{background:#fff;color:#16191d;border-radius:6px;box-shadow:0 10px 30px rgba(20,40,80,.18);padding:28px 26px;min-width:320px;font-size:14px;line-height:1.45}
 .sheet .lh{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:4px solid #1f6fe0;padding-bottom:12px}
@@ -236,8 +237,8 @@ button.pri:hover{filter:brightness(1.08)}
 .emb .top,.emb #paper,.emb .instb,.emb .hero{display:none!important}
 .emb .sendbox{display:block}
 @media print{body>:not(#printArea){display:none!important}#printArea{display:block}#printArea .sheet{box-shadow:none;border-radius:0;padding:0;min-width:0}body{background:#fff}@page{margin:12mm}}
-.yes{background:linear-gradient(110deg,#1f6fe0,#00b4d8)}
-td.n{color:#d25a00}
+.yes{background:linear-gradient(110deg,#1a5fc4,#00708a)}
+td.n{color:light-dark(#a84300,#ffa564)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -253,6 +254,7 @@ td.n{color:#d25a00}
     <circle cx="160" cy="80" r="22" fill="#ffd23f"/><g stroke="#ffd23f" stroke-width="6" stroke-linecap="round"><path d="M160 38v10M160 112v10M118 80h10M192 80h10M131 51l7 7M182 102l7 7M131 109l7-7M182 58l7-7"/></g>
   </svg>
 </div></header>
+<div class="wrap" role="region" aria-label="Privacy and cookies" style="padding-block:10px;font-size:14px">No cookies, no tracking. Your work is kept on this phone. <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a> · <a href="../legal/cookies.html" target="_blank" rel="noopener" style="color:inherit">Cookie notice</a></div>
 <nav class="prog" aria-label="Progress"><div class="wrap" id="prog"></div></nav>
 
 <form id="f" class="wrap" autocomplete="off" onsubmit="return false">
@@ -344,12 +346,12 @@ td.n{color:#d25a00}
       <div class="calc" id="calc"></div>
       <div id="out"></div>
       <div id="also"></div>
-      <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#25d366,#128c7e);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><button type="button" id="aiExplain">✦ Explain for the customer</button><span class="note" id="cs"></span></div>
-      <textarea id="ta" hidden readonly></textarea>
+      <div class="row"><button type="button" id="share" hidden style="background:linear-gradient(110deg,#0b7468,#0a6459);color:#fff;border:0">Share report (WhatsApp, email…)</button><button type="button" id="copy">Copy report for job card</button><button type="button" id="aiExplain">✦ Explain for the customer</button><span class="note" id="cs"></span></div>
+      <textarea id="ta" aria-label="Report for the job card" hidden readonly></textarea>
       <div id="aiBox" hidden style="margin:10px 0;padding:12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff"><b>✦ In plain words (for the customer)</b><p id="aiText" style="white-space:pre-wrap;margin:8px 0"></p><button type="button" id="aiCopy">Copy</button> <span class="note">Built-in AI from this diagnosis · check it before sending</span></div>
       <details id="raiAc" style="margin:10px 0;padding:12px;border:1px solid #bae6fd;border-radius:10px;background:#f0f9ff"><summary style="cursor:pointer;font-weight:700">✦ AI second opinion <span id="raiAcWhere"></span></summary>
         <p class="note" style="margin:8px 0" id="raiAcAbout"></p>
-        <div class="row" style="align-items:center"><label style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid #94a3b8;border-radius:99px;padding:6px 14px">📷 Add photo<input id="raiAcPhoto" type="file" accept="image/*" capture="environment" style="display:none"></label><img id="raiAcThumb" alt="Photo to check" hidden style="max-height:70px;border-radius:8px"><button type="button" id="raiAcNoPhoto" hidden>Remove photo</button></div>
+        <div class="row" style="align-items:center"><label style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid #94a3b8;border-radius:99px;padding:6px 14px">📷 Add photo<input id="raiAcPhoto" type="file" accept="image/*" capture="environment" class="vh"></label><img id="raiAcThumb" alt="Photo to check" hidden style="max-height:70px;border-radius:8px"><button type="button" id="raiAcNoPhoto" hidden>Remove photo</button></div>
         <label class="f" style="margin-top:8px">Your question (optional)<input id="raiAcQ" maxlength="400" placeholder="e.g. Could it be the expansion valve instead?"></label>
         <div class="row"><button type="button" id="raiAcGo">Ask the AI</button><button type="button" id="raiAcStop">Stop</button><button type="button" id="raiAcSpeak">🔊 Read aloud</button><button type="button" id="raiAcCopy">Copy</button></div>
         <p class="note" id="raiAcSt" role="status"></p><p id="raiAcOut" style="white-space:pre-wrap;margin:8px 0"></p></details>
@@ -408,8 +410,9 @@ td.n{color:#d25a00}
           </div>
         </div>
         <div class="row" style="margin-top:14px"><button type="button" class="pri2" id="printDoc">Print / save as PDF</button><button type="button" id="shareDoc">Share as message</button><button type="button" id="newJob">Start next job</button></div>
+        <p class="note">What you type here stays on this phone. It leaves only when you print, share or send it. Tell your customer how you use their details. <a href="../legal/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
         <p class="note" id="pnote"></p>
-        <textarea id="dta" hidden readonly></textarea>
+        <textarea id="dta" aria-label="Document as text" hidden readonly></textarea>
       </div>
       <div class="sheetwrap"><div class="sheet" id="doc"></div></div>
     </div>
@@ -924,6 +927,6 @@ render();
 }
 </script>
 <div id="printArea"></div>
-<div class="rf-copy" style="text-align:center;font-size:11px;color:#8a94a6;padding:18px 12px 28px;line-height:1.5">© 2026 Robotik Fix Automobile Services Ltd. All rights reserved.<br>Free to use. Copying, modifying, rebranding or reselling this app is not permitted. <a href="../legal/licence.html" target="_blank" rel="noopener" style="color:inherit">Licence</a> · <a href="../legal/terms.html" target="_blank" rel="noopener" style="color:inherit">Terms</a> · <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy</a></div>
+<div class="rf-copy" style="text-align:center;font-size:11px;color:light-dark(#59616a,#9aa3ad);padding:18px 12px 28px;line-height:1.5">© 2026 Robotik Fix Automobile Services Ltd. All rights reserved.<br>Free to use. Copying, modifying, rebranding or reselling this app is not permitted. <a href="../legal/licence.html" target="_blank" rel="noopener" style="color:inherit">Licence</a> · <a href="../legal/terms.html" target="_blank" rel="noopener" style="color:inherit">Terms</a> · <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy</a></div>
 </body>
 </html>
