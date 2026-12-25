@@ -26,4 +26,4 @@ t "MotaMi (200):"            https://mygarage.robotikfix.com/
 t "MotaMi cookies (200):"    https://mygarage.robotikfix.com/cookies.html
 t "MotaMi password (200):"   https://mygarage.robotikfix.com/reset.html
 echo; echo "Done. Every line above should show 200."
-echo "Next, the security fixes:  curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/security-update.sh -o /root/security-update.sh && sh /root/security-update.sh"
+echo "Next, private photos and closed internal jobs:  curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/security-update-2.sh -o /root/security-update-2.sh && sh /root/security-update-2.sh"

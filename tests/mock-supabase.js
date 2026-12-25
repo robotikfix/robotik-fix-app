@@ -1,5 +1,7 @@
 // Minimal stand-in for Supabase Auth + PostgREST, mirroring supabase-setup.sql rules, for browser tests.
 const http = require('http');
+const lock = {on:false, noSign:false, asked:0, refused:0, token:k => 't' + require('crypto').createHash('sha256').update('sign ' + k).digest('hex').slice(0, 20)};
+const signJson = o => lock.on ? JSON.parse(JSON.stringify(o).replace(/"(https?:\/\/[^/"]+\/storage\/v1\/object\/)public(\/rf-media\/([A-Za-z0-9_./-]+))"/g, (m, a, b, k) => '"' + a + 'sign' + b + '?token=' + lock.token(k) + '"')) : o;
 const media = new Map(), portalHits = [];
 const regKey = p => String(p || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const nameKey = p => String(p || '').toLowerCase().replace(/&/g, 'and').replace(/\b(limited|ltd|plc|nig|nigeria)\b/g, '').replace(/[^a-z0-9]/g, '');
@@ -196,6 +198,10 @@ const srv = http.createServer((req, res) => {
       return send(res, 200, {ok:true}); }
     if(p === '/__wserp') return send(res, 200, global.WSERP || {});
     if(p === '/__wsbins'){ global.WSERP = global.WSERP || {books:{}, posts:[]}; global.WSERP.bins = body.bins || []; return send(res, 200, {ok:true}); }
+    // 11.9: private photos. lock.on = the store after security-update-2: open addresses refused, only signed ones open
+    if(p.startsWith('/storage/v1/object/sign/rf-media/') && req.method === 'POST'){ lock.asked++; const k = decodeURIComponent(p.slice('/storage/v1/object/sign/rf-media/'.length)); if(lock.noSign || !role(u) || !media.has(k)) return send(res, 400, {message:'Object not found'}); return send(res, 200, {signedURL:'/object/sign/rf-media/' + k + '?token=' + lock.token(k)}); }
+    if(p.startsWith('/storage/v1/object/sign/rf-media/') && req.method === 'GET'){ const k = decodeURIComponent(p.slice('/storage/v1/object/sign/rf-media/'.length)), m = media.get(k); if(!m || url.searchParams.get('token') !== lock.token(k)){ res.writeHead(400); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
+    if(p.startsWith('/storage/v1/object/public/rf-media/') && lock.on){ lock.refused++; res.writeHead(400, {'Access-Control-Allow-Origin':'*'}); return res.end('{"error":"Bucket not found"}'); }
     if(p.startsWith('/storage/v1/object/public/rf-media/')){ const m = media.get(p.slice('/storage/v1/object/public/rf-media/'.length)); if(!m){ res.writeHead(404); return res.end(); } res.writeHead(200, {'Content-Type':m.type, 'Access-Control-Allow-Origin':'*'}); return res.end(m.data); }
     if(p === '/storage/v1/object/rf-media' && req.method === 'DELETE'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); (body.prefixes || []).forEach(k => media.delete(k)); return send(res, 200, []); }
     if(p.startsWith('/storage/v1/object/rf-media/') && req.method === 'POST'){ if(!role(u)) return send(res, 403, {message:'new row violates row-level security policy'}); if(raw.length > 52428800) return send(res, 413, {message:'Payload too large'});
@@ -224,7 +230,7 @@ const srv = http.createServer((req, res) => {
       const se = portal.sessions.find(x => x.hash === sha(body.p_session || '')), l = se && portal.links.find(x => x.id === se.link);
       if(p.endsWith('logout')){ if(se) se.revoked = true; return send(res, 200, {ok:true}); }
       if(!se || se.revoked || se.exp < Date.now() || !l || l.revoked_at) return send(res, 200, {error:'Your tracking session has ended. Open the link from the workshop again.', expired:true});
-      if(p.endsWith('view')) return send(res, 200, {jobs:mockJobs(l.rk, l.nk), vehicle:l.rk});
+      if(p.endsWith('view')) return send(res, 200, signJson({jobs:mockJobs(l.rk, l.nk), vehicle:l.rk}));
       const j = records.get(l.root_id); portal.books = (portal.books || 0) + 1; if(portal.books > 3) return send(res, 200, {error:'You have already sent 3 booking requests today. We will call you to confirm.'});
       const id = 'ap_web_' + Math.random().toString(36).slice(2); records.set(id, {id, kind:'appt', deleted:false, rev:1, updated_at:ts(), data:{date:body.p_date, time:body.p_time, duration:60, custName:j.data.custName, vehReg:j.data.vehReg, service:body.p_note || '', status:'Requested', source:'portal'}});
       return send(res, 200, {ok:true, date:body.p_date, time:body.p_time}); }
@@ -399,4 +405,4 @@ const srv = http.createServer((req, res) => {
 srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
 const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
 function mockFamily(root){ const fam = new Set([root]); let grew = true; while(grew){ grew = false; [...records.values()].filter(l => l.kind === 'joblink' && !l.deleted).forEach(l => { const a = l.data.from, b = l.data.to; if(fam.has(a) && !fam.has(b)){ fam.add(b); grew = true; } if(fam.has(b) && !fam.has(a)){ fam.add(a); grew = true; } }); } return fam; }
-module.exports = {smestats, portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
+module.exports = {lock, smestats, portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
