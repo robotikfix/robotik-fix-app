@@ -59,6 +59,9 @@ const HQ = 'https://api-hq.robotikfix.com';
     if(link && (!/garage\/track\.html\?reg=KJA123AB&p=partnercloudtest&k=sb_publishable_/.test(link) || !/&g=[\w-]+/.test(link))) throw new Error('portal link: ' + link);
     const ab = await P.evaluate(() => typeof approveBase === 'function' ? approveBase() + approveExtra() : null); if(ab && (!/garage\/approve\.html/.test(ab) || !/p=partnercloudtest/.test(ab))) throw new Error('approve link: ' + ab);
   });
+  await step('11.9: a partner garage on the Partner Cloud sees its stored photos through private links', async () => {
+    await P.evaluate(FC => { const i = document.createElement('img'); i.id = 'tPriv'; i.src = FC + '/storage/v1/object/public/rf-media/f-1/jobs/x/a.jpg'; document.body.appendChild(i); }, FC); await P.waitForTimeout(1200);
+    const s = await P.getAttribute('#tPriv', 'src'); await P.evaluate(() => document.getElementById('tPriv').remove()); if(!/object\/sign\/rf-media\/f-1\/jobs\/x\/a\.jpg\?token=/.test(s)) throw new Error(s); });
   await step('garage tracking page: shows the garage name, refuses an incomplete link', async () => {
     const G = await mk('http://localhost:8080/garage/track.html?reg=KJA123AB&p=partnercloudtest&k=sb_publishable_partnercloud_0123456789ab&g=11111111-2222-3333-4444-555555555555&n=Ikate%20Auto%20Clinic&t=2348031234567', 'TRACK');
     const h = await G.textContent('.brand b'); if(h !== 'IKATE AUTO CLINIC') throw new Error('header: ' + h);
