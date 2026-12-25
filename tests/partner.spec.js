@@ -18,7 +18,7 @@ const HQ = 'https://api-hq.robotikfix.com';
   const R = await mk('http://localhost:8080/index.html', 'HQ');
   await step('HQ connects (real URL routed to mock) as admin', async () => {
     await c(R, '#tabSyncBtn'); await R.fill('#rfCfgUrl', HQ); await R.fill('#rfCfgKey', 'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo'); await c(R, '#rfConnectTeam'); await R.waitForTimeout(500);
-    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun Osokoya'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret1'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
+    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun Osokoya'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret12'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
     if(await R.isVisible('#rfLogin')) throw new Error('login visible');
     const h = await R.textContent('#syncStatus'); if(!/admin/.test(h)) throw new Error(h);
     const tabs = await R.$$eval('.tabs button', b => b.map(x => x.textContent).join('|')); if(!tabs.includes('Partners')) throw new Error(tabs);

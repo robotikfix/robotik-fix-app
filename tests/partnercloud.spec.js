@@ -26,7 +26,7 @@ const HQ = 'https://api-hq.robotikfix.com';
   let code = '', techPw = '';
   await step('Robotik Fix: a partner code, then open the Partner Cloud (Partners → Invite)', async () => {
     await c(R, '#tabSyncBtn'); await R.fill('#rfCfgUrl', HQ); await R.fill('#rfCfgKey', 'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo'); await c(R, '#rfConnectTeam'); await R.waitForTimeout(500);
-    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret1'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
+    await c(R, '#rfLoginToggle'); await R.fill('#rfLoginName', 'Abiodun'); await R.fill('#rfLoginEmail', 'boss@x.com'); await R.fill('#rfLoginPw', 'secret12'); await c(R, '#rfLoginGo'); await R.waitForTimeout(1000);
     await R.evaluate(() => window.showTab('partners')); await R.waitForTimeout(500); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1500);
     await R.fill('#pkG', 'Ikate Auto Clinic'); await c(R, '#pkNew'); await R.waitForTimeout(1200); code = mock.pkeys.find(k => k.garage === 'Ikate Auto Clinic').code;
     if(!(await R.isVisible('#pcPanel'))) throw new Error('no Partner Cloud panel');
