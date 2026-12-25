@@ -1,0 +1,11 @@
+{
+  "_note": "Third-party libraries shipped inside the apps, exactly as built in. Update this list whenever a library file changes. check.py asks the npm advisory database about them.",
+  "accepted": {},
+  "npm": {
+    "html2pdf.js": {"version": "0.14.0", "file": "app/html2pdf.bundle.min.js"},
+    "jspdf": {"version": "4.2.1", "file": "app/html2pdf.bundle.min.js"},
+    "dompurify": {"version": "3.5.2", "file": "app/html2pdf.bundle.min.js"},
+    "html2canvas": {"version": "1.4.1", "file": "app/html2pdf.bundle.min.js"},
+    "pdfjs-dist": {"version": "4.10.38", "file": "app/pdfjs/pdf.min.mjs"}
+  }
+}

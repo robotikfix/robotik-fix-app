@@ -49,6 +49,8 @@ self.addEventListener('fetch', event => {
   if (event.request.url.startsWith(self.registration.scope) && SUB_APPS.some(p => rel.startsWith(p))) return;
   // The version check must always ask the server, so the app can tell you a new version is ready.
   if (url.pathname.endsWith('version.json')) return;
+  // Pages opened from a private link or for a new password are never kept on the phone.
+  if (/\/(approve|reset|track|shipment|request)\.html$/.test(url.pathname)) return;
 
   const isPage = event.request.mode === 'navigate' ||
     url.pathname.endsWith('/index.html') ||

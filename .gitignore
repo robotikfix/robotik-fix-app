@@ -1,0 +1,7 @@
+# made by tools, never part of the apps
+__pycache__/
+*.pyc
+node_modules/
+.env
+*.pem
+*.key
