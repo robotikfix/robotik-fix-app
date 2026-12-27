@@ -1,0 +1,22 @@
+HOW THIS PROGRAM CONNECTS
+
+WHAT YOU NEED
+  - Windows 10 or 11
+  - Internet for the installation and for the first opening
+  - Your own Robotik Fix email and password (ask your admin)
+
+WHAT IT CONNECTS TO
+  App server:          app.robotikfix.com
+  Workshop database:   api-hq.robotikfix.com
+Both connections are encrypted (https). You do not need to type any address.
+
+WHAT HAPPENS THE FIRST TIME
+  1. The program checks the app server and the database.
+  2. You sign in.
+  3. The workshop's records come down to this PC.
+
+IF THE INTERNET GOES OFF
+You can keep working. Changes stay on this PC and are sent when the internet returns. Do not sign out or remove the program while changes are waiting.
+
+NO PASSWORD IS INSIDE THIS SETUP
+The program holds only the public addresses and the public key of the app. The server decides what each person may see after they sign in.
