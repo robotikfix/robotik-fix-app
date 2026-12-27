@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.8.0';
+const RF_VERSION = '11.9.1';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -250,7 +250,11 @@ const Cloud = {
   },
   async logout(scope){
     // tell the server to cancel the sign-in (refresh token), so a copied token stops working
-    try{ if(this.sess && this.sess.access_token) await fetch(this.cfg.url + '/auth/v1/logout?scope=' + (scope || 'local'), {method:'POST', headers:{apikey:this.cfg.key, Authorization:'Bearer ' + this.sess.access_token}}); }catch(e){}
+    // 11.9.1: an expired pass is renewed first, otherwise the server refuses the request and the sign-in stays alive. true = cancelled (or already dead)
+    if(!this.sess || !this.sess.access_token) return true;
+    const send = async () => (await fetch(this.cfg.url + '/auth/v1/logout?scope=' + (scope || 'local'), {method:'POST', keepalive:true, headers:{apikey:this.cfg.key, Authorization:'Bearer ' + await this.token()}})).status;
+    try{ const st = await Promise.race([send(), new Promise(ok => setTimeout(() => ok(0), 8000))]); return (st >= 200 && st < 300) || st === 401 || st === 403 || st === 404; }
+    catch(e){ return e.status === 401; }
   },
   async auth(path, body){
     let r;
@@ -260,8 +264,8 @@ const Cloud = {
     if(!r.ok) throw new HttpError(r.status === 429 ? 'Too many sign-ins from this network just now (offices and mobile networks share one address). Wait a minute and try again.' : (j.error_description || j.msg || j.message || j.error || ('Sign-in error ' + r.status)), r.status, j);   /* 10.6.4: Supabase limits sign-ins per address */
     return j;
   },
-  async signIn(email, password){ const j = await this.auth('token?grant_type=password', {email, password}); this.saveSess(j); return j; },
-  async signUp(email, password, name){ const j = await this.auth('signup', {email, password, data:{name}}); if(j.access_token) this.saveSess(j); return j; },
+  async signIn(email, password){ const j = await this.auth('token?grant_type=password', {email, password}); this.saveSess(j); idleTouch(true); return j; },
+  async signUp(email, password, name){ const j = await this.auth('signup', {email, password, data:{name}}); if(j.access_token){ this.saveSess(j); idleTouch(true); } return j; },
   async refresh(){
     if(!this.sess || !this.sess.refresh_token) throw new HttpError('Please sign in again.', 401);
     let j; try{ j = await this.auth('token?grant_type=refresh_token', {refresh_token:this.sess.refresh_token}); }
@@ -376,7 +380,7 @@ const Cloud = {
     if(changed.size){ syncDocsCache(); emit([...changed]); }
     return changed;
   },
-  async sync(){ try{ await this.flush(); await this.pull(); this.lastErr = ''; }catch(e){ this.lastErr = e.message; if(e.status === 401) showLogin('Your session expired. Please sign in again.'); } updateStatusBadge(); },
+  async sync(){ try{ await this.flush(); await this.pull(); this.lastErr = ''; }catch(e){ this.lastErr = e.message; if(e.status === 401 && !($('rfLogin') && $('rfLogin').classList.contains('on'))) showLogin('Your session expired. Please sign in again.'); } updateStatusBadge(); },
   startPolling(){
     this.stopPolling();
     this.pollTimer = setInterval(() => { if(document.visibilityState === 'visible') this.sync(); }, 20000);
@@ -524,6 +528,7 @@ async function startCloud(){
   try{ me = JSON.parse(localStorage.getItem('rf3_me') || 'null'); }catch(e){ me = null; }
   if(me && Cloud.sess && Cloud.sess.user && me.userId !== Cloud.sess.user.id) me = null;
   try{ await Cloud.loadCache(); }catch(e){ console.error(e); }
+  if(await idleAtOpen()) return;   // 11.9.1: closed for longer than the limit = sign in again, before any record is shown
   syncDocsCache(); applyRoleClass(); updateStatusBadge(); emit(['*']);
   if(!Cloud.sess){ showLogin(); return; }
   try{ await Cloud.loadMe(); }
@@ -617,10 +622,12 @@ async function signOut(force, opts){
   opts = opts || {};
   if(Cloud.pending && !force){ const ok = await askConfirm(Cloud.pending + ' change(s) have not reached the team database yet (no internet). Sign out anyway? They will stay on this device and send when someone signs in again.'); if(!ok) return; }
   Cloud.stopPolling();
-  await Cloud.logout(opts.everywhere ? 'global' : 'local');
+  const ended = await Cloud.logout(opts.everywhere ? 'global' : 'local');
   Cloud.saveSess(null); me = null; localStorage.removeItem('rf3_me');
   if(opts.clear || isSharedDevice()) await clearDeviceData();
-  showLogin(opts.msg || (opts.clear || isSharedDevice() ? 'Signed out. Business data was removed from this device.' : 'Signed out.'));
+  const notEnded = opts.everywhere ? 'Signed out on this device only: the server could not be reached, so your other devices are still signed in. When you have internet, sign in and choose “Sign out on ALL my devices” again.'
+    : 'Signed out on this device. The server could not be reached to cancel the sign-in, so if this phone is not yours, sign in elsewhere and choose “Sign out on ALL my devices”.';
+  showLogin(!ended && !force ? notEnded : opts.msg || (opts.clear || isSharedDevice() ? 'Signed out. Business data was removed from this device.' : 'Signed out.'));
 }
 // remove downloaded business records from this device (unsent changes are kept so nothing is lost)
 async function clearDeviceData(){
@@ -647,7 +654,7 @@ async function connectTeam(){
 async function disconnectTeam(){
   const ok = await askConfirm('Stop using the team database on this device? Records stay safe in the database; this phone goes back to saving on its own.' + (Cloud.pending ? ' WARNING: ' + Cloud.pending + ' change(s) have not been sent yet and will be lost.' : ''));
   if(!ok) return;
-  Cloud.stopPolling(); localStorage.removeItem(CFG_KEY); Cloud.saveSess(null); localStorage.removeItem('rf3_me'); me = null;
+  Cloud.stopPolling(); await Cloud.logout(); localStorage.removeItem(CFG_KEY); Cloud.saveSess(null); localStorage.removeItem('rf3_me'); me = null;
   try{ await idbClear('records'); await idbClear('outbox'); }catch(e){}
   Cloud.cfg = null; mode = 'local'; cloudConnected = false; sheetsUrl = null; recordsCache = [];
   hideLogin(); loadLocal(); prevSetSync(false); mode = 'local'; applyRoleClass(); renderRecords(); refreshAutocompleteLists(); emit(['*']);
@@ -3921,10 +3928,11 @@ if(EDITION === 'robotik'){
     c.innerHTML = '<h2 class="red">PARTNER CODES</h2><p class="rf-note">Give each garage its own code. Orders with a valid code are marked ✓ verified and allowed up to 30 an hour; orders without a code are marked unverified and limited (5 an hour per phone), which stops strangers flooding your order list. Switch a code off if a garage stops working with you.</p><div class="rf-tools"><input id="pkG" placeholder="Garage name"><button class="rf-btn big" id="pkNew">＋ Create code</button></div><div id="pkList" class="rf-empty">Loading…</div>';
     v.appendChild(c);
     const load = async () => { try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc') || [];
+        if(!c.isConnected) return;
         $('pkList').className = ''; $('pkList').innerHTML = rows.map(k => { const link = partnerAppLink() + '?k=' + encodeURIComponent(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div><div class="m" style="word-break:break-all">${esc(link)}</div><div class="acts"><button class="rf-btn wa" data-pkw="${esc(link)}" data-g="${esc(k.garage)}">💬 Send</button><button class="rf-btn grey" data-pka="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button></div></div>`; }).join('') || '<div class="rf-empty">No codes yet.</div>';
         bind(c, '[data-pkw]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your Robotik Fix partner app with your own partner code built in:\n${el.dataset.pkw}\n\nOpen it on your phone, tap Setup → My Business, then you can send us brake discs, rims and customers in one tap.`));
         bind(c, '[data-pka]', 'click', async el => { try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.pka), {active:el.dataset.on === '1'}, 'return=minimal'); load(); }catch(e){ toast(e.message, true); } });
-      }catch(e){ $('pkList').innerHTML = esc(/rf_partner_keys|404|does not exist/.test(e.message + e.status) ? 'Run security-update.sql in Supabase first.' : e.message); } };
+      }catch(e){ if($('pkList')) $('pkList').innerHTML = esc(/rf_partner_keys|404|does not exist/.test(e.message + e.status) ? 'Run security-update.sql in Supabase first.' : e.message); } };
     $('pkNew').onclick = async () => { const g = $('pkG').value.trim(); if(!g){ toast('Type the garage name.', true); return; } try{ await Cloud.rest('POST', 'rf_partner_keys', {code:newCode(), garage:g, created_by:myName()}, 'return=minimal'); $('pkG').value = ''; toast('Code created.'); load(); }catch(e){ toast(e.message, true); } };
     load();
   };
@@ -3934,14 +3942,32 @@ if(EDITION === 'robotik'){
 /* ===================== v4.7: session security, backups, turnaround, profit by service ===================== */
 
 /* ---------- idle sign-out ---------- */
-let lastActive = Date.now();
-['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, {passive:true, capture:true}));
+// 11.9.1: the last use is remembered on the device, so time spent with the app closed counts too (and all open tabs share it)
+const LAST_KEY = 'rf3_last_active';
+let lastActive = 0, lastSaved = 0, idleReady = false;   // idleReady: the check at opening is done, so taps may count as use
+function idleSince(){
+  let t = 0; try{ t = N(localStorage.getItem(LAST_KEY)); }catch(e){}
+  const now = Date.now(); if(t > now + 300000) t = 0;   // the phone's clock was moved back
+  if(!t && !lastActive) lastActive = now;               // first run of this version
+  return Math.max(t, lastActive);
+}
+function idleTouch(now){ lastActive = Date.now(); if(now || lastActive - lastSaved > 10000){ lastSaved = lastActive; try{ localStorage.setItem(LAST_KEY, String(lastActive)); }catch(e){} } }
+const idleOver = () => { const lim = idleLimitMin(); return !!lim && Date.now() - idleSince() >= lim * 60000; };
+const idleMsg = () => { const lim = idleLimitMin(); return 'Signed out after ' + (lim >= 60 ? (lim / 60) + ' hour(s)' : lim + ' minutes') + ' without use.'; };
+async function idleAtOpen(){
+  idleReady = true;
+  if(!Cloud.sess) return false;
+  if(!idleOver()){ idleTouch(true); return false; }
+  const msg = idleMsg(); showLogin(msg); await signOut(true, {msg}); return true;
+}
+['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, () => { if(!idleReady) return; if(mode === 'cloud' && Cloud.sess && idleOver()){ idleCheck(); return; } idleTouch(); }, {passive:true, capture:true}));
 function idleLimitMin(){ if(isSharedDevice()) return 15; const h = N(Store.setting().idleHours); return h > 0 ? h * 60 : 0; }
+let idleBusy = false;
 async function idleCheck(){
   if(mode !== 'cloud' || !Cloud.sess || !me) return;
-  const lim = idleLimitMin(); if(!lim || Date.now() - lastActive < lim * 60000) return;
-  lastActive = Date.now();
-  await signOut(true, {msg:'Signed out after ' + (lim >= 60 ? (lim / 60) + ' hour(s)' : lim + ' minutes') + ' without use.'});
+  if(idleBusy || !idleOver()) return;
+  idleBusy = true; const msg = idleMsg(); showLogin(msg);
+  try{ await signOut(true, {msg}); }finally{ idleBusy = false; }
 }
 setInterval(idleCheck, 30000);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') idleCheck(); });
@@ -3970,7 +3996,7 @@ async function sysSecurity(box){
     <li>Signing out cancels the sign-in on the server, so a copied sign-in pass stops working.</li>
     <li>Every change is logged by the database with the account that made it (Change log).</li></ul>`;
   box.innerHTML = wrap('SECURITY', h, true);
-  if($('secShared')) $('secShared').onchange = e => { localStorage.setItem(SHARED_KEY, e.target.checked ? '1' : '0'); Cloud.saveSess(Cloud.sess); lastActive = Date.now(); toast(e.target.checked ? 'Shared device: sign-in is forgotten when the app closes.' : 'Personal device: stays signed in.'); renderSystem(); };
+  if($('secShared')) $('secShared').onchange = e => { localStorage.setItem(SHARED_KEY, e.target.checked ? '1' : '0'); Cloud.saveSess(Cloud.sess); idleTouch(true); toast(e.target.checked ? 'Shared device: sign-in is forgotten when the app closes.' : 'Personal device: stays signed in.'); renderSystem(); };
   if($('secIdleSave')) $('secIdleSave').onclick = () => { Store.saveSetting({idleHours:N($('secIdle').value)}); toast('Saved.'); renderSystem(); };
   if($('secOut')) $('secOut').onclick = () => signOut(false);
   if($('secClear')) $('secClear').onclick = async () => { if(!(await askConfirm('Sign out and remove the downloaded business records from this device? They stay safe in the team database.'))) return; signOut(false, {clear:true}); };
@@ -5548,6 +5574,7 @@ async function renderAdvertsCard(v){
   const box = $('rfAdsCard');
   let ads; try{ ads = await adList(); }
   catch(e){ box.innerHTML = wrap('📣 ADVERTS FOR PARTNER GARAGES', '<p class="rf-note">' + esc(/rf_adverts|404|does not exist|schema cache/.test(e.message + e.status) ? 'Run the adverts database update (upgrade-5.2-adverts.sql) in Supabase to switch this on.' : e.message) + '</p>'); return; }
+  if(!box.isConnected) return;   // the screen was drawn again while the list was loading; the new card loads its own
   const h = '<p class="rf-note">Adverts appear in a floating box in every partner garage app (Home and Send work screens). Garages tap “I’m interested” to message you on WhatsApp.</p><div class="rf-tools"><button class="rf-btn green" id="adNew">＋ New advert</button></div>' +
     (ads.map(a => { const [st, c] = AD_STATUS(a), rate = a.views ? Math.round(a.clicks / a.views * 100) : 0;
       return `<div class="rf-row"><div class="t"><span>${esc(a.title)}${a.price ? ' · ' + esc(a.price) : ''}</span><span class="rf-badge ${c}">${st}</span></div>
@@ -10925,46 +10952,57 @@ Object.assign(window.RF = window.RF || {}, {dashItems});
      driver privacy notice (printable, with the date each driver received it), retention rules with a preview,
      export of everything, a data-incident log, closing the account (all records, history, photos and logins deleted)
      or erasing a phone that is not on a shared database.
-   • Fleet Cloud photos are private: the app shows them with short-lived signed links (needs SQL update 9.0).
+   • Photos are private: the app shows them with short-lived signed links (see below).
    • Unsent changes stay with the login that made them (see Cloud.myOutbox in core). */
 const TERMS_VERSION = '2026-12-25';
 function legalUrl(page){ return (EDITION === 'robotik' ? '' : '../') + 'legal/' + page + '.html'; }
 const RET_DEF = {keepYears:6, leftMonths:12, dutyMonths:24};
 function retCfg(){ return Object.assign({}, RET_DEF, Store.setting().retention || {}); }
 
-/* ---------- private photos in the Fleet Cloud: signed links ---------- */
-const SIGNED = new Map();
+/* ---------- private photos, videos and files (v11.9: every edition with a team database, not only the Fleet Cloud) ----------
+   Records keep the plain address of a stored file. That address no longer opens by itself: for a signed-in person the app
+   swaps it for a link that works for one hour, wherever the file is shown, opened, printed or shared. A company's own database
+   that still has open photos keeps working, because the plain address stays when no private link can be made. Customer pages get
+   their links from the server (deploy/server/security-2.sql). Never save a signed link in a record. */
+const SIGNED = new Map(), SIGN_OFF = new Map();
 const PUB_RX = /\/storage\/v1\/object\/public\/rf-media\/([^"'?\s)]+)/;
-function needsSigning(){ return FLEET && typeof mode !== 'undefined' && mode === 'cloud' && Cloud.cfg && Cloud.cfg.fleetCloud; }
+function needsSigning(){ return typeof mode !== 'undefined' && mode === 'cloud' && !!(Cloud.cfg && Cloud.cfg.url && Cloud.sess); }
+function pubPath(u){ const base = needsSigning() ? Cloud.cfg.url + '/storage/v1/object/public/rf-media/' : null; return base && String(u || '').startsWith(base) ? decodeURIComponent(String(u).slice(base.length).split('?')[0]) : null; }
 async function signedUrl(path){
-  const c = SIGNED.get(path); if(c && c.exp > Date.now() + 60000) return c.url;
-  const r = await fetch(Cloud.cfg.url + '/storage/v1/object/sign/rf-media/' + path, {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
-  if(!r.ok) throw new Error('sign ' + r.status); const j = await r.json(), rel = j.signedURL || j.signedUrl || '';
-  const url = /^https?:/.test(rel) ? rel : Cloud.cfg.url + '/storage/v1' + (rel.startsWith('/') ? '' : '/') + rel;
-  SIGNED.set(path, {url, exp:Date.now() + 3500 * 1000}); return url;
+  const key = Cloud.cfg.url + '|' + path, c = SIGNED.get(key); if(c && c.exp > Date.now() + 60000) return c.url; if(c && c.wait) return c.wait;
+  if((SIGN_OFF.get(key) || 0) > Date.now()) throw new Error('not available');
+  const wait = (async () => {
+    const r = await fetch(Cloud.cfg.url + '/storage/v1/object/sign/rf-media/' + path, {method:'POST', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
+    if(!r.ok) throw new Error('sign ' + r.status); const j = await r.json(), rel = j.signedURL || j.signedUrl || '';
+    const url = /^https?:/.test(rel) ? rel : Cloud.cfg.url + '/storage/v1' + (rel.startsWith('/') ? '' : '/') + rel;
+    SIGNED.set(key, {url, exp:Date.now() + 3500 * 1000}); return url; })();
+  SIGNED.set(key, {wait}); try{ return await wait; }catch(e){ SIGNED.delete(key); SIGN_OFF.set(key, Date.now() + 30000); throw e; }   // a file that cannot be signed is not asked for again for 30 seconds
 }
 async function signHtml(html){
   if(!needsSigning() || !PUB_RX.test(html)) return html;
-  const paths = [...new Set([...html.matchAll(new RegExp(PUB_RX.source, 'g'))].map(m => m[1]))];
-  for(const p of paths){ try{ const u = await signedUrl(decodeURIComponent(p)); html = html.split(Cloud.cfg.url + '/storage/v1/object/public/rf-media/' + p).join(u); }catch(e){} }
+  const paths = [...new Set([...html.matchAll(new RegExp(PUB_RX.source, 'g'))].map(m => m[1]))].sort((a, b) => b.length - a.length);
+  await Promise.all(paths.map(async p => { try{ const u = await signedUrl(decodeURIComponent(p)); html = html.split(Cloud.cfg.url + '/storage/v1/object/public/rf-media/' + p).join(u); }catch(e){} }));
   return html;
 }
+const SIGN_SEL = ['img[src', 'video[src', 'source[src', 'a[href'].map(x => x + '*="/storage/v1/object/public/rf-media/"]').join(',');
 function signImages(root){
-  if(!needsSigning()) return;
-  (root.querySelectorAll ? root.querySelectorAll('img[src*="/storage/v1/object/public/rf-media/"]') : []).forEach(img => {
-    if(img.dataset.rfsig) return; const m = PUB_RX.exec(img.getAttribute('src') || ''); if(!m) return; img.dataset.rfsig = '1';
-    signedUrl(decodeURIComponent(m[1])).then(u => { img.src = u; }).catch(() => { img.dataset.rfsig = ''; }); });
+  if(!needsSigning() || !root) return;
+  const l = root.querySelectorAll ? [...root.querySelectorAll(SIGN_SEL)] : []; if(root.matches && root.matches(SIGN_SEL)) l.push(root);
+  l.forEach(el => { const at = el.tagName === 'A' ? 'href' : 'src', path = pubPath(el.getAttribute(at)); if(!path || el.dataset.rfsig === path) return; el.dataset.rfsig = path;
+    signedUrl(path).then(u => { if(el.dataset.rfsig !== path) return; el.setAttribute(at, u); if(el.tagName === 'SOURCE' && el.parentNode && el.parentNode.load) el.parentNode.load(); }).catch(() => { el.dataset.rfsig = ''; }); });
 }
-if(FLEET){
-  try{ new MutationObserver(ms => { if(!needsSigning()) return; ms.forEach(m => m.addedNodes.forEach(n => { if(n.nodeType === 1){ if(n.tagName === 'IMG') signImages(n.parentNode || n); else signImages(n); } })); }).observe(document.documentElement, {childList:true, subtree:true}); }catch(e){}
-  printHtmlDoc = (orig => function(inner, title, a5){
-    if(!needsSigning() || !PUB_RX.test(inner)) return orig.apply(this, arguments);
-    const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
-    try{ w.document.write('<p style="font-family:sans-serif;padding:20px">Preparing the report…</p>'); }catch(e){}
-    signHtml(inner).then(html => { const o = window.open; window.open = () => w; try{ w.document.open(); orig.call(this, html, title, a5); } finally { window.open = o; } });
-  })(printHtmlDoc);
-  shareHtmlPdf = (orig => async function(inner){ const a = [...arguments]; a[0] = await signHtml(inner); return orig.apply(this, a); })(shareHtmlPdf);
-}
+try{ new MutationObserver(ms => { if(!needsSigning()) return; ms.forEach(m => { if(m.type === 'attributes') signImages(m.target); else m.addedNodes.forEach(n => { if(n.nodeType === 1) signImages(n); }); }); }).observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['src', 'href']}); }catch(e){}
+// a link that has been on the screen for an hour gets a fresh private address before it opens
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[data-rfsig]'), path = a && a.dataset.rfsig; if(!path || !needsSigning()) return;
+  const c = SIGNED.get(Cloud.cfg.url + '|' + path); if(c && c.exp > Date.now() + 60000) return;
+  e.preventDefault(); const w = window.open('', '_blank'); signedUrl(path).then(u => { a.setAttribute('href', u); if(w) w.location = u; }).catch(() => { if(w) w.close(); toast('The file could not be opened. Check the internet connection.', true); }); }, true);
+printHtmlDoc = (orig => function(inner, title, a5){
+  if(!needsSigning() || !PUB_RX.test(inner)) return orig.apply(this, arguments);
+  const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
+  try{ w.document.write('<p style="font-family:sans-serif;padding:20px">Preparing the document…</p>'); }catch(e){}
+  signHtml(inner).then(html => { const o = window.open; window.open = () => w; try{ w.document.open(); orig.call(this, html, title, a5); } finally { window.open = o; } });
+})(printHtmlDoc);
+shareHtmlPdf = (orig => async function(inner){ const a = [...arguments]; a[0] = await signHtml(inner); return orig.apply(this, a); })(shareHtmlPdf);
 
 /* ---------- driver privacy notice ---------- */
 function driverNoticeHtml(){

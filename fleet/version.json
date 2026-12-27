@@ -1,1 +1,1 @@
-{"version": "11.9.0", "notes": "v11.9.0 Workshop, fleet and partner garage photos, videos and files open only for people who are allowed to see them."}
+{"version": "11.9.1", "notes": "v11.9.1 Automatic sign-out now counts the time the app is closed, and signing out always cancels the sign-in on the server."}
