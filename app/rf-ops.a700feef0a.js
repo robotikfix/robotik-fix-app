@@ -17528,6 +17528,9 @@ if(SME){
     const i = r.items || {}; $('jcSpare').checked = !!i.spare; $('jcJack').checked = !!i.jack; $('jcExt').checked = !!i.ext;
     set('jcOtherItems', ['spanner', 'tri', 'tow', 'tools'].filter(k => i[k]).map(k => RECV_ITEMS.find(x => x[0] === k)[1]).join(', ')); if(r.note) set('jcObservations', r.note); }
   window.smeRecvOpen = recvHome;
+  /* My Jobs → Export / Import Backup: the whole phone (jobs, money, received cars), not the jobs alone. Older jobs-only files still open the old way */
+  { const pi = window.importFullBackup; window.exportFullBackup = () => downloadBackup();
+    window.importFullBackup = async function(ev){ const f = ev.target.files && ev.target.files[0]; let full = false; try{ full = !!JSON.parse(await f.text()).records; }catch(e){} if(!full) return pi.apply(this, arguments); ev.target.value = ''; await restoreBackup(f); try{ window.renderRecords(); }catch(e){} }; }
   window.smeBusy = busyJob; window.smeTradeInit = () => setTrade({k:smeTrades()[0]}, true);
   const smeStart = () => { smeWaBtn(); smeVoiceBar(); if(!busyJob()) setTrade({k:smeTrades()[0]}, smeTrades()[0] !== 'mech'); else tradeCard(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
