@@ -1,0 +1,10 @@
+{
+  "name": "Robotik Fix Workshop",
+  "id": "RobotikFix.Workshop",
+  "url": "https://app.robotikfix.com/",
+  "host": "app.robotikfix.com",
+  "database": "https://api-hq.robotikfix.com",
+  "publicKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4Mzc5LCJleHAiOjE5NTUzMDgzNzl9.OVh9krAngz8TB5IM1-TlRAorYvkc9evgWrcwTh3m7zs",
+  "databaseSetting": "rf3_team_db",
+  "phone": "0803 251 6258"
+}

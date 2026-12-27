@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>RobotikWorkshop</AssemblyName>
+    <RootNamespace>Robotik</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Robotik Fix Workshop</Product>
+    <Company>Robotik Fix Automobile Services Ltd.</Company>
+    <Copyright>(c) 2026 Robotik Fix Automobile Services Ltd.</Copyright>
+    <ApplicationIcon>..\robotik.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
+    <EmbeddedResource Include="app.json" LogicalName="app.json" />
+    <EmbeddedResource Include="..\..\..\icons\icon-192.png" LogicalName="logo.png" />
+  </ItemGroup>
+</Project>

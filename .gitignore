@@ -5,3 +5,7 @@ node_modules/
 .env
 *.pem
 *.key
+
+# Windows setup files: fetched by the server, never kept in the code
+downloads/*.exe
+downloads/*.part
