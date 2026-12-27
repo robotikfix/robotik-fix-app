@@ -1,21 +1,23 @@
 // Drives the installed Windows program on the build machine. It opens pages only: it never signs in and never sends a record.
 const { chromium } = require('playwright-core'); const { spawn, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path');
-const exe = process.argv[2], shots = process.argv[3], home = path.join(process.env.LOCALAPPDATA, 'Robotik Fix', 'Workshop'), hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+const exe = process.argv[2], shots = process.argv[3], testExe = process.argv[4], home = path.join(process.env.LOCALAPPDATA, 'Robotik Fix', 'Workshop'), hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
 const wait = ms => new Promise(r => setTimeout(r, ms)), bad = []; const ok = (c, n, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' :: ' + JSON.stringify(x))); if(!c) bad.push(n); };
 const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', s], {encoding:'utf8'}).trim();
 const shot = n => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${shots}\\${n}.png')`);
 const texts = () => ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $p=Get-Process RobotikWorkshop | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; $w=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); ($w.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.FindAll('Descendants',(New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::FrameworkIdProperty,'WinForm'))) } | Where-Object {-not $_.Current.IsOffscreen} | ForEach-Object {$_.Current.Name}) -join ' | '`);
 const press = n => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'press.ps1'), '-Name', n], {encoding:'utf8'}).trim();
-const start = () => spawn(exe, [], {detached:true, stdio:'ignore', env:Object.assign({}, process.env, {WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9333'})}).unref();
+const start = () => spawn(exe, [], {detached:true, stdio:'ignore'}).unref();
 const stop = async () => { ps(`Get-Process RobotikWorkshop -ErrorAction SilentlyContinue | ForEach-Object { [void]$_.CloseMainWindow() }`); await wait(4000); ps(`Get-Process RobotikWorkshop -ErrorAction SilentlyContinue | Stop-Process -Force; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*Robotik Fix*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 2`); };
 const page = async () => { let b, why; for(let i = 0; i < 30; i++){ try{ b = await chromium.connectOverCDP('http://127.0.0.1:9333'); break; }catch(e){ why = e.message; await wait(1000); } } if(!b) throw new Error('no page engine: ' + String(why).slice(0, 400)); return {b, p:b.contexts()[0].pages()[0]}; };
 (async () => {
   await stop(); fs.rmSync(home, {recursive:true, force:true}); start(); await wait(15000);
   let t = texts(); console.log('SCREEN:', t); ok(/App server: connected/.test(t) && /Workshop database: connected/.test(t), 'first opening: connection screen, app server and database both connected with the public key', t); shot('app-1-connect');
-  ok(press('Continue to sign in') === 'pressed', 'Continue button'); await wait(12000); let {b, p} = await page();
+  ok(press('Continue to sign in') === 'pressed', 'Continue button'); await wait(14000);
+  const title = ps(`(Get-Process RobotikWorkshop | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1).MainWindowTitle`); ok(/Robotik Fix|AikiPro/.test(title) && title !== 'Robotik Fix Workshop', 'the program from the setup file opens the live app (window title: ' + title + ')', title); shot('app-2-signin'); await stop();
+  fs.rmSync(home, {recursive:true, force:true}); const real = fs.readFileSync(exe); fs.copyFileSync(testExe, exe); start(); await wait(15000); press('Continue to sign in'); await wait(12000); let {b, p} = await page();
   ok(p.url().startsWith('https://app.robotikfix.com/'), 'opens the workshop app', p.url()); const v = await p.evaluate(() => window.RF && RF.version); console.log('LIVE APP VERSION:', v); ok(!!v, 'app code runs', v);
   const db = await p.evaluate(() => JSON.parse(localStorage.getItem('rf3_team_db') || 'null')); ok(db && db.url === 'https://api-hq.robotikfix.com' && db.key.length > 50, 'database already set, nothing to type', db && db.url);
-  await wait(3000); ok(await p.evaluate(() => { const l = document.querySelector('#rfLogin'); return !!l && l.classList.contains('on'); }), 'sign-in screen shows'); shot('app-2-signin');
+  await wait(3000); ok(await p.evaluate(() => { const l = document.querySelector('#rfLogin'); return !!l && l.classList.contains('on'); }), 'sign-in screen shows');
   ok(await p.evaluate(() => navigator.serviceWorker.ready.then(r => !!r.active)), 'offline copy installed');
   await p.evaluate(() => { const w = window.open('', '_blank'); w.document.write('<h1 id=x>print</h1>'); w.document.close(); window.__w = !!w.document.querySelector('#x'); w.close(); }); ok(await p.evaluate(() => window.__w), 'the app can open its own print page');
   await p.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => {}); await wait(3000); ok(p.url().startsWith('https://app.robotikfix.com/'), 'another website cannot take over the window', p.url());
@@ -27,6 +29,6 @@ const page = async () => { let b, why; for(let i = 0; i < 30; i++){ try{ b = awa
   try{ start(); await wait(15000); ({b, p} = await page()); const v2 = await p.evaluate(() => window.RF && RF.version).catch(() => null); ok(v2 === v, 'no internet: the app still opens from this PC', v2); shot('app-3-offline'); await b.close().catch(() => {}); await stop();
     fs.rmSync(home, {recursive:true, force:true}); start(); await wait(22000); t = texts(); console.log('SCREEN:', t); ok(/could not be reached/.test(t) && /Check the internet/.test(t), 'no internet on the first opening: says what is wrong and what to do', t); shot('app-4-no-internet');
   } finally { fs.writeFileSync(hosts, h0); ps('ipconfig /flushdns | Out-Null'); }
-  press('Check again'); await wait(9000); t = texts(); ok(/Workshop database: connected/.test(t), 'internet back: “Check again” connects', t); await stop();
+  press('Check again'); await wait(9000); t = texts(); ok(/Workshop database: connected/.test(t), 'internet back: “Check again” connects', t); await stop(); fs.writeFileSync(exe, real);
   console.log(bad.length ? 'APP FAILED: ' + bad.join(' | ') : 'APP OK'); process.exit(bad.length ? 1 : 0);
 })().catch(async e => { console.log('FAIL', e.message); try{ shot('app-error'); }catch(x){} process.exit(1); });

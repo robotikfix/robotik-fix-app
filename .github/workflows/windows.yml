@@ -32,7 +32,8 @@ jobs:
         run: |
           npm i --prefix test playwright-core@1.49.1 --no-audit --no-fund | Out-Null
           $e = "$env:LOCALAPPDATA\Programs\Robotik Fix\Workshop\RobotikWorkshop.exe"; if (-not (Test-Path $e)) { "not installed at $e"; exit 1 }
-          node test/app.js $e (Resolve-Path shots).Path; if ($LASTEXITCODE) { exit 1 }
+          dotnet build app/Workshop.csproj -c Release -o test/build --nologo -p:DefineConstants=TESTPORT | Select-Object -Last 3
+          node test/app.js $e (Resolve-Path shots).Path (Resolve-Path test/build/RobotikWorkshop.exe).Path; if ($LASTEXITCODE) { exit 1 }
       - name: Uninstall
         run: |
           $d = "$env:LOCALAPPDATA\Programs\Robotik Fix\Workshop"; Start-Process "$d\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait; Start-Sleep 5

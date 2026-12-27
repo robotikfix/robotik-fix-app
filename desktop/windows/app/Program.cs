@@ -127,7 +127,11 @@ namespace Robotik
             try
             {
                 Directory.CreateDirectory(Cfg.Home);
-                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Cfg.Home, "Data"));
+                CoreWebView2EnvironmentOptions opt = null;
+#if TESTPORT    // only in the copy the automatic test uses, never in the setup file
+                opt = new CoreWebView2EnvironmentOptions("--remote-debugging-port=9333");
+#endif
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Cfg.Home, "Data"), opt);
                 await web.EnsureCoreWebView2Async(env);
             }
             catch (Exception ex)
