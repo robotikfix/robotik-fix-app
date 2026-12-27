@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.9.1';
+const RF_VERSION = '11.10.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -5216,7 +5216,7 @@ if(typeof window.saveRecord === 'function'){
   const prevSaveRecord = window.saveRecord;
   window.saveRecord = async function(){
     try{
-      if($('docType') && $('docType').value === 'JOB CARD'){
+      if(!SME && $('docType') && $('docType').value === 'JOB CARD'){   // v11.10: AikiBridge SME hides fuel level and technician, so it must not ask for them
         const miss = [];
         if(!$('custName').value.trim() && !$('vehReg').value.trim()) miss.push('customer or registration no.');
         if(!$('vehKm').value.trim()) miss.push('odometer (km)');
@@ -16017,8 +16017,10 @@ editAppt = function(id, preset){
   try{ return prevEditAppt108.apply(this, arguments); } finally { formModal = fm; }
 };
 function weekHtml(){
-  const d = bookDate || today(), ws = weekStart(d), days = Array.from({length:N(flSet('workDays', 6)) >= 7 ? 7 : 6}, (_, i) => addDays(ws, i)), bl = bays(), capMin = flShift() * 60;
-  const live = Store.list('appt').filter(a => a.date >= days[0] && a.date <= days[days.length - 1] && !['Cancelled', 'No-show'].includes(a.status));
+  const d = bookDate || today(), ws = weekStart(d), sun = addDays(ws, 6), bl = bays(), capMin = flShift() * 60;
+  const live = Store.list('appt').filter(a => a.date >= ws && a.date <= sun && !['Cancelled', 'No-show'].includes(a.status));
+  // 11.9.2: a six-day workshop still sees Sunday when that Sunday has a booking, or when the chosen day is that Sunday
+  const days = Array.from({length:N(flSet('workDays', 6)) >= 7 || d === sun || live.some(a => a.date === sun) ? 7 : 6}, (_, i) => addDays(ws, i));
   const cell = (b, day) => { const set = live.filter(a => a.date === day && (a.bay || '') === b).sort((x, y) => toMin(x.time) - toMin(y.time)), m = set.reduce((s, a) => s + (N(a.duration) || 60), 0), p = m / capMin;
     return `<td class="${p > .9 ? 'wk-full' : p > .6 ? 'wk-busy' : ''}"><div class="rf-note">${Math.round(m / 60 * 10) / 10} / ${flShift()} h</div>${set.map(a => `<div class="wk-b" data-ae="${esc(a.id)}">${esc(a.time)} ${esc(a.vehReg || a.custName || '')}${a.tech ? ' · ' + esc(a.tech) : ''}</div>`).join('')}</td>`; };
   const techs = [...new Set(live.map(a => a.tech).filter(Boolean))].sort();
@@ -17103,6 +17105,7 @@ function smeBrand(garage, tin){
     applyBrand();
   }catch(e){}
 }
+const busyJobSafe = () => { try{ return !!window.smeBusy(); }catch(e){ return true; } };
 function smeGate(){
   if($('smeGate')) return;
   const st = smeState(); if(st.consent && partnerCode()) return;
@@ -17114,11 +17117,13 @@ function smeGate(){
       <label for="smeCode" style="display:block;margin:16px 0 4px;font-weight:600">${esc(smeT('code'))}</label><input id="smeCode" value="${esc(partnerCode())}" style="width:100%;min-height:48px;font-size:16px;text-transform:uppercase" placeholder="RF-…">
       <label for="smeArea" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('area'))}</label><input id="smeArea" value="${esc(st.area || '')}" style="width:100%;min-height:48px;font-size:16px">
       <label for="smeTin" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('tin'))}</label><input id="smeTin" inputmode="numeric" value="${esc(st.tin || '')}" style="width:100%;min-height:48px;font-size:16px">
+      ${window.smeTradeTicks ? window.smeTradeTicks() : ''}
       <label style="display:flex;gap:10px;margin:16px 0 8px;align-items:flex-start"><input type="checkbox" id="smeC1" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c1'))}</span></label>
       <label style="display:flex;gap:10px;margin:8px 0;align-items:flex-start"><input type="checkbox" id="smeC2" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c2'))}</span></label>
       <p style="margin:12px 0 0">${esc(smeT('terms'))} <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a></p>
       <button id="smeGo" class="rf-btn" style="width:100%;min-height:52px;margin-top:12px;font-size:17px">${esc(smeT('start'))}</button>
       <p class="rf-note" style="margin-top:12px">${esc(smeT('chat'))}: 0803 251 6258</p></div>`;
+    d.querySelectorAll('[data-tw]').forEach(x => x.onchange = () => smeSave({trades:[...d.querySelectorAll('[data-tw]')].filter(y => y.checked).map(y => y.dataset.tw)}));
     $('smeLang').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); draw(); };
     $('smeGo').onclick = async () => {
       const code = $('smeCode').value.trim().toUpperCase(), area = $('smeArea').value.trim(), tin = $('smeTin').value.trim(), c2 = $('smeC2').checked;
@@ -17130,7 +17135,7 @@ function smeGate(){
         if(!r || !r.ok){ toast(smeT('badCode'), true); $('smeGo').disabled = false; return; }
         localStorage.setItem(PCODE_KEY, code);
         smeSave({consent:{store:true, share:false, credit:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
-        smeBrand(r.garage, tin); d.remove(); showTab('home');
+        smeBrand(r.garage, tin); d.remove(); if(!busyJobSafe()) window.smeTradeInit && window.smeTradeInit(); showTab('home');
       }catch(e){ toast(e.status === 0 || e instanceof TypeError ? smeT('noNet') : e.message, true); $('smeGo').disabled = false; }
     };
   };
@@ -17177,8 +17182,9 @@ if(SME){
           catch(e){ toast(smeT('noNet'), true); if($('smeStopShare')) $('smeStopShare').disabled = false; } };
         $('smeSup').onclick = () => supportOpen();
         $('smeWa').onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, I need help with AikiBridge SME – ' + (smeState().garage || '') + ' (' + partnerCode() + ')');
-      } else showTab(k);
+      } else if(k === 'doc') window.smeOpenNew(); else showTab(k);
     });
+    window.smeTradeRow(v);
   };
   /* Lite job card: hide the workshop-only fields (completion date, fuel level, technician) */
   const smeCss = document.createElement('style');
@@ -17328,9 +17334,140 @@ if(SME){
       const no = ($('docNo') || {}).value || ''; if(on && no !== lastNo){ lastNo = no; smeVoiceUi(); } }, 500);
   }
   window.smeVoiceBar = smeVoiceBar;
+  /* ---------- v11.10 trades: Panel Beater, Spray Painter, Auto Electrician, Vulcaniser (beside the general Mechanic) ----------
+     Kept on the phone with the job, like every other SME job detail. A trade adds one section to the Lite job card: a few details of
+     that trade, and ready-made work and materials to tap in. It follows the job through quotation, receipt, WhatsApp and PDF. */
+  const WHEELS = ['Front left', 'Front right', 'Back left', 'Back right', 'Inner', 'Outer', 'Spare'];
+  const CAR = ['Front bumper', 'Bonnet', 'Front left fender', 'Front right fender', 'Front left door', 'Front right door', 'Back left door', 'Back right door', 'Back left quarter panel', 'Back right quarter panel', 'Boot', 'Back bumper', 'Roof', 'Full body'];
+  const SME_TRADES = {
+    mech:{ic:'🔧', name:'Mechanic'},
+    panel:{ic:'🔨', name:'Panel Beater', start:'QUOTATION', pick:CAR, pickName:['Panels to repair', 'Which panel you wan repair'], out:'Panels',
+      fields:[['cause', 'Cause of damage', ['Accident', 'Dent', 'Scratch', 'Rust', 'Other']], ['damage', 'Damage seen', 'text', 'e.g. bumper torn, headlamp broken'], ['insurer', 'Insurance company / claim no.', 'text', 'Leave empty if the customer is paying']],
+      work:['Panel beating (per panel)', 'Dent removal', 'Bumper repair', 'Welding', 'Rust repair', 'Chassis pulling', 'Panel replacement and fitting', 'Body filler and scraping'],
+      parts:['Bumper', 'Fender', 'Bonnet', 'Door', 'Headlamp', 'Tail lamp', 'Side mirror', 'Body filler', 'Clips and bolts', 'Welding materials'],
+      note:'Hidden damage found after the panels are opened will be priced separately before that work starts.'},
+    paint:{ic:'🎨', name:'Spray Painter', start:'QUOTATION', pick:CAR, pickName:['Panels to spray', 'Which panel you wan spray'], out:'Panels',
+      fields:[['job', 'Type of spray', ['Panel spray', 'Touch-up', 'Full body spray', 'Colour change']], ['colour', 'Colour', 'text', 'e.g. Silver'], ['code', 'Paint code', 'text', 'On the car\'s paint sticker, e.g. 1F7'], ['ptype', 'Paint type', ['Solid', 'Metallic', 'Pearl', 'Matte']]],
+      work:['Full body spray', 'Panel spray (per panel)', 'Bumper spray', 'Touch-up', 'Body filler and sanding', 'Polishing / buffing', 'Oven baking'],
+      parts:['Paint (litre)', 'Primer', 'Clear coat / lacquer', 'Hardener', 'Thinner', 'Body filler', 'Sandpaper', 'Masking tape'],
+      note:'New paint needs about 30 days to harden fully. Do not polish, wax or wash with detergent during this time. If the colour is changed, update the vehicle\'s papers.'},
+    elec:{ic:'⚡', name:'Auto Electrician', start:'QUOTATION', pick:['No start', 'Battery runs down', 'Not charging', 'Lights', 'Horn', 'Wipers', 'Power windows', 'Central lock / alarm', 'Warning light', 'Fan', 'Wiring burnt'], pickName:['Problem', 'Wetin dey do am'], out:'Problem',
+      fields:[['volt', 'Vehicle system', ['12 volts', '24 volts']], ['rest', 'Battery, engine off (volts)', 'number', 'e.g. 12.6'], ['charge', 'Battery, engine running (volts)', 'number', 'e.g. 14.2'], ['fault', 'Fault found', 'text', 'e.g. earth wire loose'], ['codes', 'Scan codes', 'text', 'e.g. P0562']],
+      work:['Fault finding', 'Wiring repair', 'Alternator repair', 'Starter (kick) repair', 'Battery charging', 'Light repair', 'Power window repair', 'Central lock / alarm repair', 'Computer scan'],
+      parts:['Battery', 'Alternator', 'Starter (kick)', 'Bulb', 'Fuse', 'Relay', 'Switch', 'Sensor', 'Wire and terminals', 'Battery terminals'],
+      note:'Keep battery terminals clean and tight. If a warning light comes back on, bring the vehicle back early.'},
+    vulc:{ic:'🛞', name:'Vulcaniser', start:'INVOICE', pick:WHEELS, pickName:['Which tyre', 'Which tyre'], out:'Tyre',
+      fields:[['size', 'Tyre size', 'text', 'e.g. 205/55R16'], ['kind', 'Tyre type', ['Tubeless', 'With tube']], ['psi', 'Pressure set (psi)', 'number', 'e.g. 35'], ['dot', 'Tyre date: last 4 numbers of the DOT', 'text', 'e.g. 2321']],
+      work:['Puncture patch', 'Tubeless plug', 'Tube patch', 'Pump tyre', 'Tyre fitting', 'Wheel balancing', 'Valve change', 'Tyre rotation', 'Truck tyre removal and fitting'],
+      parts:['New tyre', 'Used tyre (Tokunbo)', 'New tube', 'Used tube', 'Valve', 'Wheel weight', 'Patch', 'Flap'],
+      note:'Check the tyre pressure again the next day, and tighten the wheel nuts again after the first 50 to 100 km.'}
+  };
+  const TX = {
+    en:{mine:'My work', change:'Change', ask:'What work do you do?', askN:'Tick every one you do. You can change it any time on Home.', which:'What job is this?', other:'Other work', save:'Save', type:'Type of work', work:'Work: tap to add, tap again for one more', parts:'Materials: tap to add', details:'details', one:'Tick at least one.', walk:'Walk-in customer', lose:'The job on the screen is not saved. Start a new one and lose it?', saved:'Prices are remembered on this phone for next time.'},
+    pcm:{mine:'My work', change:'Change', ask:'Which work you dey do?', askN:'Tick every one wey you dey do. You fit change am any time for Home.', which:'Which kind job be dis?', other:'Other work', save:'Save', type:'Kind of work', work:'Work: tap to add am, tap again to add one more', parts:'Materials: tap to add am', details:'details', one:'Tick at least one.', walk:'Walk-in customer', lose:'You never save the job wey dey screen. Start new one make that one loss?', saved:'The app go remember your prices for this phone.'}
+  };
+  const tx = k => TX[smeState().lang === 'en' ? 'en' : 'pcm'][k];
+  const tName = k => SME_TRADES[k].ic + ' ' + SME_TRADES[k].name;
+  const smeTrades = () => { const a = (smeState().trades || []).filter(k => SME_TRADES[k]); return a.length ? a : ['mech']; };
+  const Q_NOTE = 'This Quotation is valid for 7 days from the date of issue. Prices are subject to change if not converted to an Invoice within this period.';
+  let trade = {k:'mech', pick:[], f:{}}, nextTrade = '';
+  const tradeCss = document.createElement('style');
+  tradeCss.textContent = `html.rf-sme .sme-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}html.rf-sme .sme-chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1.5px solid #9aa7bd;background:#fff;color:#1F3864;font-size:14px;font-weight:600;cursor:pointer;box-shadow:none}
+    html.rf-sme .sme-chip.on{background:#1F3864;border-color:#1F3864;color:#fff}html.rf-sme .sme-h{font-size:13px;font-weight:700;color:#1F3864;margin:4px 0}html.rf-sme .sme-hint{font-size:13px;margin:-4px 0 10px;color:#7a4b00}
+    html.rf-sme.rf-trade body.mode-jobcard .hide-in-jobcard{display:block}html.rf-sme.rf-trade body.mode-jobcard .price-col{display:table-cell}html.rf-sme.rf-trade body.mode-jobcard #totalsCard{display:block}
+    #smeTradeOut{display:none}@media print{html.rf-trade #smeTradeOut:not(:empty){display:block}#smeTradeCard,#smeTradeBox{display:none!important}}body.pdf-mode #smeTradeOut:not(:empty){display:block}body.pdf-mode #smeTradeCard,body.pdf-mode #smeTradeBox{display:none!important}`;
+  document.head.appendChild(tradeCss);
+  /* a guide only: normal voltages for a 12 V system, doubled for 24 V */
+  const battHint = f => { const m = f.volt === '24 volts' ? 2 : 1, r = N(f.rest) / m, c = N(f.charge) / m, o = [];
+    if(r) o.push(r >= 12.4 ? 'Battery charge looks good.' : r >= 12 ? 'Battery is low: charge it, then test again.' : 'Battery is flat or weak: charge it, then test again.');
+    if(c) o.push(c < 13.2 ? 'Not charging well: check the alternator, belt and wires.' : c > 15 ? 'Charging too high: check the alternator regulator.' : 'Charging looks normal.'); return o.join(' '); };
+  const tyreHint = f => { const a = /^\d{4}$/.test(String(f.dot || '').trim()) ? dotAge(f.dot) : null; return a == null ? '' : a >= 6 ? 'This tyre is ' + Math.floor(a) + ' years old. Advise the customer to change it.' : a >= 5 ? 'This tyre is ' + Math.floor(a) + ' years old. Check it well for cracks.' : 'This tyre is ' + (a < 1 ? 'less than 1 year' : Math.floor(a) + (Math.floor(a) === 1 ? ' year' : ' years')) + ' old.'; };
+  function tradeLines(t){ const T = SME_TRADES[(t || {}).k]; if(!T || !T.fields) return []; const f = t.f || {}; const o = [];
+    if((t.pick || []).length) o.push([T.out, t.pick.join(', ')]); T.fields.forEach(([k, l]) => { if(String(f[k] || '').trim() && !(k === 'volt' && !f.rest && !f.charge)) o.push([l.replace(/:.*$/, ''), String(f[k]).trim()]); }); return o; }
+  const rowsOf = which => [...document.querySelectorAll('#' + which + 'Table tbody tr')];
+  const smePrice = d => (smeState().prices || {})[lc(d)];
+  function chipCount(which, d){ return rowsOf(which).filter(r => lc(r.querySelector('.desc-input').value.trim()) === lc(d)).reduce((t, r) => t + (N(r.querySelector('.qty').value) || 1), 0); }
+  function tapLine(which, d){
+    let r = rowsOf(which).find(x => lc(x.querySelector('.desc-input').value.trim()) === lc(d));
+    if(r) r.querySelector('.qty').value = (N(r.querySelector('.qty').value) || 0) + 1;
+    else { r = rowsOf(which).find(x => !x.querySelector('.desc-input').value.trim() && !x.querySelector('.price').value); if(!r){ addRow(which); r = rowsOf(which).pop(); }
+      r.querySelector('.desc-input').value = d; r.querySelector('.qty').value = 1; const p = smePrice(d); if(N(p)) r.querySelector('.price').value = p; }
+    calcAll(); paintChips();
+  }
+  function paintChips(){ const box = $('smeTradeCard'); if(!box) return;
+    box.querySelectorAll('[data-tline]').forEach(b => { const n = chipCount(b.dataset.tline, b.dataset.d); b.classList.toggle('on', n > 0); b.setAttribute('aria-pressed', n > 0); b.textContent = (n > 0 ? '✓ ' : '') + b.dataset.d + (n > 1 ? ' ×' + n : ''); });
+    const out = $('smeTradeOut'), L = tradeLines(trade); if(out) out.innerHTML = L.length ? '<h2>' + esc(SME_TRADES[trade.k].name.toUpperCase()) + ' DETAILS</h2>' + L.map(([l, v]) => '<div style="font-size:12px;margin:3px 0"><b>' + esc(l) + ':</b> ' + esc(v) + '</div>').join('') : '';
+    const h = $('smeTradeHint'); if(h) h.textContent = trade.k === 'elec' ? battHint(trade.f) : trade.k === 'vulc' ? tyreHint(trade.f) : ''; }
+  function tradeCard(){
+    const veh = $('vehReg') && $('vehReg').closest('.card'), row = document.querySelector('.doctype-row'); if(!veh || !row) return;
+    if(!$('smeTradeBox')){ row.insertAdjacentHTML('beforebegin', '<div class="field no-print" id="smeTradeBox"></div>'); veh.insertAdjacentHTML('afterend', '<div class="card no-print" id="smeTradeCard"></div><div class="card" id="smeTradeOut"></div>'); }
+    $('smeTradeBox').innerHTML = `<label for="smeTrade">${esc(tx('type'))}</label><select id="smeTrade">${Object.keys(SME_TRADES).map(k => `<option value="${k}"${k === trade.k ? ' selected' : ''}>${esc(tName(k))}</option>`).join('')}</select>`;
+    $('smeTrade').onchange = e => { const id = $('docNo').dataset.savedId; setTrade({k:e.target.value}, !id); };
+    const T = SME_TRADES[trade.k], box = $('smeTradeCard'); document.documentElement.classList.toggle('rf-trade', trade.k !== 'mech'); box.style.display = trade.k === 'mech' ? 'none' : '';
+    if(trade.k === 'mech'){ box.innerHTML = ''; paintChips(); return; }
+    const chips = (list, attr) => '<div class="sme-chips">' + list.map(attr).join('') + '</div>', pcm = smeState().lang !== 'en';
+    box.innerHTML = `<h2 class="red">${esc(T.ic + ' ' + T.name.toUpperCase())}</h2><div class="sme-h" id="smePickH">${esc(T.pickName[pcm ? 1 : 0])}</div><div role="group" aria-labelledby="smePickH">` +
+      chips(T.pick, p => `<button type="button" class="sme-chip${trade.pick.includes(p) ? ' on' : ''}" data-tpick="${esc(p)}" aria-pressed="${trade.pick.includes(p)}">${esc(p)}</button>`) + '</div>' +
+      T.fields.map(([k, l, ty, ph]) => `<div class="field"><label for="smeF_${k}">${esc(l)}</label>${Array.isArray(ty) ? `<select id="smeF_${k}" data-tf="${k}"><option value="">--</option>${ty.map(o => `<option${o === trade.f[k] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input id="smeF_${k}" data-tf="${k}" type="${ty}"${ty === 'number' ? ' step="0.1" min="0" inputmode="decimal"' : ''} autocomplete="off" value="${esc(trade.f[k] || '')}" placeholder="${esc(ph || '')}">`}</div>`).join('') +
+      (['elec', 'vulc'].includes(trade.k) ? '<p class="sme-hint" id="smeTradeHint" role="status"></p>' : '') +
+      [['labour', 'work'], ['parts', 'parts']].map(([w, k]) => `<div class="sme-h" id="smeH_${w}">${esc(tx(k))}</div><div role="group" aria-labelledby="smeH_${w}">` + chips(T[k], d => `<button type="button" class="sme-chip" data-tline="${w}" data-d="${esc(d)}">${esc(d)}</button>`) + '</div>').join('') + `<p class="rf-note" style="margin:0">${esc(tx('saved'))}</p>`;
+    box.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => { const p = b.dataset.tpick, i = trade.pick.indexOf(p); if(i >= 0) trade.pick.splice(i, 1); else trade.pick.push(p); b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', i < 0); paintChips(); });
+    box.querySelectorAll('[data-tf]').forEach(el => el.oninput = el.onchange = () => { trade.f[el.dataset.tf] = el.value; paintChips(); });
+    box.querySelectorAll('[data-tline]').forEach(b => b.onclick = () => tapLine(b.dataset.tline, b.dataset.d));
+    paintChips();
+  }
+  const T_NOTES = Object.values(SME_TRADES).map(t => t.note).filter(Boolean);
+  function tradeNotes(){ const n = $('notes'); if(!n) return; let own = n.value; [Q_NOTE].concat(T_NOTES).forEach(s => { own = own.split(s).join(''); }); own = own.replace(/\n{2,}/g, '\n').trim();
+    n.value = [$('docType').value === 'INVOICE' && trade.k !== 'mech' ? '' : Q_NOTE, SME_TRADES[trade.k].note || '', own].filter(Boolean).join('\n'); }
+  /* fresh = a job that is not saved yet: the trade also decides the first document and the note under it */
+  function setTrade(t, fresh){ const same = t.k === trade.k; trade = {k:SME_TRADES[t.k] ? t.k : 'mech', pick:(t.pick || (same ? trade.pick : [])).slice(), f:Object.assign({}, t.f || (same ? trade.f : {}))};
+    if(fresh){ const w = SME_TRADES[trade.k].start || 'JOB CARD'; if($('docType').value !== w){ $('docType').value = w; window.onDocTypeChange(); } tradeNotes();
+      const pt = $('paymentTerms'), dep = '50% deposit to commence work, balance on completion', now = 'Pay on completion'; if(pt && [dep, now, ''].includes(pt.value.trim())) pt.value = trade.k === 'vulc' ? now : dep; }
+    tradeCard(); }
+  window.smeTradeState = () => trade;
+  const busyJob = () => !!($('docNo').dataset.savedId || $('custName').value.trim() || $('vehReg').value.trim() || $('jcComplaint').value.trim() || trade.pick.length || Object.values(trade.f).some(Boolean) || rowsOf('parts').concat(rowsOf('labour')).some(r => r.querySelector('.desc-input').value.trim()));
+  const sigOf = d => JSON.stringify([d.type, d.status, d.date, d.custName, d.custPhone, d.custAddress, d.vehReg, d.vehMakeModel, d.vehVin, d.vehKm, d.jcComplaint, d.jcObservations, d.notes, d.discountPct, d.vatApplied, d.parts, d.labour, d.trade || null].map(x => x == null ? '' : typeof x === 'object' ? x : String(x)));
+  async function smeNewJob(k){
+    const id = $('docNo').dataset.savedId, old = id ? Store.get('doc', id) : null;
+    if(!id && busyJob()){ if(k !== trade.k) setTrade({k}, true); showTab('doc'); return; }   // a job still being typed is kept
+    if(id && old && sigOf(old) !== sigOf(window.collectDoc(id)) && !(await window.askConfirm(tx('lose')))) return;
+    const ask = window.askConfirm; window.askConfirm = () => Promise.resolve(true); nextTrade = k;
+    try{ await window.newDocument(); } finally { window.askConfirm = ask; nextTrade = ''; }
+    showTab('doc'); window.scrollTo({top:0});
+  }
+  function sheet(html){ const d = document.createElement('div'); d.id = 'smeSheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'smeSheetH');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<div style="background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 24px;max-width:480px;width:100%;max-height:90vh;overflow:auto">${html}<button id="smeSheetX" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeState().lang === 'en' ? 'Cancel' : 'Leave am')}</button></div>`;
+    if($('smeSheet')) $('smeSheet').remove(); document.body.appendChild(d); const back = document.activeElement, shut = () => { d.remove(); try{ back && back.focus(); }catch(e){} };
+    $('smeSheetX').onclick = shut; d.onclick = e => { if(e.target === d) shut(); }; d.onkeydown = e => { if(e.key === 'Escape') shut(); }; const f = d.querySelector('input,button'); if(f) f.focus(); return shut; }
+  const tradeTicks = on => Object.keys(SME_TRADES).map(k => `<label style="display:flex;gap:12px;align-items:center;min-height:48px;font-size:16px;font-weight:600"><input type="checkbox" data-tw="${k}" style="width:24px;height:24px;flex:none"${on.includes(k) ? ' checked' : ''}><span>${esc(tName(k))}</span></label>`).join('');
+  function pickTrades(){ const shut = sheet(`<h3 id="smeSheetH" style="margin:0 0 4px;color:#1F3864">${esc(tx('ask'))}</h3><p class="rf-note" style="margin:0 0 8px">${esc(tx('askN'))}</p>${tradeTicks(smeTrades())}<button id="smeTwOk" class="rf-btn" style="width:100%;min-height:52px;margin-top:10px">${esc(tx('save'))}</button>`);
+    $('smeTwOk').onclick = () => { const a = [...document.querySelectorAll('#smeSheet [data-tw]')].filter(x => x.checked).map(x => x.dataset.tw); if(!a.length){ toast(tx('one'), true); return; } smeSave({trades:a}); shut(); if(!busyJob()) setTrade({k:a[0]}, true); renderHome(); }; }
+  function pickJob(all){ const mine = smeTrades(), list = all ? Object.keys(SME_TRADES) : mine;
+    const shut = sheet(`<h3 id="smeSheetH" style="margin:0 0 12px;color:#1F3864">${esc(tx('which'))}</h3>${list.map(k => `<button class="rf-btn" data-tj="${k}" style="width:100%;min-height:56px;margin-bottom:8px;font-size:17px;text-align:left">${esc(tName(k))}</button>`).join('')}${all || mine.length === Object.keys(SME_TRADES).length ? '' : `<button id="smeTjAll" class="rf-btn ghost" style="width:100%;min-height:48px">${esc(tx('other'))}</button>`}`);
+    document.querySelectorAll('#smeSheet [data-tj]').forEach(b => b.onclick = () => { shut(); smeNewJob(b.dataset.tj); }); if($('smeTjAll')) $('smeTjAll').onclick = () => { shut(); pickJob(true); }; }
+  window.smeOpenNew = () => { const a = smeTrades(); if(a.length > 1) pickJob(); else smeNewJob(a[0]); };
+  window.smeTradeRow = v => { const c = v.querySelector('.card'), g = c && c.querySelector('[data-smego]') && c.querySelector('[data-smego]').parentNode; if(!g) return;
+    g.insertAdjacentHTML('beforebegin', `<div id="smeMine" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border:1px solid #d5dce8;border-radius:12px"><div><div class="rf-note" style="margin:0">${esc(tx('mine'))}</div><div style="font-weight:700">${smeTrades().map(k => esc(tName(k))).join('<br>')}</div></div><button id="smeMineCh" class="rf-btn ghost" style="min-height:44px">${esc(tx('change'))}</button></div>`); $('smeMineCh').onclick = pickTrades; };
+  window.smeTradeTicks = () => `<fieldset style="border:0;padding:0;margin:16px 0 0"><legend style="font-weight:600;padding:0">${esc(tx('ask'))}</legend>${tradeTicks(smeState().trades || [])}</fieldset>`;
+  /* save with the job, bring back with the job */
+  { const pc = window.collectDoc; window.collectDoc = function(){ const d = pc.apply(this, arguments); if(trade.k !== 'mech') d.trade = {k:trade.k, pick:trade.pick.slice(), f:Object.assign({}, trade.f)}; return d; };
+    const pl = window.loadDoc; window.loadDoc = async function(id){ const r = await pl.apply(this, arguments); if($('docNo').dataset.savedId === id){ const d = Store.get('doc', id); setTrade(Object.assign({k:'mech', pick:[], f:{}}, d && d.trade), false); } return r; };
+    const pn = window.newDocument; window.newDocument = async function(){ const r = await pn.apply(this, arguments);
+      if(!$('docNo').dataset.savedId && !$('custName').value && !$('vehReg').value && !$('jcComplaint').value) setTrade({k:nextTrade || smeTrades()[0], pick:[], f:{}}, true); return r; };
+    ['onDocTypeChange', 'convertTo'].forEach(fn => { const p = window[fn]; window[fn] = function(){ const r = p.apply(this, arguments); try{ if(trade.k !== 'mech' && $('docType').value === 'INVOICE') $('notes').value = $('notes').value.split(Q_NOTE).join('').replace(/^\s+/, ''); }catch(e){} return r; }; });
+    const ps = window.saveRecord; window.saveRecord = async function(){ if(trade.k === 'vulc' && !$('custName').value.trim() && !$('vehReg').value.trim()) $('custName').value = tx('walk');
+      const r = await ps.apply(this, arguments);
+      try{ if(trade.k !== 'mech' && $('docNo').dataset.savedId){ const pr = Object.assign({}, smeState().prices); rowsOf('parts').concat(rowsOf('labour')).forEach(x => { const d = x.querySelector('.desc-input').value.trim(), p = N(x.querySelector('.price').value); if(d && p > 0) pr[lc(d)] = p; }); smeSave({prices:pr}); } }catch(e){} return r; };
+    compactHtml = (orig => function(){ const h = orig.apply(this, arguments), L = tradeLines(trade); return L.length ? h.replace('<table>', '<div class="rfc-box" style="margin-top:6px"><div class="rfc-h">' + esc(SME_TRADES[trade.k].name) + ' details</div><div class="rfc-kv">' + L.map(([l, v]) => '<span>' + esc(l) + '</span><span>' + esc(v) + '</span>').join('') + '</div></div><table>') : h; })(compactHtml);
+    const pt = window.smeDocText; window.smeDocText = function(){ const o = pt.apply(this, arguments), L = tradeLines(trade); if(L.length){ const a = o.text.split('\n'), i = a.findIndex(x => x === ''); a.splice(i < 0 ? a.length : i, 0, ...L.map(([l, v]) => l + ': ' + v)); o.text = a.join('\n'); } return o; };
+    const pv = window.showTab; window.showTab = function(t){ const r = pv.apply(this, arguments); if(t === 'doc') tradeCard(); return r; }; }
+  document.addEventListener('input', e => { if(e.target && e.target.closest && e.target.closest('#partsTable,#labourTable')) paintChips(); });
+  document.addEventListener('click', e => { if(e.target && e.target.closest && e.target.closest('.rowdel')) setTimeout(() => { calcAll(); paintChips(); }, 0); });
   window.addEventListener('online', () => setTimeout(window.smeSync, 1500));
   setInterval(() => { if(document.visibilityState === 'visible') window.smeSync(); }, 10 * 60 * 1000);
-  const smeStart = () => { smeWaBtn(); smeVoiceBar(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
+  window.smeBusy = busyJob; window.smeTradeInit = () => setTrade({k:smeTrades()[0]}, true);
+  const smeStart = () => { smeWaBtn(); smeVoiceBar(); if(!busyJob()) setTrade({k:smeTrades()[0]}, smeTrades()[0] !== 'mech'); else tradeCard(); smeGate(); setTimeout(window.smeSync, 3000); if(smeState().consent) smeRefresh().then(() => { if(curTab === 'home') renderHome(); }); };
   if(document.readyState === 'complete') setTimeout(smeStart, 0); else window.addEventListener('load', () => setTimeout(smeStart, 0));
 }
 
