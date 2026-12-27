@@ -1,16 +1,16 @@
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
-const CACHE_NAME = 'robotik-fleetg-v11-10-0';
+const CACHE_NAME = 'robotik-fleetg-v11-11-0';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.a700feef0a.js';
+const OPS_FILE = '../app/rf-ops.0283348d0d.js';
 const urlsToCache = [
   './',
   './index.html',
   OPS_FILE,
-  '../app/rf-support.js?v=11.10.0',
+  '../app/rf-support.js?v=11.11.0',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
