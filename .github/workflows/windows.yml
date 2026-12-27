@@ -3,7 +3,7 @@
 name: windows-setup
 on:
   push:
-    paths: ['desktop/windows/**', '.github/workflows/windows.yml']
+    paths: ['deploy/windows/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
   setup:
     runs-on: windows-latest
     timeout-minutes: 30
-    defaults: {run: {shell: pwsh, working-directory: desktop/windows}}
+    defaults: {run: {shell: pwsh, working-directory: deploy/windows}}
     steps:
       - uses: actions/checkout@v4
       - name: Build the program
@@ -40,4 +40,4 @@ jobs:
           if (Test-Path "$d\RobotikWorkshop.exe") { 'program left behind'; exit 1 }; if (Test-Path "$env:USERPROFILE\Desktop\Robotik Fix Workshop.lnk") { 'icon left behind'; exit 1 }; 'UNINSTALL OK'
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: windows-setup, path: "desktop/windows/out/*.exe\ndesktop/windows/shots/*.png", retention-days: 14}
+        with: {name: windows-setup, path: "deploy/windows/out/*.exe\ndeploy/windows/shots/*.png", retention-days: 14}

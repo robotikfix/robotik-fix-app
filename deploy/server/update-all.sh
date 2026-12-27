@@ -11,8 +11,9 @@ echo "==> Apps";    cd "$A" && git pull -q --ff-only && grep -o '"version": "[^"
 echo "==> MotaMi";  cd "$M" && git pull -q --ff-only && grep -o "const V = '[^']*'" sw.js
 echo "==> Website"; rm -rf "$S.bak"; cp -a "$S" "$S.bak"
 mkdir -p "$S/fonts"; cp "$A"/website/fonts/* "$S/fonts/"; cp "$A/website/index.html" "$A/website/business.html" "$S/"
+echo "==> Windows setup file"; sh "$A/deploy/server/get-windows.sh" || true
 echo "==> Checking"
-t() { printf '%-28s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"; }
+t() { printf '%-30s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"; }
 t "Website (200):"           https://robotikfix.com/
 t "Website fonts (200):"     https://robotikfix.com/fonts/source-sans-3-latin-400-normal.woff2
 t "Apps (200):"              https://app.robotikfix.com/fleet/
@@ -21,6 +22,9 @@ t "Cookie notice (200):"     https://app.robotikfix.com/legal/cookies.html
 t "Refund policy (200):"     https://app.robotikfix.com/legal/refunds.html
 t "Support page (200):"      https://app.robotikfix.com/legal/support.html
 t "New password page (200):" https://app.robotikfix.com/reset.html
+t "Windows download page (200):" https://app.robotikfix.com/downloads/
+W=$(sed -n 's/.*"file": *"\([^"]*\)".*/\1/p' "$A/downloads/windows.json" 2>/dev/null)
+t "Windows setup file (200):" "https://app.robotikfix.com/downloads/$W"
 t "Ecosystem (200):"         https://ecosystem.robotikfix.com/
 t "MotaMi (200):"            https://mygarage.robotikfix.com/
 t "MotaMi cookies (200):"    https://mygarage.robotikfix.com/cookies.html

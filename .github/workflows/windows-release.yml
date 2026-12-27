@@ -1,0 +1,25 @@
+# Makes a tested Windows setup file downloadable, without building it again: the same bytes that were tested and tried.
+# Starts only when a tag such as windows-v1.0.0 is pushed. The server then fetches the file (deploy/server/get-windows.sh).
+name: windows-release
+on:
+  push:
+    tags: ['windows-v*']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: '${{ github.token }}', TESTED_RUN: '52103335947'}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the tested file and check its fingerprint
+        run: |
+          gh run download "$TESTED_RUN" -n windows-setup -D got
+          F=$(jq -r .file downloads/windows.json); S=$(jq -r .sha256 downloads/windows.json); V=$(jq -r .version downloads/windows.json)
+          [ "windows-v$V" = "$GITHUB_REF_NAME" ] || { echo "tag and version differ"; exit 1; }
+          cp "$(find got -name "$F")" . ; echo "$S  $F" | sha256sum -c -
+      - name: Publish it
+        run: |
+          F=$(jq -r .file downloads/windows.json); V=$(jq -r .version downloads/windows.json)
+          gh release create "$GITHUB_REF_NAME" "$F" --latest=false --title "Robotik Fix Workshop for Windows $V" --notes "For Robotik Fix staff. Please download it from https://app.robotikfix.com/downloads/"
