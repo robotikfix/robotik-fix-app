@@ -94,6 +94,17 @@ const { chromium } = require('playwright');
     const t = await page.textContent('#view-book'); if(!/Alignment bay/.test(t) || !/2 \/ 8 h/.test(t) || !/10:00 ABC 1 · Tunde/.test(t) || !/Technicians \(booked hours\)/.test(t)) throw new Error(t.slice(0, 500));
     if(!(await page.isVisible('[data-seg=book][data-k=week].on'))) throw new Error('week tab not on');
   });
+  await step('5. bookings week in a six-day workshop: Sunday shows when it has a live booking or is the chosen day (v11.9.2)', async () => {
+    const r = await page.evaluate(async () => { const wait = () => new Promise(ok => setTimeout(ok, 150)), pick = async d => { const i = document.querySelector('#wkDay'); i.value = d; i.onchange({target:i}); await wait(); };
+      const add = (iso, n) => { const x = new Date(iso + 'T12:00'); x.setDate(x.getDate() + n); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
+      const seen = () => { const h = [...document.querySelectorAll('#view-book table.wk th')].map(x => x.textContent); return {sun:h.some(x => /Sun/.test(x)), booked:/SUN 1/.test(document.querySelector('#view-book').textContent)}; };
+      const start = document.querySelector('#wkDay').value, mon = '2027-03-08', sun = add(mon, 6), put = s => RF.Store.put('appt', {id:'apSun', date:sun, time:'09:00', duration:60, bay:'Alignment bay', custName:'Mrs Sunday', vehReg:'SUN 1', status:s, tech:'Tunde'}), out = {};
+      await pick(add(mon, 2)); out.none = seen(); await pick(sun); out.chosen = seen();
+      put('Booked'); await pick(add(mon, 2)); out.booking = seen(); await pick(add(mon, 9)); out.nextWeek = seen(); await pick(add(mon, -5)); out.weekBefore = seen();
+      put('Cancelled'); await pick(add(mon, 2)); out.cancelled = seen(); await pick(start); return out; });
+    const want = {none:[false, false], chosen:[true, false], booking:[true, true], nextWeek:[false, false], weekBefore:[false, false], cancelled:[false, false]};
+    for(const k in want) if(r[k].sun !== want[k][0] || r[k].booked !== want[k][1]) throw new Error(k + ' ' + JSON.stringify(r));
+  });
   await step('5. a booking form has a technician, and a double-booked technician is flagged', async () => {
     await c('#rfAddAppt'); const labels = await page.$$eval('#rfModal label', l => l.map(x => x.textContent).join('|')); if(!/Technician/.test(labels)) throw new Error(labels);
     const ix = await page.$$eval('#rfModal .field', f => f.findIndex(x => /Technician/.test(x.textContent)));

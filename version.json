@@ -1,1 +1,1 @@
-{"version": "11.9.1", "notes": "v11.9.1 Automatic sign-out now counts the time the app is closed, and signing out always cancels the sign-in on the server."}
+{"version": "11.9.2", "notes": "v11.9.2 The weekly bookings page now shows Sunday when there is a Sunday booking."}
