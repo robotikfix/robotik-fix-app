@@ -45,7 +45,7 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
     const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || k.consent_share || k.area !== 'Ajah') throw new Error(JSON.stringify(k));
   });
   await step('Lite home: big buttons and only the SME tabs', async () => {
-    const n = await S.$$eval('#view-home [data-smego]', b => b.length); if(n !== 6) throw new Error('buttons ' + n);
+    const n = await S.$$eval('#view-home [data-smego]', b => b.length); if(n !== 7) throw new Error('buttons ' + n);
     const tabs = await S.$$eval('.tabs button', b => b.map(x => x.textContent.trim()));
     if(tabs.length !== 6 || tabs.some(t => /Stock|Workshop|Team/.test(t))) throw new Error(tabs.join('|'));
     if(!/Mama Chidi Auto Works/.test(await S.textContent('#view-home'))) throw new Error('garage name');
