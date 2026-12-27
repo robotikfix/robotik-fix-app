@@ -44,6 +44,7 @@ namespace Robotik
             {
                 if (!first) { Front(); return; }
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
+                ServicePointManager.DnsRefreshTimeout = 0;   // “Check again” must not reuse an old address
                 SetCurrentProcessExplicitAppUserModelID(Cfg.Get("id"));
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
