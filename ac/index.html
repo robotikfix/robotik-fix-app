@@ -3,7 +3,8 @@
 <html lang="en">
 <head><meta name="author" content="Robotik Fix Automobile Services Ltd"><meta name="copyright" content="(c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved.">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-NlIPViALwvNXrUbl8O/kOrXWVcQzqr8tRsN7x5eIDMk=' 'sha256-aA0cNfRaRCNreS9UoTvAHLRWwdnz4UW99ANqr+W3S/Q=' 'sha256-h5KlVmx3eS58tTOA46OQOB21BSg32TJFNihjSdtra2c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'">
+<script src="../app/rf-wire.js?v=11.12.0"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CoolKampe by Robotik</title>
 <meta name="theme-color" content="#1f6fe0">
@@ -258,7 +259,7 @@ td.n{color:light-dark(#a84300,#ffa564)}
 <div class="wrap" role="region" aria-label="Privacy and cookies" style="padding-block:10px;font-size:14px">No cookies, no tracking. Your work is kept on this phone. <a href="../legal/privacy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a> · <a href="../legal/cookies.html" target="_blank" rel="noopener" style="color:inherit">Cookie notice</a> · <a href="../legal/terms.html" target="_blank" rel="noopener" style="color:inherit">Terms</a> · <a href="../legal/support.html" target="_blank" rel="noopener" style="color:inherit">Support</a></div>
 <nav class="prog" aria-label="Progress"><div class="wrap" id="prog"></div></nav>
 
-<form id="f" class="wrap" autocomplete="off" onsubmit="return false">
+<form id="f" class="wrap" autocomplete="off" data-onsubmit="return false">
   <div class="row" style="margin-bottom:14px"><span class="note">Load a sample case:</span>
     <button type="button" data-s="under">Low charge</button><button type="button" data-s="over">Overcharge</button>
     <button type="button" data-s="weak">Weak compressor</button><button type="button" data-s="fan">Fan failure</button>

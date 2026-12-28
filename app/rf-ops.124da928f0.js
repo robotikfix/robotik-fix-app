@@ -768,7 +768,7 @@ function bundlePrice(b){ return (b.lines || []).reduce((s, l) => { const src = l
 function pickBundle(){
   const list = Store.list('bundle').sort((a, b) => a.name.localeCompare(b.name));
   if(!list.length){ toast('No packages yet. Create them under Stock → Packages.', true); return; }
-  const box = modal(`<h3>Add a package to this document</h3>${list.map(b => `<div class="rf-row"><div class="t"><span>${esc(b.name)}</span><span>${money(bundlePrice(b))}</span></div><div class="m">${(b.lines || []).map(l => esc(l.qty + ' × ' + l.name)).join(' · ')}</div><div class="acts"><button class="rf-btn" data-b="${esc(b.id)}">Add</button></div></div>`).join('')}<div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  const box = modal(`<h3>Add a package to this document</h3>${list.map(b => `<div class="rf-row"><div class="t"><span>${esc(b.name)}</span><span>${money(bundlePrice(b))}</span></div><div class="m">${(b.lines || []).map(l => esc(l.qty + ' × ' + l.name)).join(' · ')}</div><div class="acts"><button class="rf-btn" data-b="${esc(b.id)}">Add</button></div></div>`).join('')}<div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelectorAll('[data-b]').forEach(btn => btn.onclick = () => {
     const b = Store.get('bundle', btn.dataset.b);
     (b.lines || []).forEach(l => {
@@ -898,7 +898,7 @@ function paymentRequest(){
 
 /* ===================== Insert extras into the document screen ===================== */
 function decorateDocScreen(){
-  const labBtn = document.querySelector('button[onclick="addRow(\'labour\')"]');
+  const labBtn = document.querySelector('button[data-onclick="addRow(\'labour\')"]');
   if(labBtn && !$('rfBundleBtn')){
     const b = document.createElement('button'); b.className = 'addrow no-print'; b.id = 'rfBundleBtn'; b.textContent = '📦 Add a package (e.g. alignment + 4-wheel balancing)'; b.onclick = pickBundle;
     labBtn.after(b);
@@ -944,7 +944,7 @@ function buildNav(){
   smeTrimTabs();
   bar.innerHTML = TABS.map(([k, l, cls]) => {
     const id = k === 'doc' ? 'tabDocBtn' : k === 'search' ? 'tabSearchBtn' : k === 'sync' ? 'tabSyncBtn' : 'rfTab_' + k;
-    return `<button id="${id}" class="${cls || ''}" onclick="showTab('${k}')">${l}</button>`;
+    return `<button id="${id}" class="${cls || ''}" data-onclick="showTab('${k}')">${l}</button>`;
   }).join('');
   const app = document.querySelector('.app');
   NEW_VIEWS.forEach(v => { if(!$('view-' + v)){ const d = document.createElement('div'); d.id = 'view-' + v; d.style.display = 'none'; d.className = 'rf-noprint'; app.appendChild(d); } });
@@ -1029,7 +1029,7 @@ function adjustItem(id){
 function itemHistory(id){
   const it = Store.get('item', id);
   const mv = Store.list('stockmove').filter(m => m.itemId === id && N(m.qty) !== 0).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  modal(`<h3>${esc(it.name)} — movements</h3><p class="rf-note">Opening stock: ${N(it.openingQty)}</p><table class="rf-table"><tr><th>Date</th><th>Ref</th><th class="n">Qty</th></tr>${mv.map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc(m.ref || m.type)} ${esc(m.note || '')}</td><td class="n">${N(m.qty) > 0 ? '+' : ''}${N(m.qty)}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h3>${esc(it.name)} — movements</h3><p class="rf-note">Opening stock: ${N(it.openingQty)}</p><table class="rf-table"><tr><th>Date</th><th>Ref</th><th class="n">Qty</th></tr>${mv.map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc(m.ref || m.type)} ${esc(m.note || '')}</td><td class="n">${N(m.qty) > 0 ? '+' : ''}${N(m.qty)}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 function renderStock(){
   const v = $('view-stock'), s = segState.stock;
@@ -1302,7 +1302,7 @@ function bindRem(v){
 function linkHtml(){
   const s = Store.setting(), link = bookingLink();
   return wrap('WHATSAPP BOOKING LINK', `<p class="rf-note">Share this link on Instagram, Google Maps, your WhatsApp status, flyers and stickers. It opens a chat with ${esc(s.waNumber)} with a booking form already typed. When the message comes in, add it under Bay schedule.</p>
-    <div class="field"><input readonly value="${esc(link)}" onclick="this.select()"></div>
+    <div class="field"><input readonly value="${esc(link)}" data-onclick="this.select()"></div>
     <div class="rf-tools"><button class="rf-btn big" id="rfCopyLink">Copy link</button><button class="rf-btn wa big" id="rfShareLink">Share…</button><a class="rf-btn grey big" href="${esc(link)}" target="_blank" style="text-decoration:none">Test it</a></div>
     <p class="rf-note">Change the number or the pre-typed message in Setup → Business settings.</p>`, true);
 }
@@ -1379,7 +1379,7 @@ function summaryHtml(){
   return wrap('PROFIT &amp; LOSS', h, true);
 }
 function exportPnl(){ const [f, t] = periodRange(), p = pnl(f, t); const rows = [[brandVals().biz + ' profit & loss', f + ' to ' + t], [], ['Sales invoiced (excl. VAT)', p.sales], ['Cost of parts sold', -p.partsCost], ['Gross profit', p.gross]]; Object.entries(p.byCat).filter(([c]) => c !== 'Parts & stock purchases').forEach(([c, a]) => rows.push([c, -a])); rows.push(['Net profit', p.net], ['VAT collected', p.vat], [], ['Money in', p.cashIn], ['Money out', p.cashOut]); Object.entries(p.byMethod).forEach(([m, a]) => rows.push(['In: ' + m, a])); downloadCsv('robotik_pnl_' + f + '_' + t + '.csv', rows); }
-function printPnl(){ const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; } const html = $('view-money').querySelector('.card').innerHTML.replace(/<div class="rf-tools">[\s\S]*?<\/div>/g, '').replace(/<div class="rf-seg">[\s\S]*?<\/div>/g, ''); w.document.write('<!doctype html><html><head><title>Robotik Fix P&L</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:20px}h2{color:#1F3864}.rf-kpis{display:flex;flex-wrap:wrap;gap:8px}.rf-kpi{border:1px solid #ccc;padding:8px;border-radius:6px}.l{font-size:10px;color:#666}.v{font-weight:bold;font-size:15px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#1F3864;color:#fff;text-align:left;padding:5px}td{border:1px solid #ccc;padding:5px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:11px;color:#555}</style></head><body><h1 style="color:#1F3864;font-size:18px">' + esc(brandVals().bizFull) + '</h1>' + html + '<script>setTimeout(()=>print(),300)<\/script></body></html>'); w.document.close(); }
+function printPnl(){ const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; } const html = $('view-money').querySelector('.card').innerHTML.replace(/<div class="rf-tools">[\s\S]*?<\/div>/g, '').replace(/<div class="rf-seg">[\s\S]*?<\/div>/g, ''); w.document.write('<!doctype html><html><head><title>Robotik Fix P&L</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:20px}h2{color:#1F3864}.rf-kpis{display:flex;flex-wrap:wrap;gap:8px}.rf-kpi{border:1px solid #ccc;padding:8px;border-radius:6px}.l{font-size:10px;color:#666}.v{font-weight:bold;font-size:15px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#1F3864;color:#fff;text-align:left;padding:5px}td{border:1px solid #ccc;padding:5px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:11px;color:#555}</style></head><body><h1 style="color:#1F3864;font-size:18px">' + esc(brandVals().bizFull) + '</h1>' + html + '<i data-autoprint></i></body></html>'); w.document.close(); window.rfPop(w); }
 function editExp(id){
   const e = id ? Store.get('expense', id) : {date:today(), method:'Transfer'};
   formModal(id ? 'Edit expense' : 'New expense', [
@@ -1410,7 +1410,7 @@ function confirmHtml(){
 function owedHtml(){
   const list = receivables();
   let h = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Total owed</div><div class="v">${money(list.reduce((s, x) => s + x.bal, 0))}</div></div><div class="rf-kpi"><div class="l">Invoices unpaid</div><div class="v">${list.length}</div></div></div>`;
-  h += list.map(({d, bal}) => { const age = Math.floor((Date.now() - new Date((d.date || today()) + 'T12:00')) / 864e5); return `<div class="rf-row"><div class="t"><span>${esc(d.docNo)} · ${esc(d.custName || '')}</span><span>${money(bal)}</span></div><div class="m">${esc(fmtDate(d.date))} · <span class="rf-badge ${age > 30 ? 'red' : age > 7 ? 'amber' : ''}">${age} days</span> · total ${money(d.grand)} · ${esc(d.vehReg || '')}</div><div class="acts"><button class="rf-btn wa" data-ow="${esc(d.id)}">💬 Request payment</button><button class="rf-btn grey" onclick="loadDoc('${esc(d.id)}')">Open</button></div></div>`; }).join('') || '<div class="rf-empty">No outstanding invoices.</div>';
+  h += list.map(({d, bal}) => { const age = Math.floor((Date.now() - new Date((d.date || today()) + 'T12:00')) / 864e5); return `<div class="rf-row"><div class="t"><span>${esc(d.docNo)} · ${esc(d.custName || '')}</span><span>${money(bal)}</span></div><div class="m">${esc(fmtDate(d.date))} · <span class="rf-badge ${age > 30 ? 'red' : age > 7 ? 'amber' : ''}">${age} days</span> · total ${money(d.grand)} · ${esc(d.vehReg || '')}</div><div class="acts"><button class="rf-btn wa" data-ow="${esc(d.id)}">💬 Request payment</button><button class="rf-btn grey" data-onclick="loadDoc('${esc(d.id)}')">Open</button></div></div>`; }).join('') || '<div class="rf-empty">No outstanding invoices.</div>';
   return wrap('OWED TO US', h, true);
 }
 
@@ -1503,8 +1503,8 @@ function fleetReport(list, lowT){
   let total = 0;
   const rows = list.map(t => { const s = tyreState(t.id); total += s.spend; const pos = truckPositions(t);
     return `<h3>${esc(t.plate)} — ${esc(t.model || '')} <small>(${esc(t.owner || '')}, ${t.km ? N(t.km).toLocaleString() + ' km' : 'km not recorded'})</small></h3><table><tr><th>Position</th><th>Tyre</th><th>Size</th><th>Fitted</th><th>km on tyre</th><th>Tread</th></tr>${pos.map(p => { const x = s.st[p]; return `<tr${x && x.tread !== '' && x.tread != null && N(x.tread) <= lowT ? ' style="background:#fdecea"' : ''}><td>${esc(p)}</td><td>${x ? esc((x.brand || '') + ' ' + (x.serial || '')) : '<i>empty</i>'}</td><td>${x ? esc(x.size || '') : ''}</td><td>${x ? esc(fmtDate(x.fitDate)) : ''}</td><td>${x && x.fitKm && t.km ? (N(t.km) - x.fitKm).toLocaleString() : ''}</td><td>${x && x.tread !== '' && x.tread != null ? N(x.tread) + ' mm' : ''}</td></tr>`; }).join('')}</table><p>Tyre spend recorded: <b>${money(s.spend)}</b> · Tyres removed: ${s.removed.length}</p>`; }).join('');
-  w.document.write(`<!doctype html><html><head><title>Fleet tyre report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:12px Arial;padding:20px;color:#222}h1{color:#1F3864;font-size:18px}h3{color:#1F3864;margin:18px 0 4px}table{width:100%;border-collapse:collapse}th{background:#1F3864;color:#fff;text-align:left;padding:4px}td{border:1px solid #ccc;padding:4px}@media print{button{display:none}}</style></head><body><h1>${esc(brandVals().bizFull)} — Fleet tyre report</h1><p>${esc(fleetOwner || 'All fleets')} · ${list.length} vehicle(s) · ${esc(fmtDate(today()))} · Tyres at or below ${lowT} mm are highlighted.</p>${rows}<p><b>Total tyre spend recorded: ${money(total)}</b></p><button onclick="print()">Print / Save PDF</button></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>Fleet tyre report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:12px Arial;padding:20px;color:#222}h1{color:#1F3864;font-size:18px}h3{color:#1F3864;margin:18px 0 4px}table{width:100%;border-collapse:collapse}th{background:#1F3864;color:#fff;text-align:left;padding:4px}td{border:1px solid #ccc;padding:4px}@media print{button{display:none}}</style></head><body><h1>${esc(brandVals().bizFull)} — Fleet tyre report</h1><p>${esc(fleetOwner || 'All fleets')} · ${list.length} vehicle(s) · ${esc(fmtDate(today()))} · Tyres at or below ${lowT} mm are highlighted.</p>${rows}<p><b>Total tyre spend recorded: ${money(total)}</b></p><button data-onclick="print()">Print / Save PDF</button></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 
 /* ===================== TEAM: time clock, hours, users ===================== */
@@ -2035,8 +2035,8 @@ function quickHtml(doc){
 }
 function printQuick(doc){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
-  w.document.write(`<!doctype html><html><head><title>${esc(doc.docNo)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{margin:0;padding:14px}@media print{body{padding:0}.np{display:none}}</style></head><body>${quickHtml(doc)}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},400)<\/script></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(doc.docNo)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{margin:0;padding:14px}@media print{body{padding:0}.np{display:none}}</style></head><body>${quickHtml(doc)}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 async function shareQuick(doc){
   if(typeof html2pdf === 'undefined'){ toast('PDF tool did not load (no internet?) — opening the print view instead; choose "Save as PDF".', true); printQuick(doc); return; }
@@ -2467,7 +2467,7 @@ async function renderPartners(noFetch){
   } else {
     const link = partnerAppLink();
     const msg = `Hello! Robotik Fix is giving our partner garages a FREE workshop app — job cards, quotations, invoices and quick invoices with YOUR garage name and logo, plus one-tap ordering of brake disc resurfacing (with pickup), wheel straightening and alignment referrals.\n\nOpen this link on your phone, then tap Setup → My Business:\n${link}\n\nRobotik Fix, 142 Lekki-Epe Expressway, Ikate · 0803 251 6258`;
-    h += wrap('INVITE A PARTNER GARAGE', `<p class="rf-note">Send this link to garages that give you work. They open it, enter their garage details once, and can install it like an app. Their records stay on their own phone; only orders they send reach you.</p><div class="field"><input readonly value="${esc(link)}" onclick="this.select()"></div>
+    h += wrap('INVITE A PARTNER GARAGE', `<p class="rf-note">Send this link to garages that give you work. They open it, enter their garage details once, and can install it like an app. Their records stay on their own phone; only orders they send reach you.</p><div class="field"><input readonly value="${esc(link)}" data-onclick="this.select()"></div>
       <div class="rf-tools"><button class="rf-btn wa big" id="pInvWa">💬 Send invite on WhatsApp</button><button class="rf-btn grey big" id="pInvCopy">Copy link</button></div><div class="field"><label for="pInvMsg">Invite message</label><textarea id="pInvMsg" rows="8">${esc(msg)}</textarea></div>`, true);
   }
   v.innerHTML = h;
@@ -2740,8 +2740,8 @@ function printBooks(title, label, body){
   const co = bkCo === 'all' ? COMPANIES[0] : COMPANIES[N(bkCo)] || COMPANIES[0], logo = bizLogo();
   w.document.write(`<!doctype html><html><head><title>${esc(title)} ${esc(label)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:14px;margin:4px 0 0}.rf-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rf-kpi{border:1px solid #ccc;border-radius:6px;padding:6px}.l{font-size:9px;color:#555;text-transform:uppercase}.v{font-size:14px;font-weight:bold;color:#1F3864}.v.neg{color:#c0392b}.v.pos{color:#1e8449}table{width:100%;border-collapse:collapse;margin:4px 0}th{background:#1F3864;color:#fff;text-align:left;padding:4px;font-size:10px}td{border:1px solid #ccc;padding:4px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:10px;color:#555}.rf-badge{font-size:9px;font-weight:bold}.rf-badge.green{color:#1e8449}.rf-badge.red{color:#c0392b}h3{page-break-after:avoid}table,svg{page-break-inside:avoid}@media print{.np{display:none}}</style></head><body>
     <div class="hd">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<div><h1>${esc(bkCo === 'all' ? brandVals().bizFull : co.name)}</h1><h2>${esc(title)} — ${esc(label)}</h2><div class="rf-note">${esc(coLabel(bkCo))} · printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>
-    ${body}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},500)<\/script></body></html>`);
-  w.document.close();
+    ${body}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 
 /* ---------- cash book ---------- */
@@ -2822,8 +2822,8 @@ function workers(all){ return Store.list('worker').filter(w => all || w.active !
 function wsPrint(title, body){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
   const logo = bizLogo();
-  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:13px;margin:2px 0}h3{font-size:12.5px;color:#1F3864}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#1F3864;color:#fff}.n{text-align:right}.tot td{font-weight:bold;background:#f3f5f9}.rf-note{color:#666;font-size:11px}@media print{.np{display:none}}</style></head><body><div class="hd">${logo ? `${logo ? `<img src="${esc(logo)}" alt="">` : ''}` : ''}<div><h1>${esc(brandVals().bizFull)}</h1><h2>${esc(title)}</h2><div class="rf-note">Printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>${body}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:13px;margin:2px 0}h3{font-size:12.5px;color:#1F3864}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#1F3864;color:#fff}.n{text-align:right}.tot td{font-weight:bold;background:#f3f5f9}.rf-note{color:#666;font-size:11px}@media print{.np{display:none}}</style></head><body><div class="hd">${logo ? `${logo ? `<img src="${esc(logo)}" alt="">` : ''}` : ''}<div><h1>${esc(brandVals().bizFull)}</h1><h2>${esc(title)}</h2><div class="rf-note">Printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>${body}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 function wsLists(){
   if(!$('rfWorkerList')){ const d = document.createElement('datalist'); d.id = 'rfWorkerList'; document.body.appendChild(d); }
@@ -3167,7 +3167,7 @@ function toolsSeg(box){
   bind(box, '[data-trep]', 'click', el => moveTool(el.dataset.trep, 'repair'));
   bind(box, '[data-tlost]', 'click', el => moveTool(el.dataset.tlost, 'lost'));
   bind(box, '[data-tedit]', 'click', el => editTool(el.dataset.tedit));
-  bind(box, '[data-thist]', 'click', el => { const t = Store.get('tool', el.dataset.thist), st = toolState(t.id); modal(`<h3>${esc(t.name)} — history</h3><table class="rf-table"><tr><th>Date</th><th>What</th><th>Who</th></tr>${st.mv.slice().reverse().map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc({out:'Checked out', in:'Returned', repair:'Sent for repair', lost:'Reported lost'}[m.type] || m.type)}${m.note ? ' — ' + esc(m.note) : ''}</td><td>${esc(m.person || '')}${m.by && m.by !== m.person ? ' <span class="rf-note">(by ' + esc(m.by) + ')</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+  bind(box, '[data-thist]', 'click', el => { const t = Store.get('tool', el.dataset.thist), st = toolState(t.id); modal(`<h3>${esc(t.name)} — history</h3><table class="rf-table"><tr><th>Date</th><th>What</th><th>Who</th></tr>${st.mv.slice().reverse().map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc({out:'Checked out', in:'Returned', repair:'Sent for repair', lost:'Reported lost'}[m.type] || m.type)}${m.note ? ' — ' + esc(m.note) : ''}</td><td>${esc(m.person || '')}${m.by && m.by !== m.person ? ' <span class="rf-note">(by ' + esc(m.by) + ')</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
   const rows = () => [['Tool', 'Tag', 'Type', 'Location', 'Condition', 'Value', 'Status', 'With', 'Due back']].concat(all.map(({t, st}) => [t.name, t.tag, t.cat, t.location, t.condition, t.value, stTxt(st)[0].split(' — ')[0], st.out ? st.last.person : '', st.out ? st.last.due : '']));
   $('wsToolCsv').onclick = () => downloadCsv('tools_register_' + today() + '.csv', rows());
   $('wsToolPrint').onclick = () => { const r = rows(); wsPrint('Tools register — ' + fmtDate(today()), `<table><tr>${r[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr>${r.slice(1).map(x => `<tr>${x.map((y, i) => `<td${i === 5 ? ' class="n"' : ''}>${esc(i === 5 ? money(y) : y || '')}</td>`).join('')}</tr>`).join('')}</table>`); };
@@ -3307,7 +3307,7 @@ function editSupPay(id, supplier, amount){
 function supStatement(name){
   const s = supOf(name), {L, owed} = supLedger(name);
   const body = `<table class="rf-table"><tr><th>Date</th><th>Details</th><th class="n">Bought</th><th class="n">Paid</th><th class="n">Owed</th></tr>${L.map(x => `<tr${x.id ? ` data-sl="${esc(x.kind + '|' + x.id)}" style="cursor:pointer"` : ''}><td>${esc(fmtDate(x.date))}</td><td>${esc(x.desc)}</td><td class="n">${x.bill ? money(x.bill) : ''}</td><td class="n">${x.pay ? money(x.pay) : ''}</td><td class="n">${money(x.bal)}</td></tr>`).join('') || '<tr><td colspan=5>No credit purchases or payments yet.</td></tr>'}<tr class="tot"><td colspan="4">Balance owed</td><td class="n">${money(owed)}</td></tr></table>`;
-  const box = modal(`<h3>${esc(name)}</h3><p class="rf-note">${esc([s.contact, s.phone, s.supplies, s.address].filter(Boolean).join(' · '))}${s.acctNo ? '<br>' + esc([s.bank, s.acctNo, s.acctName].filter(Boolean).join(' · ')) : ''}</p>${body}<div class="rf-tools"><button class="rf-btn green" id="slPay">Pay</button><button class="rf-btn" id="slBill">＋ Bought on credit</button>${s.phone ? '<button class="rf-btn wa" id="slWa">💬 WhatsApp</button>' : ''}<button class="rf-btn grey" id="slPrint">🖨 Print</button><button class="rf-btn grey" id="slEdit">Details</button></div><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  const box = modal(`<h3>${esc(name)}</h3><p class="rf-note">${esc([s.contact, s.phone, s.supplies, s.address].filter(Boolean).join(' · '))}${s.acctNo ? '<br>' + esc([s.bank, s.acctNo, s.acctName].filter(Boolean).join(' · ')) : ''}</p>${body}<div class="rf-tools"><button class="rf-btn green" id="slPay">Pay</button><button class="rf-btn" id="slBill">＋ Bought on credit</button>${s.phone ? '<button class="rf-btn wa" id="slWa">💬 WhatsApp</button>' : ''}<button class="rf-btn grey" id="slPrint">🖨 Print</button><button class="rf-btn grey" id="slEdit">Details</button></div><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelector('#slPay').onclick = () => editSupPay(null, name, owed > 0 ? owed : '');
   box.querySelector('#slBill').onclick = () => editSupBill(null, name);
   box.querySelector('#slEdit').onclick = () => editSupplier(name);
@@ -4296,7 +4296,7 @@ function renderPlugins(){
   if($('plRSave')) $('plRSave').onclick = () => { const rules = {}; v.querySelectorAll('[data-rr]').forEach(i => rules[i.dataset.rr] = N(i.value)); Store.saveSetting({autoRemMode:$('plRm').value, autoRemDaysBefore:N($('plRd').value), remRules:rules}); toast('Reminder settings saved.'); };
   $('plQueue').onclick = reminderQueue;
   if($('plSendNow')) $('plSendNow').onclick = async () => { toast('Sending…'); try{ const j = await callFn('send-reminders', {}); if(j.skipped) toast(j.skipped, true); else toast(`Sent ${j.sent}, failed ${j.failed}, checked ${j.checked}.`, !!j.failed); await Cloud.sync(); renderPlugins(); }catch(e){ toast(e.message, true); } };
-  $('plCron').onclick = () => { const sec = randToken(24); $('plCronOut').innerHTML = `<p class="rf-note">1. Supabase → Edge Functions → Secrets → add <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code></p><p class="rf-note">2. SQL Editor → paste and Run:</p><textarea rows="12" readonly onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
+  $('plCron').onclick = () => { const sec = randToken(24); $('plCronOut').innerHTML = `<p class="rf-note">1. Supabase → Edge Functions → Secrets → add <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code></p><p class="rf-note">2. SQL Editor → paste and Run:</p><textarea rows="12" readonly data-onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
 select cron.schedule('rf-daily-reminders', '0 7 * * *', $cron$
   select net.http_post(url := 'https://${esc(ref)}.supabase.co/functions/v1/send-reminders',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '${esc(sec)}'), body := '{"source":"cron"}'::jsonb);
@@ -4391,7 +4391,7 @@ function assetDetail(id){
     <tr><td>Location / person</td><td class="n">${esc([st.out ? 'with ' + st.last.person : a.location, a.custodian].filter(Boolean).join(' · ') || '—')}</td></tr></table>
     <h3 style="font-size:12px">Maintenance history</h3>${logs.map(l => `<div class="rf-row"><div class="t"><span>${esc(l.type)}</span><span>${money(l.cost)}</span></div><div class="m">${esc(fmtDate(l.date))} · ${esc(l.by || '')} ${l.note ? '· ' + esc(l.note) : ''}</div></div>`).join('') || '<div class="rf-empty">No maintenance recorded yet.</div>'}
     <div class="rf-tools"><button class="rf-btn" id="adLog">＋ Maintenance</button>${can('cashier') ? '<button class="rf-btn grey" id="adEdit">Edit</button>' + (a.status !== 'Disposed' ? '<button class="rf-btn grey" id="adDisp">Dispose / sell</button>' : '') : ''}</div>
-    <div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+    <div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelector('#adLog').onclick = () => logAsset(id);
   if(box.querySelector('#adEdit')) box.querySelector('#adEdit').onclick = () => editAsset(id);
   if(box.querySelector('#adDisp')) box.querySelector('#adDisp').onclick = () => disposeAsset(id);
@@ -4598,7 +4598,7 @@ async function setAtt(key, arr, prevCount){
 }
 const readAsDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 function openAttachment(a){
-  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" alt="Photo" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
+  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" alt="Photo" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
   fetch(a.dataUrl).then(r => r.blob()).then(b => { const u = URL.createObjectURL(b), w = window.open(u, '_blank'); if(!w){ const x = document.createElement('a'); x.href = u; x.download = a.name || 'report'; x.click(); } });
 }
 
@@ -5365,7 +5365,7 @@ function decoratePoRows(v){ {
       if(o.collection_photo && acts) acts.insertAdjacentHTML('beforeend', `<button class="rf-btn grey" data-pph="${esc(o.id)}">View photo</button>`); });
     bind(v, '[data-pup]', 'click', el => pickupModal(pOrders.find(x => x.id === el.dataset.pup)));
     bind(v, '[data-pce]', 'click', el => collectModal(pOrders.find(x => x.id === el.dataset.pce)));
-    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
     bind(v, '[data-pret]', 'click', async el => { const o = pOrders.find(x => x.id === el.dataset.pret); try{ await Cloud.rest('PATCH', 'rf_partner_orders?id=eq.' + encodeURIComponent(o.id), {returned_at:nowIso(), status:'done', handled_by:myName(), updated_at:nowIso()}, 'return=minimal'); toast('Marked returned to the garage.'); rerenderPo(true); }catch(e){ toast(e.message, true); } });
   }
 }
@@ -5708,7 +5708,7 @@ async function renderPayRecon(){
     m.querySelector('#payNoteOk').onclick = async () => { const note = m.querySelector('#payNote').value.trim(); if(note.length < 10){ toast('Write at least 10 characters.', true); return; }
       try{ await Cloud.rest('POST', 'rpc/rf_resolve_payment_review', {p_reference:ref, p_note:note}); closeModal(); toast('Review closed.'); renderPayRecon(); }catch(e){ toast(e.message, true); } }; });
   if($('paySched')) $('paySched').onclick = () => { const sec = randToken(24), ref = (Cloud.cfg.url.match(/https:\/\/([^.]+)\./) || [])[1] || 'YOUR-PROJECT-REF';
-    $('paySchedOut').innerHTML = `<p class="rf-note">This sets up <b>both</b> automatic jobs with one new secret: payment checking every 15 minutes, and service reminders daily at 08:00.</p><p class="rf-note">1. Supabase → Edge Functions → Secrets → set <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code> (replace the old value if there is one).</p><p class="rf-note">2. Database → Extensions: switch on <b>pg_cron</b> and <b>pg_net</b>.</p><p class="rf-note">3. SQL Editor → paste and Run:</p><textarea rows="12" readonly onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
+    $('paySchedOut').innerHTML = `<p class="rf-note">This sets up <b>both</b> automatic jobs with one new secret: payment checking every 15 minutes, and service reminders daily at 08:00.</p><p class="rf-note">1. Supabase → Edge Functions → Secrets → set <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code> (replace the old value if there is one).</p><p class="rf-note">2. Database → Extensions: switch on <b>pg_cron</b> and <b>pg_net</b>.</p><p class="rf-note">3. SQL Editor → paste and Run:</p><textarea rows="12" readonly data-onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
 select cron.schedule('rf-payment-check', '*/15 * * * *', $cron$
   select net.http_post(url := 'https://${esc(ref)}.supabase.co/functions/v1/reconcile-payments',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '${esc(sec)}'), body := '{"source":"cron"}'::jsonb);
@@ -5825,8 +5825,8 @@ function letterHtml(L, blank){
 }
 function printHtmlDoc(inner, title, a5){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
-  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:14mm}body{margin:0;padding:16px}@media print{body{padding:0}.np{display:none}.lh{min-height:268mm}}</style></head><body>${inner}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},400)<\/script></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:14mm}body{margin:0;padding:16px}@media print{body{padding:0}.np{display:none}.lh{min-height:268mm}}</style></head><body>${inner}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 async function shareHtmlPdf(inner, filename, text, onNoTool){
   if(typeof html2pdf === 'undefined'){ toast('PDF tool did not load (no internet?) — opening the print view instead; choose "Save as PDF".', true); onNoTool(); return; }
@@ -8099,7 +8099,7 @@ function bindFleetCompany(){
 }
 if(FLEET){
   myBusinessHtml = fleetCompanyHtml;
-  window.addEventListener('load', () => { document.querySelectorAll('.topbar button').forEach(b => { if(/showTab\('search'\)/.test(b.getAttribute('onclick') || '')) b.style.display = 'none'; }); });
+  window.addEventListener('load', () => { document.querySelectorAll('.topbar button').forEach(b => { if(/showTab\('search'\)/.test(b.getAttribute('data-onclick') || '')) b.style.display = 'none'; }); });
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments); const box = $('rfSetupCards');
     bindFleetCompany();
     document.querySelectorAll('#view-sync .rf-note').forEach(n => { n.innerHTML = n.innerHTML.replace('share the same documents, stock, bookings and money records', 'share the same vehicles, drivers, checks, fuel, trips and costs').replace(/\s*Follow the setup guide[^<]*/, ' Ask Robotik Fix for the database setup files.'); });
@@ -10434,7 +10434,7 @@ if(DIV_ON){
     const docs = s.docs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 200);
     return `<div class="card" style="border-top:4px solid ${x.col}"><h2>${x.icon} ${esc(x.name)} — records</h2>${docs.map(d => `<div class="rf-row"><div class="t"><span>${esc(d.docNo || '')} · ${esc(d.type || '')} · ${esc(d.custName || '')}</span><span>${N(d.grand) ? money(d.grand) : ''}</span></div>
       <div class="m">${esc(fmtDate(d.date))}${d.vehReg ? ' · ' + esc(d.vehReg) : ''}${divOf(d.division) && !d.divisionAuto ? '' : ' · <i>automatic</i>'}</div>
-      <div class="acts"><select data-dvch="${esc(d.id)}" aria-label="Division for ${esc(d.docNo || '')}">${DIVISIONS.map(o => `<option value="${o.k}"${o.k === x.k ? ' selected' : ''}>${o.icon} ${esc(o.short)}</option>`).join('')}</select>${String(d.id).startsWith('sal_') ? '' : `<button class="rf-btn grey" onclick="loadDoc('${esc(d.id)}')">Open</button>`}</div></div>`).join('') || '<div class="rf-empty">No records in this period.</div>'}</div>`;
+      <div class="acts"><select data-dvch="${esc(d.id)}" aria-label="Division for ${esc(d.docNo || '')}">${DIVISIONS.map(o => `<option value="${o.k}"${o.k === x.k ? ' selected' : ''}>${o.icon} ${esc(o.short)}</option>`).join('')}</select>${String(d.id).startsWith('sal_') ? '' : `<button class="rf-btn grey" data-onclick="loadDoc('${esc(d.id)}')">Open</button>`}</div></div>`).join('') || '<div class="rf-empty">No records in this period.</div>'}</div>`;
   }
   function saveDocDivision(d, k, auto){
     const doc = Object.assign({}, d, {division:k, divisionAuto:!!auto});
@@ -11975,7 +11975,7 @@ const API_TEMPLATES = [{label:'Fuel card company (recommended for Fuel Connect)'
   {label:'Choose permissions myself', scopes:[], fuel:true}];
 async function webhookDeliveries(id){
   let L = []; try{ L = await Cloud.rest('POST', 'rpc/fc_webhook_deliveries', {p_hook:id, p_limit:50}); }catch(e){ toast(e.message, true); return; }
-  modal(`<h2 style="margin-top:0">Webhook deliveries</h2><div style="max-height:60vh;overflow:auto">${L.map(m => `<div class="rf-row"><div class="t"><span>#${m.id} · ${esc(m.event || '')}</span><span><b>${esc(m.status)}</b>${m.code ? ' ' + m.code : ''}</span></div><div class="m">${esc(new Date(m.at).toLocaleString('en-GB'))} · ${m.attempts} attempt(s)${m.next_at && m.status === 'retry' ? ' · next try ' + esc(new Date(m.next_at).toLocaleTimeString('en-GB')) : ''}${m.error ? '<br>' + esc(m.error) : ''}</div>${['failed', 'retry', 'skipped'].includes(m.status) ? `<div class="acts"><button class="rf-btn grey sm" data-whr="${m.id}">Send again</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing sent yet.</p>'}</div><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h2 style="margin-top:0">Webhook deliveries</h2><div style="max-height:60vh;overflow:auto">${L.map(m => `<div class="rf-row"><div class="t"><span>#${m.id} · ${esc(m.event || '')}</span><span><b>${esc(m.status)}</b>${m.code ? ' ' + m.code : ''}</span></div><div class="m">${esc(new Date(m.at).toLocaleString('en-GB'))} · ${m.attempts} attempt(s)${m.next_at && m.status === 'retry' ? ' · next try ' + esc(new Date(m.next_at).toLocaleTimeString('en-GB')) : ''}${m.error ? '<br>' + esc(m.error) : ''}</div>${['failed', 'retry', 'skipped'].includes(m.status) ? `<div class="acts"><button class="rf-btn grey sm" data-whr="${m.id}">Send again</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing sent yet.</p>'}</div><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   document.querySelectorAll('[data-whr]').forEach(b => b.onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_redeliver', {p_msg:Number(b.dataset.whr)}); toast('Queued again.'); webhookDeliveries(id); }catch(e){ toast(e.message, true); } });
 }
 function integrationsCardHtml(){
@@ -12014,7 +12014,7 @@ async function loadIntegrations(){
       if(!sc.length){ toast('Tick at least one permission.', true); return; }
       if(sc.some(s => /^records:/.test(s)) && sc.some(s => /^fuel:/.test(s)) && !(await askConfirm('This key can read or write whole records AND fuel transactions. A fuel card company should not get whole-record access. Continue?'))) return;
       try{ const r = await Cloud.rest('POST', 'rpc/fc_api_key_new', {p_name:$('apN').value.trim() || 'API key', p_scopes:sc, p_provider:$('apP').value.trim() || null, p_rate:N($('apR').value) || 60, p_days:N($('apD').value) || null});
-      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" onclick="this.select()"><p class="rf-note">Permissions: ${esc((r.scopes || []).join(', '))}${r.provider ? ' · tied to ' + esc(r.provider) : ''}</p><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
+      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><p class="rf-note">Permissions: ${esc((r.scopes || []).join(', '))}${r.provider ? ' · tied to ' + esc(r.provider) : ''}</p><div class="rf-tools"><button class="rf-btn green" data-onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
     bind(ab, '[data-apr]', 'click', async el => { if(!(await askConfirm('Revoke this API key? Systems using it stop working at once.'))) return; try{ await Cloud.rest('POST', 'rpc/fc_api_key_revoke', {p_id:Number(el.dataset.apr)}); loadIntegrations(); }catch(e){ toast(e.message, true); } }); }
   catch(e){ ab.innerHTML = '<p class="rf-note">' + esc(need(e)) + '</p>'; }
   try{ const W = await Cloud.rest('POST', 'rpc/fc_webhooks_list', {}), kinds = [['*', 'Everything'], ['ffuel', 'Fuel'], ['ftrip', 'Trips'], ['fservice', 'Services'], ['fcost', 'Costs'], ['fcheck', 'Inspections'], ['fincident', 'Incidents'], ['freq', 'Repair requests'], ['fbook', 'Bookings'], ['truck', 'Vehicles']];
@@ -12024,7 +12024,7 @@ async function loadIntegrations(){
       `<p class="rf-note">Failed deliveries are retried automatically after 1, 2, 4, 8… minutes (8 tries over about 4 hours). Each delivery carries <code>X-Robotik-Delivery</code> so your system can ignore repeats.</p>
       <div class="field"><input id="whU" placeholder="https://your-system.com/robotik-webhook"></div><div style="display:flex;flex-wrap:wrap;gap:8px">${kinds.map(([k, l]) => `<label class="chk"><input type="checkbox" data-whk="${k}"${k === '*' ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div><div class="rf-tools"><button class="rf-btn" id="whAdd">＋ Add webhook</button></div>`;
     $('whAdd').onclick = async () => { const ks = [...document.querySelectorAll('[data-whk]:checked')].map(i => i.dataset.whk); try{ const r = await Cloud.rest('POST', 'rpc/fc_webhook_set', {p_url:$('whU').value.trim(), p_kinds:ks.includes('*') || !ks.length ? ['*'] : ks});
-      modal(`<h2 style="margin-top:0">Webhook added</h2><p>Signing secret (shown only once) — your system checks <code>X-Robotik-Signature: sha256=HMAC(body, secret)</code>:</p><input readonly value="${esc(r.secret)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
+      modal(`<h2 style="margin-top:0">Webhook added</h2><p>Signing secret (shown only once) — your system checks <code>X-Robotik-Signature: sha256=HMAC(body, secret)</code>:</p><input readonly value="${esc(r.secret)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
     bind(wb, '[data-whd]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_delete', {p_id:Number(el.dataset.whd)}); loadIntegrations(); }catch(e){ toast(e.message, true); } });
     bind(wb, '[data-wht]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_test', {p_hook:Number(el.dataset.wht)}); toast('Test message queued — it is sent within a minute.'); setTimeout(loadIntegrations, 2000); }catch(e){ toast(e.message, true); } });
     bind(wb, '[data-whl]', 'click', el => webhookDeliveries(Number(el.dataset.whl))); }
@@ -12069,7 +12069,7 @@ async function offsiteWire(c){
     catch(e){ toast(/fc_snapshots_export|function/i.test(e.message) ? 'Run fleet-cloud-9.2.sql in the Fleet Cloud first.' : e.message, true); } };
   $('osKey').onclick = async () => { if(!(await askConfirm('Show the key that opens every snapshot? Anyone with the key AND a snapshot file can read all companies\' records. Make sure nobody is watching your screen.'))) return;
     try{ const r = await fcRpc(c, 'fc_backup_key_export', {p_key:c.reg});
-      modal(`<h2 style="margin-top:0">🔑 Fleet Cloud backup key</h2><p class="rf-note">${esc(r.note)}</p><input readonly value="${esc(r.backup_key)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); }
+      modal(`<h2 style="margin-top:0">🔑 Fleet Cloud backup key</h2><p class="rf-note">${esc(r.note)}</p><input readonly value="${esc(r.backup_key)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); }
     catch(e){ toast(e.message, true); } };
   $('osImp').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
     let j; try{ j = JSON.parse(await f.text()); }catch(x){ toast('Not a Robotik off-site backup file.', true); return; }
@@ -12331,7 +12331,7 @@ async function fcSandboxWire(){
   $('fcSbxNew').onclick = async () => { const name = await promptText('Fuel card company name (as it will appear on its transactions)', ''); if(!name || !name.trim()) return;
     try{ const r = await fcRpc(c, 'fc_sandbox_new', {p_key:c.reg, p_partner:name.trim()});
       const info = 'WakaFuel by Robotik — sandbox for ' + r.provider + '\nFleet Cloud address: ' + c.url + '\nPublishable (anon) key: ' + (c.key || '') + '\nTest API key: ' + r.key + '\nExpires: ' + localDay(r.expires_at) + '\nTest vehicles: ' + r.vehicles.map(v => v.registration + ' (card ' + v.card_masked + ')').join(', ') + '\nDeveloper guide: ' + new URL(fcPortalUrl(), location.href).href;
-      modal(`<h2 style="margin-top:0">🧪 Sandbox created</h2><p class="rf-note">Send these details to ${esc(r.provider)}'s developers. The test key is shown only once. It works only on the sandbox company — never on real customers.</p><textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:12px">${esc(info)}</textarea><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('textarea').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`);
+      modal(`<h2 style="margin-top:0">🧪 Sandbox created</h2><p class="rf-note">Send these details to ${esc(r.provider)}'s developers. The test key is shown only once. It works only on the sandbox company — never on real customers.</p><textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:12px">${esc(info)}</textarea><div class="rf-tools"><button class="rf-btn green" data-onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('textarea').value);toast('Copied.')">Copy</button><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`);
       fcSandboxWire(); }catch(e){ toast(e.message, true); } };
 }
 if(EDITION === 'robotik'){
@@ -12485,7 +12485,7 @@ function viewInvoice(id){
   modal(`<h2 style="margin-top:0">📄 ${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} · ${money(s.cost || s.amount)}</h2>
     ${inv.length ? '<h3 class="fl-h3">' + (s.photos ? 'Quotation' : 'Invoice') + (s.ref ? ' ' + esc(s.ref) : '') + '</h3>' + inv.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
     ${qp.length ? '<h3 class="fl-h3">Quotation' + (q.ref ? ' ' + esc(q.ref) : '') + ' — ' + money(q.amount) + '</h3>' + qp.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
-    <div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+    <div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 
 /* ---------- snap an invoice or a quotation ---------- */
@@ -12917,7 +12917,7 @@ function editSpec(vid){
 }
 function showComponentLife(vid){
   const t = fv(vid), L = t ? componentLife(t) : [];
-  modal(`<h2 style="margin-top:0">Component life — ${esc(fvShort(t))}</h2>${L.length ? `<table class="rf-table"><tr><th>Part</th><th>Fitted</th><th class="n">Used</th><th>State</th></tr>${L.map(c => `<tr><td>${esc(c.p.name)}</td><td>${esc(fmtDate(c.last.date))}<br><span class="rf-note">${esc(c.last.vendor || '')}</span></td><td class="n">${c.kmUsed != null ? nf(c.kmUsed) + ' km<br>' : ''}${nf(c.moUsed, 1)} mo</td><td>${c.state === 'due' ? '🔴 due' : c.state === 'soon' ? '🟠 soon' : '🟢 ' + Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : '<p class="rf-note">No itemised invoices with catalogue parts for this vehicle yet.</p>'}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h2 style="margin-top:0">Component life — ${esc(fvShort(t))}</h2>${L.length ? `<table class="rf-table"><tr><th>Part</th><th>Fitted</th><th class="n">Used</th><th>State</th></tr>${L.map(c => `<tr><td>${esc(c.p.name)}</td><td>${esc(fmtDate(c.last.date))}<br><span class="rf-note">${esc(c.last.vendor || '')}</span></td><td class="n">${c.kmUsed != null ? nf(c.kmUsed) + ' km<br>' : ''}${nf(c.moUsed, 1)} mo</td><td>${c.state === 'due' ? '🔴 due' : c.state === 'soon' ? '🟠 soon' : '🟢 ' + Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : '<p class="rf-note">No itemised invoices with catalogue parts for this vehicle yet.</p>'}<div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 
 /* ---------- monthly technical audit report for one vehicle ---------- */
@@ -13078,7 +13078,7 @@ if(FLEET){
     const b = document.createElement('button'); b.className = 'rf-btn grey'; b.id = 'secDrill'; b.textContent = '🧯 Full recovery drill'; btn.after(b);
     b.onclick = async () => { if(!(await askConfirm('Restore the newest backup into a scratch area, compare every record and check every photo? Your live data is not touched. It can take a minute for a large fleet.'))) return;
       b.disabled = true; toast('Running the recovery drill…');
-      try{ const r = await Cloud.rest('POST', 'rpc/fc_recovery_drill_now', {}); if(r.queued){ toast(r.detail); b.disabled = false; return; } modal(`<h2 style="margin-top:0">${r.ok ? '✅ Recovery drill passed' : '⛔ Recovery drill found problems'}</h2><p>${esc(r.detail || '')}</p>${r.kinds ? '<p class="rf-note">' + Object.entries(r.kinds).map(([k, n]) => esc(k) + ' ' + nf(n)).join(' · ') + '</p>' : ''}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); loadRecovery(); }
+      try{ const r = await Cloud.rest('POST', 'rpc/fc_recovery_drill_now', {}); if(r.queued){ toast(r.detail); b.disabled = false; return; } modal(`<h2 style="margin-top:0">${r.ok ? '✅ Recovery drill passed' : '⛔ Recovery drill found problems'}</h2><p>${esc(r.detail || '')}</p>${r.kinds ? '<p class="rf-note">' + Object.entries(r.kinds).map(([k, n]) => esc(k) + ' ' + nf(n)).join(' · ') + '</p>' : ''}<div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); loadRecovery(); }
       catch(e){ toast(/fc_recovery_drill|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.3 first.' : e.message, true); }
       b.disabled = false; };
     const p = $('secTests') && $('secTests').previousElementSibling; if(p && p.classList.contains('rf-note') && !/monthly/.test(p.textContent)) p.textContent += ' On the 1st of each month a full drill restores every record into a scratch area and checks every photo.';
@@ -17070,7 +17070,7 @@ bindCustUpdates = function(box, root, rd, q){
     try{
       const L = await plMake(root), txt = plMsg(rd, L.url, L.expires);
       if(viaWa){ const url = 'https://wa.me/' + (waPhone(rd.custPhone) || '') + '?text=' + encodeURIComponent(txt); if(w) w.location = url; else location.href = url; }
-      else await (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject(new Error('copy'))).then(() => toast('Private tracking link copied.'), () => { modal(`<h3>Tracking link</h3><textarea rows="5" style="width:100%">${esc(txt)}</textarea><div class="btns"><button onclick="closeModal()">Close</button></div>`); });
+      else await (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject(new Error('copy'))).then(() => toast('Private tracking link copied.'), () => { modal(`<h3>Tracking link</h3><textarea rows="5" style="width:100%">${esc(txt)}</textarea><div class="btns"><button data-onclick="closeModal()">Close</button></div>`); });
       plDraw(box, root);
     }catch(e){
       if(w) w.close();
