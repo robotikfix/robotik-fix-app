@@ -5,7 +5,7 @@ const signJson = o => lock.on ? JSON.parse(JSON.stringify(o).replace(/"(https?:\
 const media = new Map(), portalHits = [];
 const regKey = p => String(p || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const nameKey = p => String(p || '').toLowerCase().replace(/&/g, 'and').replace(/\b(limited|ltd|plc|nig|nigeria)\b/g, '').replace(/[^a-z0-9]/g, '');
-const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map(), smestats = [];
+const users = [], staff = [], records = new Map(), conflicts = [], adverts = [], pay = {intents:[], ledger:[], reviews:[], reconcileCalls:0}, counters = new Map(), porders = [], pub = new Map(), approvals = new Map(), fc = {reg:'RFC-0123456789ABCDEF01234567', codes:new Map(), invites:new Map(), fleetName:''}, pkeys = [], pquotes = [], fdue = new Map(), smestats = [], smejoins = [];
 let seq = 0;
 const tok = u => 'tok_' + u.id;
 const userByTok = h => { const m = /Bearer tok2?_(\S+)/.exec(h || ''); return m ? users.find(u => u.id === m[1]) : null; };
@@ -253,10 +253,20 @@ const srv = http.createServer((req, res) => {
       return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.credit_limit || 0, credit_days:k.credit_days || 0}); }
     if(p === '/rest/v1/rpc/rf_sme_status'){ const k = pkeys.find(x => x.code === String(body.p_code || '').toUpperCase().trim() && x.active !== false && x.sme); if(!k) return send(res, 200, {ok:false});
       return send(res, 200, {ok:true, garage:k.garage, verified:!!k.verified_at, credit_limit:k.verified_at ? (k.credit_limit || 0) : 0, credit_days:k.verified_at ? (k.credit_days || 0) : 0, owed:k.credit_owed || 0, overdue:k.credit_overdue || 0, next_due:k.credit_next_due || null, stopped:!!k.credit_stopped}); }
+    // v11.13 self-join (the rules themselves are tested on a real database: tests/db/sme-join.sql)
+    if(['/rest/v1/rpc/rf_sme_open', '/rest/v1/rpc/rf_sme_join'].includes(p)){ if(global.SME_OLD) return send(res, 404, {code:'PGRST202', message:'Could not find the function public.rf_sme_open in the schema cache'});
+      if((pub.get('sme_join') || {}).on === false || ((pub.get('sme_join') || {}).value || {}).on === false) return send(res, 200, {ok:false, error:'closed'});
+      let j = smejoins.find(x => x.join_id === body.p_join); if(!j){ j = {join_id:body.p_join, code:'RF-' + require('crypto').randomBytes(9).toString('hex').toUpperCase().slice(0, 12), src:body.p_src, opened_at:ts(), done_at:null}; smejoins.push(j); }
+      if(p.endsWith('open')) return send(res, 200, {ok:true, code:j.code});
+      const ph = '234' + String(body.p_phone || '').replace(/\D/g, '').slice(-10), k0 = pkeys.find(k => k.code === j.code); if(k0) return send(res, 200, {ok:true, code:k0.code, garage:k0.garage, verified:false});
+      if(!body.p_store) return send(res, 200, {ok:false, error:'consent'}); if(pkeys.some(k => k.phone === ph)) return send(res, 200, {ok:false, error:'phone_used'});
+      pkeys.push({code:j.code, garage:body.p_garage, phone:ph, area:body.p_area, trades:body.p_trades, kind:'garage', active:true, sme:true, joined_self:true, consent_at:ts(), consent_share:false, verified_at:null, created_at:ts()}); j.done_at = ts();
+      return send(res, 200, {ok:true, code:j.code, garage:body.p_garage, verified:false}); }
+    if(p === '/rest/v1/rf_sme_joins'){ if(global.SME_OLD) return send(res, 404, {message:'relation does not exist'}); return send(res, 200, role(u) ? smejoins.map(x => ({opened_at:x.opened_at, done_at:x.done_at})) : []); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
       if(!role(u)) return send(res, 200, []);
-      if(req.method === 'GET'){ const kind = url.searchParams.get('kind'), sme = url.searchParams.get('sme'); return send(res, 200, pkeys.filter(k => (!kind || k.kind === kind.replace('eq.', '')) && (!sme || !!k.sme === (sme === 'eq.true')))); }
+      if(req.method === 'GET'){ const kind = url.searchParams.get('kind'), sme = url.searchParams.get('sme'); return send(res, 200, pkeys.filter(k => (!kind || k.kind === kind.replace('eq.', '')) && (!sme || !!k.sme === (sme === 'eq.true')) && (!url.searchParams.get('joined_self') || (k.joined_self && k.active !== false && !k.verified_at)))); }
       if(req.method === 'PATCH'){ if(role(u) !== 'admin' || myBr(u)) return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
     }
     if(p === '/rest/v1/rf_partner_quotes'){
@@ -405,4 +415,4 @@ const srv = http.createServer((req, res) => {
 srv.listen(+process.env.PORT || 54321, () => console.log('mock supabase on', srv.address().port));
 const SERVICES = ['brake','drum','wheel','mount','rotate','balance','align','combo','tyre','other','service','repair','diag','lube','ac','elec','body','paint','fleet'];
 function mockFamily(root){ const fam = new Set([root]); let grew = true; while(grew){ grew = false; [...records.values()].filter(l => l.kind === 'joblink' && !l.deleted).forEach(l => { const a = l.data.from, b = l.data.to; if(fam.has(a) && !fam.has(b)){ fam.add(b); grew = true; } if(fam.has(b) && !fam.has(a)){ fam.add(a); grew = true; } }); } return fam; }
-module.exports = {lock, smestats, portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};
+module.exports = {lock, smestats, smejoins, portal, ts:() => ts(), addon, fc, mfa, totp, pkeys, pquotes, fdue, media, portalHits, srv, approvals, records, conflicts, adverts, pay, staff, users, porders, pub, setOffline:v => global.offline = v};

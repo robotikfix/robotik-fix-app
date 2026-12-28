@@ -24,25 +24,21 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
   });
   let code = '';
   await step('HQ creates an SME code (shows as waiting)', async () => {
-    await c(R, '#rfTab_partners'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(900);
+    await c(R, '#rfTab_partners'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=sme]'); await R.waitForTimeout(900);
     if(!(await R.isVisible('#smeCard'))) throw new Error('no SME card');
     await R.fill('#smeNewG', 'Mama Chidi Auto Works'); await c(R, '#smeNew'); await R.waitForTimeout(600);
     const k = mock.pkeys.find(x => x.garage === 'Mama Chidi Auto Works'); if(!k || !k.sme) throw new Error('code not created as SME'); code = k.code;
-    if(!/waiting/.test(await R.textContent('#smeList'))) throw new Error('not waiting');
+    if(!/not started/.test(await R.textContent('#smeList'))) throw new Error('not waiting');
   });
   const S = await mk('http://localhost:8080/sme/index.html?k=' + encodeURIComponent(code), 'SME');
-  await step('SME opens on the consent screen in Pidgin, code filled from the link', async () => {
-    if(!(await S.isVisible('#smeGate'))) throw new Error('no consent screen');
-    if((await S.inputValue('#smeCode')) !== code) throw new Error('code not prefilled');
-    if(!/European Union/.test(await S.textContent('#smeGate'))) throw new Error('no data location');
-    if(!/gree/.test(await S.textContent('#smeGate'))) throw new Error('not Pidgin');
-    if(/fund/i.test(await S.textContent('#smeGate'))) throw new Error('funders mentioned at sign-up');
-  });
-  await step('consent is required, then the garage starts', async () => {
-    await c(S, '#smeGo'); if(!(await S.isVisible('#smeGate'))) throw new Error('started without consent');
-    await S.check('#smeC1'); await S.check('#smeC2'); await S.fill('#smeArea', 'Ajah'); await c(S, '#smeGo'); await S.waitForTimeout(800);
-    if(await S.isVisible('#smeGate')) throw new Error('still on consent');
-    const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || k.consent_share || k.area !== 'Ajah') throw new Error(JSON.stringify(k));
+  await step('a link with a code asks "Is this your garage?", then trades, then consent', async () => {
+    if(!(await S.isVisible('#smeGate'))) throw new Error('no opening screen'); await S.waitForSelector('#smeYes'); await S.waitForTimeout(300);
+    if(!/Mama Chidi Auto Works/.test(await S.textContent('#smeGate')) || !/Na your garage/.test(await S.textContent('#smeGate'))) throw new Error('garage not shown');
+    await c(S, '#smeYes'); await c(S, '#smeNext'); if(await S.$('#smeC1')) throw new Error('went on without a trade'); await S.check('[data-tw=mech]'); await c(S, '#smeNext');
+    const g = await S.textContent('#smeGate'); if(!/European Union/.test(g) || !/gree/.test(g)) throw new Error('consent text'); if(/fund/i.test(g)) throw new Error('funders mentioned at sign-up');
+    await c(S, '#smeGo'); if(!(await S.$('#smeC1'))) throw new Error('started without consent');
+    await S.check('#smeC1'); await c(S, '#smeGo'); await S.waitForSelector('#smeEnter'); if(!(await S.textContent('#smeMyCode')).includes(code)) throw new Error('code not shown'); await c(S, '#smeEnter');
+    if(await S.isVisible('#smeGate')) throw new Error('still on the opening screen'); const k = mock.pkeys.find(x => x.code === code); if(!k.consent_at || k.consent_share) throw new Error(JSON.stringify(k));
   });
   await step('Lite home: big buttons and only the SME tabs', async () => {
     const n = await S.$$eval('#view-home [data-smego]', b => b.length); if(n !== 7) throw new Error('buttons ' + n);
@@ -56,8 +52,8 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
     await c(S, '#smeLangH'); if(!/Not yet verified/.test(await S.textContent('#view-home'))) throw new Error('not English');
   });
   await step('HQ verifies the garage; SME sees credit after checking again', async () => {
-    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(500); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(900);
-    if(!/signed up/.test(await R.textContent('#smeList'))) throw new Error('not signed up');
+    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(500); await c(R, '[data-seg=partners][data-k=sme]'); await R.waitForTimeout(900);
+    if(!/to check/.test(await R.textContent('#smeList'))) throw new Error('not signed up');
     await c(R, `[data-smev="${code}"]`); await R.waitForTimeout(600);
     const k = mock.pkeys.find(x => x.code === code); if(!k.verified_at) throw new Error('not verified');
     const pc = await R.evaluate(() => RF.Store.list('pcredit').map(x => [x.garage, x.limit, x.days, x.on])); if(!pc.some(x => x[0] === 'Mama Chidi Auto Works' && x[1] === 50000 && x[2] === 14 && x[3])) throw new Error('no starting credit ' + JSON.stringify(pc));
@@ -69,7 +65,7 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
     await R.bringToFront();
     await R.evaluate(() => { const d0 = new Date(Date.now() - 24 * 864e5).toISOString().slice(0, 10), due = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
       RF.Store.put('doc', {id:'smeinv1', type:'INVOICE', docNo:'INV-2026-901', partner:'Mama Chidi Auto Works', custName:'Mama Chidi Auto Works', date:d0, dueDate:due, grand:20000, status:'Sent', paymentEntries:[]}); });
-    await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1500);
+    await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=sme]'); await R.waitForTimeout(1500);
     const k = mock.pkeys.find(x => x.code === code); if(!k.credit_stopped || k.credit_owed !== 20000 || k.credit_overdue !== 20000) throw new Error(JSON.stringify(k));
     if(!(await R.isVisible('[data-smerem="0"]'))) throw new Error('no reminder');
     await c(R, '[data-smerem="0"]'); const u = decodeURIComponent(await R.evaluate(() => window.__opened.slice(-1)[0] || '')); if(!/INV-2026-901/.test(u) || !/20,000/.test(u)) throw new Error(u.slice(0, 200));
@@ -153,7 +149,7 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
     await c(S, '#rfTab_home'); await c(S, '[data-smego=search]'); if(!(await S.isVisible('#view-search'))) throw new Error('records not open');
   });
   await step('funder dashboard is OFF by default: no tab at HQ and the phone sends no totals', async () => {
-    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1200);
+    await R.bringToFront(); await c(R, '[data-seg=partners][data-k=orders]'); await R.waitForTimeout(400); await c(R, '[data-seg=partners][data-k=sme]'); await R.waitForTimeout(1200);
     if(await R.$('[data-seg=partners][data-k=smedash]')) throw new Error('dashboard tab visible while off');
     if(!/Off/.test(await R.textContent('#smeCard'))) throw new Error('switch not shown as Off');
     await S.bringToFront(); await S.evaluate(() => window.smeSync()); await S.waitForTimeout(800);
@@ -181,7 +177,7 @@ const N2 = v => Number(String(v).replace(/[^0-9.]/g, ''));
     await R.screenshot({path:__dirname + '/shots/sme-dashboard.png'});
   });
   await step('HQ switches the dashboard OFF again: tab hidden', async () => {
-    await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(1200); await c(R, '#smeDashToggle'); await R.waitForTimeout(1200);
+    await c(R, '[data-seg=partners][data-k=sme]'); await R.waitForTimeout(1200); await c(R, '#smeDashToggle'); await R.waitForTimeout(1200);
     if(await R.$('[data-seg=partners][data-k=smedash]')) throw new Error('tab still shown');
   });
   const P = await mk('http://localhost:8080/partner/index.html', 'PARTNER');
