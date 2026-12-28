@@ -2,7 +2,7 @@
 # Robotik server: the Robotik AI at https://ai.robotikfix.com (Ollama + Robotik gateway).
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-ai.sh -o /root/setup-ai.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-ai.sh -o /root/setup-ai.sh
 #   bash /root/setup-ai.sh
 #
 # What it does:
@@ -19,7 +19,7 @@ say()  { printf '\n==> %s\n' "$1"; }
 fail() { printf '\nSTOPPED: %s\nNothing else was changed. Send Claude a screenshot of this.\n' "$1"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "please run as root."
 DOMAIN=ai.robotikfix.com
-RAW=https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/ai-server
+RAW=https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.15.1}/deploy/ai-server
 DIR=/srv/robotik-ai
 
 say "Checking the address and the server"

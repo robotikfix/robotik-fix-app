@@ -1,7 +1,7 @@
 #!/bin/sh
 # Robotik server: put the ROBOTIK Ecosystem website live at https://ecosystem.robotikfix.com
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-ecosystem.sh -o /root/setup-ecosystem.sh && sh /root/setup-ecosystem.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-ecosystem.sh -o /root/setup-ecosystem.sh && sh /root/setup-ecosystem.sh
 # The site files come from the apps copy (/srv/robotik/apps/ecosystem), which the web server already
 # reads, so only the web-server settings change. No secrets, no database.
 set -e

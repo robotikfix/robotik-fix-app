@@ -6,7 +6,7 @@
 #   fleet = Robotik Fleet Cloud           -> https://api-fleet.robotikfix.com
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/move-cloud.sh -o /root/move-cloud.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/move-cloud.sh -o /root/move-cloud.sh
 #   bash /root/move-cloud.sh hq          (test copy)
 #   bash /root/move-cloud.sh hq final    (the real move)
 #

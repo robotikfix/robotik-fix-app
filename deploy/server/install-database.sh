@@ -3,7 +3,7 @@
 # at https://api.robotikfix.com, behind the existing Caddy web server.
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/install-database.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/install-database.sh | sh
 #
 # Secrets are generated ON THE SERVER by Supabase's own setup script and stay
 # in /srv/supabase/.env (readable by root only). Nothing secret is in this file.

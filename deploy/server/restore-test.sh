@@ -1,7 +1,7 @@
 #!/bin/sh
 # Backup restore test: proves the latest backup can really be restored.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/restore-test.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/restore-test.sh | sh
 #
 # What it does:
 #   1. Unlocks the newest backup in /srv/backups (with the backup key on this server).

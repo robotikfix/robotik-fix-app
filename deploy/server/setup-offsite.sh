@@ -2,7 +2,7 @@
 # Robotik server: copy the daily encrypted backups to Cloudflare R2 (off the server).
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-offsite.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-offsite.sh | sh
 #
 # It asks for the R2 endpoint, Access Key ID and Secret Access Key on the
 # server itself (the secret is not shown while you paste it) and stores them in

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Robotik server: security check. READ ONLY: it changes nothing and never prints a secret or a customer record.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/security-check.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/security-check.sh | sh
 # Every line starts with OK, CHECK (look at this) or INFO.
 [ "$(id -u)" = "0" ] || { echo "Please run as root."; exit 1; }
 ok() { echo "OK     $1"; }; bad() { echo "CHECK  $1"; }; info() { echo "INFO   $1"; }

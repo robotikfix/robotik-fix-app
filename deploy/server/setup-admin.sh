@@ -2,7 +2,7 @@
 # Robotik server: create the first MyGarage staff admin account.
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-admin.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-admin.sh | sh
 #
 # Asks for an email and a password (typed twice, hidden). Creates the account
 # (already confirmed) through the server's own sign-in service on 127.0.0.1,

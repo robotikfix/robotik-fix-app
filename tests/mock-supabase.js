@@ -267,14 +267,16 @@ const srv = http.createServer((req, res) => {
       if(p.endsWith('status')){ const k = pkeys.find(x => x.code === body.p_code && x.active !== false); return send(res, 200, k ? {ok:true, approved:!k.joined_self || !!k.verified_at} : {ok:false, error:'off'}); }
       let k = pkeys.find(x => x.join_id === body.p_join); const ph = '234' + String(body.p_phone || '').replace(/\D/g, '').slice(-10);
       if(!k){ if(!body.p_store) return send(res, 200, {ok:false, error:'consent'}); if(pkeys.some(x => x.phone === ph && x.kind === body.p_kind)) return send(res, 200, {ok:false, error:'phone_used'});
-        k = {code:'RF-' + require('crypto').randomBytes(9).toString('hex').toUpperCase().slice(0, 12), garage:body.p_name, kind:body.p_kind, active:true, joined_self:true, join_id:body.p_join, phone:ph, contact:body.p_contact, fleet_size:body.p_size, verified_at:null, credit_limit:0, credit_days:0, created_at:ts()}; pkeys.push(k); }
-      return send(res, 200, {ok:true, code:k.code, name:k.garage, approved:!!k.verified_at}); }
+        k = {code:'RF-' + require('crypto').randomBytes(9).toString('hex').toUpperCase().slice(0, 12), garage:body.p_name, kind:body.p_kind, active:true, joined_self:true, join_id:body.p_join, phone:ph, contact:body.p_contact, fleet_size:body.p_size, phone_word:'4821', phone_verified_at:null, verified_at:null, credit_limit:0, credit_days:0, created_at:ts()}; pkeys.push(k); }
+      return send(res, 200, {ok:true, code:k.code, name:k.garage, approved:!!k.verified_at, word:k.phone_verified_at ? null : k.phone_word}); }
     if(p === '/rest/v1/rf_sme_joins'){ if(global.SME_OLD) return send(res, 404, {message:'relation does not exist'}); return send(res, 200, role(u) ? smejoins.map(x => ({opened_at:x.opened_at, done_at:x.done_at})) : []); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
       if(!role(u)) return send(res, 200, []);
       if(req.method === 'GET'){ const kind = url.searchParams.get('kind'), sme = url.searchParams.get('sme'); return send(res, 200, pkeys.filter(k => (!kind || k.kind === kind.replace('eq.', '')) && (!sme || !!k.sme === (sme === 'eq.true')) && (!url.searchParams.get('joined_self') || (k.joined_self && k.active !== false && !k.verified_at)))); }
-      if(req.method === 'PATCH'){ if(role(u) !== 'admin' || myBr(u)) return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''); Object.assign(pkeys.find(k => k.code === code) || {}, body); return send(res, 204); }
+      if(req.method === 'PATCH'){ if(role(u) !== 'admin' || myBr(u)) return send(res, 200, []); const code = url.searchParams.get('code').replace('eq.', ''), k = pkeys.find(k => k.code === code) || {};
+        if('phone_word' in k){ if(body.verified_at && !k.phone_verified_at && !body.phone_verified_at) return send(res, 400, {code:'P0001', message:'Confirm the phone number first, then approve.'}); if(k.revoked_at && body.active) return send(res, 400, {code:'P0001', message:'This code was cancelled for good. Make a new one.'}); }
+        Object.assign(k, body); return send(res, 204); }
     }
     if(p === '/rest/v1/rf_partner_quotes'){
       if(!role(u)) return send(res, req.method === 'GET' ? 200 : 403, req.method === 'GET' ? [] : {message:'rls'});

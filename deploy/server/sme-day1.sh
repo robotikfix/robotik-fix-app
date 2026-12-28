@@ -1,7 +1,7 @@
 #!/bin/sh
 # AikiBridge SME, Day 1: back up the HQ database, then add the SME fields.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/sme-day1.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/sme-day1.sh | sh
 #
 # What it does:
 #   1. Runs the normal encrypted backup (robotik-backup) and stops if it fails.
@@ -11,7 +11,7 @@
 
 set -e
 DIR="/srv/supabase-hq"
-RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server"
+RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.15.1}/deploy/server"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Nothing was changed. Send Claude a screenshot of this."; exit 1; }
 

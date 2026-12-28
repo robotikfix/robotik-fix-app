@@ -2,10 +2,10 @@
 # Robotik server, security update 2: workshop, fleet and partner garage photos open only for the right people,
 # and internal database jobs can no longer be started from outside. Backs up first; tests itself; safe to run again; never prints a secret.
 # Run as root (Termius), AFTER update-all.sh has brought the apps to 11.9:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/security-update-2.sh -o /root/security-update-2.sh && sh /root/security-update-2.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/security-update-2.sh -o /root/security-update-2.sh && sh /root/security-update-2.sh
 # To put everything back:  sh /root/security-update-2.sh undo
 set -e
-RAW="${RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server}"
+RAW="${RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.15.1}/deploy/server}"
 APPS=/srv/robotik/apps
 NAMES=fc_agent_expire,fc_agent_set_secret,fc_daily,fc_drill_queue_run,fc_enqueue,fc_erp_run,fc_fuel_one,fc_recovery_drill,fc_recovery_drill_all,fc_report_html,fc_restore_test,fc_restore_test_all,fc_send_queue,fc_msg_result,fc_snapshot_all,fc_snapshot_fleet,fc_track_clean,fc_track_set_secret,rf_agent_setting,rf_track_setting,rf_media_list,rf_erp_deleted,rf_erp_doctype,rf_erp_fetch,rf_erp_get,rf_erp_inv,rf_erp_msg,rf_erp_rec,rf_erp_retry,rf_erp_send,rf_erp_stock,rf_erp_validate,rf_erp_validate_base,rf_erp_view,rf_snapshot_open,rf_snapshot_records,rf_payment_to_review,rf_post_verified_paystack
 say() { printf '\n==> %s\n' "$1"; }

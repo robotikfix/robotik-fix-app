@@ -3,7 +3,7 @@
 # database (https://api.robotikfix.com).
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-mygarage.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-mygarage.sh | sh
 #
 # What it does:
 #   1. Updates /srv/mygarage from GitHub.
