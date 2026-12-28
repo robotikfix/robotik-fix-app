@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.10.0';
+const RF_VERSION = '11.12.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -768,7 +768,7 @@ function bundlePrice(b){ return (b.lines || []).reduce((s, l) => { const src = l
 function pickBundle(){
   const list = Store.list('bundle').sort((a, b) => a.name.localeCompare(b.name));
   if(!list.length){ toast('No packages yet. Create them under Stock → Packages.', true); return; }
-  const box = modal(`<h3>Add a package to this document</h3>${list.map(b => `<div class="rf-row"><div class="t"><span>${esc(b.name)}</span><span>${money(bundlePrice(b))}</span></div><div class="m">${(b.lines || []).map(l => esc(l.qty + ' × ' + l.name)).join(' · ')}</div><div class="acts"><button class="rf-btn" data-b="${esc(b.id)}">Add</button></div></div>`).join('')}<div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  const box = modal(`<h3>Add a package to this document</h3>${list.map(b => `<div class="rf-row"><div class="t"><span>${esc(b.name)}</span><span>${money(bundlePrice(b))}</span></div><div class="m">${(b.lines || []).map(l => esc(l.qty + ' × ' + l.name)).join(' · ')}</div><div class="acts"><button class="rf-btn" data-b="${esc(b.id)}">Add</button></div></div>`).join('')}<div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelectorAll('[data-b]').forEach(btn => btn.onclick = () => {
     const b = Store.get('bundle', btn.dataset.b);
     (b.lines || []).forEach(l => {
@@ -898,7 +898,7 @@ function paymentRequest(){
 
 /* ===================== Insert extras into the document screen ===================== */
 function decorateDocScreen(){
-  const labBtn = document.querySelector('button[onclick="addRow(\'labour\')"]');
+  const labBtn = document.querySelector('button[data-onclick="addRow(\'labour\')"]');
   if(labBtn && !$('rfBundleBtn')){
     const b = document.createElement('button'); b.className = 'addrow no-print'; b.id = 'rfBundleBtn'; b.textContent = '📦 Add a package (e.g. alignment + 4-wheel balancing)'; b.onclick = pickBundle;
     labBtn.after(b);
@@ -944,7 +944,7 @@ function buildNav(){
   smeTrimTabs();
   bar.innerHTML = TABS.map(([k, l, cls]) => {
     const id = k === 'doc' ? 'tabDocBtn' : k === 'search' ? 'tabSearchBtn' : k === 'sync' ? 'tabSyncBtn' : 'rfTab_' + k;
-    return `<button id="${id}" class="${cls || ''}" onclick="showTab('${k}')">${l}</button>`;
+    return `<button id="${id}" class="${cls || ''}" data-onclick="showTab('${k}')">${l}</button>`;
   }).join('');
   const app = document.querySelector('.app');
   NEW_VIEWS.forEach(v => { if(!$('view-' + v)){ const d = document.createElement('div'); d.id = 'view-' + v; d.style.display = 'none'; d.className = 'rf-noprint'; app.appendChild(d); } });
@@ -1029,7 +1029,7 @@ function adjustItem(id){
 function itemHistory(id){
   const it = Store.get('item', id);
   const mv = Store.list('stockmove').filter(m => m.itemId === id && N(m.qty) !== 0).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  modal(`<h3>${esc(it.name)} — movements</h3><p class="rf-note">Opening stock: ${N(it.openingQty)}</p><table class="rf-table"><tr><th>Date</th><th>Ref</th><th class="n">Qty</th></tr>${mv.map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc(m.ref || m.type)} ${esc(m.note || '')}</td><td class="n">${N(m.qty) > 0 ? '+' : ''}${N(m.qty)}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h3>${esc(it.name)} — movements</h3><p class="rf-note">Opening stock: ${N(it.openingQty)}</p><table class="rf-table"><tr><th>Date</th><th>Ref</th><th class="n">Qty</th></tr>${mv.map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc(m.ref || m.type)} ${esc(m.note || '')}</td><td class="n">${N(m.qty) > 0 ? '+' : ''}${N(m.qty)}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 function renderStock(){
   const v = $('view-stock'), s = segState.stock;
@@ -1302,7 +1302,7 @@ function bindRem(v){
 function linkHtml(){
   const s = Store.setting(), link = bookingLink();
   return wrap('WHATSAPP BOOKING LINK', `<p class="rf-note">Share this link on Instagram, Google Maps, your WhatsApp status, flyers and stickers. It opens a chat with ${esc(s.waNumber)} with a booking form already typed. When the message comes in, add it under Bay schedule.</p>
-    <div class="field"><input readonly value="${esc(link)}" onclick="this.select()"></div>
+    <div class="field"><input readonly value="${esc(link)}" data-onclick="this.select()"></div>
     <div class="rf-tools"><button class="rf-btn big" id="rfCopyLink">Copy link</button><button class="rf-btn wa big" id="rfShareLink">Share…</button><a class="rf-btn grey big" href="${esc(link)}" target="_blank" style="text-decoration:none">Test it</a></div>
     <p class="rf-note">Change the number or the pre-typed message in Setup → Business settings.</p>`, true);
 }
@@ -1379,7 +1379,7 @@ function summaryHtml(){
   return wrap('PROFIT &amp; LOSS', h, true);
 }
 function exportPnl(){ const [f, t] = periodRange(), p = pnl(f, t); const rows = [[brandVals().biz + ' profit & loss', f + ' to ' + t], [], ['Sales invoiced (excl. VAT)', p.sales], ['Cost of parts sold', -p.partsCost], ['Gross profit', p.gross]]; Object.entries(p.byCat).filter(([c]) => c !== 'Parts & stock purchases').forEach(([c, a]) => rows.push([c, -a])); rows.push(['Net profit', p.net], ['VAT collected', p.vat], [], ['Money in', p.cashIn], ['Money out', p.cashOut]); Object.entries(p.byMethod).forEach(([m, a]) => rows.push(['In: ' + m, a])); downloadCsv('robotik_pnl_' + f + '_' + t + '.csv', rows); }
-function printPnl(){ const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; } const html = $('view-money').querySelector('.card').innerHTML.replace(/<div class="rf-tools">[\s\S]*?<\/div>/g, '').replace(/<div class="rf-seg">[\s\S]*?<\/div>/g, ''); w.document.write('<!doctype html><html><head><title>Robotik Fix P&L</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:20px}h2{color:#1F3864}.rf-kpis{display:flex;flex-wrap:wrap;gap:8px}.rf-kpi{border:1px solid #ccc;padding:8px;border-radius:6px}.l{font-size:10px;color:#666}.v{font-weight:bold;font-size:15px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#1F3864;color:#fff;text-align:left;padding:5px}td{border:1px solid #ccc;padding:5px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:11px;color:#555}</style></head><body><h1 style="color:#1F3864;font-size:18px">' + esc(brandVals().bizFull) + '</h1>' + html + '<script>setTimeout(()=>print(),300)<\/script></body></html>'); w.document.close(); }
+function printPnl(){ const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; } const html = $('view-money').querySelector('.card').innerHTML.replace(/<div class="rf-tools">[\s\S]*?<\/div>/g, '').replace(/<div class="rf-seg">[\s\S]*?<\/div>/g, ''); w.document.write('<!doctype html><html><head><title>Robotik Fix P&L</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:13px Arial;padding:20px}h2{color:#1F3864}.rf-kpis{display:flex;flex-wrap:wrap;gap:8px}.rf-kpi{border:1px solid #ccc;padding:8px;border-radius:6px}.l{font-size:10px;color:#666}.v{font-weight:bold;font-size:15px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#1F3864;color:#fff;text-align:left;padding:5px}td{border:1px solid #ccc;padding:5px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:11px;color:#555}</style></head><body><h1 style="color:#1F3864;font-size:18px">' + esc(brandVals().bizFull) + '</h1>' + html + '<i data-autoprint></i></body></html>'); w.document.close(); window.rfPop(w); }
 function editExp(id){
   const e = id ? Store.get('expense', id) : {date:today(), method:'Transfer'};
   formModal(id ? 'Edit expense' : 'New expense', [
@@ -1410,7 +1410,7 @@ function confirmHtml(){
 function owedHtml(){
   const list = receivables();
   let h = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Total owed</div><div class="v">${money(list.reduce((s, x) => s + x.bal, 0))}</div></div><div class="rf-kpi"><div class="l">Invoices unpaid</div><div class="v">${list.length}</div></div></div>`;
-  h += list.map(({d, bal}) => { const age = Math.floor((Date.now() - new Date((d.date || today()) + 'T12:00')) / 864e5); return `<div class="rf-row"><div class="t"><span>${esc(d.docNo)} · ${esc(d.custName || '')}</span><span>${money(bal)}</span></div><div class="m">${esc(fmtDate(d.date))} · <span class="rf-badge ${age > 30 ? 'red' : age > 7 ? 'amber' : ''}">${age} days</span> · total ${money(d.grand)} · ${esc(d.vehReg || '')}</div><div class="acts"><button class="rf-btn wa" data-ow="${esc(d.id)}">💬 Request payment</button><button class="rf-btn grey" onclick="loadDoc('${esc(d.id)}')">Open</button></div></div>`; }).join('') || '<div class="rf-empty">No outstanding invoices.</div>';
+  h += list.map(({d, bal}) => { const age = Math.floor((Date.now() - new Date((d.date || today()) + 'T12:00')) / 864e5); return `<div class="rf-row"><div class="t"><span>${esc(d.docNo)} · ${esc(d.custName || '')}</span><span>${money(bal)}</span></div><div class="m">${esc(fmtDate(d.date))} · <span class="rf-badge ${age > 30 ? 'red' : age > 7 ? 'amber' : ''}">${age} days</span> · total ${money(d.grand)} · ${esc(d.vehReg || '')}</div><div class="acts"><button class="rf-btn wa" data-ow="${esc(d.id)}">💬 Request payment</button><button class="rf-btn grey" data-onclick="loadDoc('${esc(d.id)}')">Open</button></div></div>`; }).join('') || '<div class="rf-empty">No outstanding invoices.</div>';
   return wrap('OWED TO US', h, true);
 }
 
@@ -1503,8 +1503,8 @@ function fleetReport(list, lowT){
   let total = 0;
   const rows = list.map(t => { const s = tyreState(t.id); total += s.spend; const pos = truckPositions(t);
     return `<h3>${esc(t.plate)} — ${esc(t.model || '')} <small>(${esc(t.owner || '')}, ${t.km ? N(t.km).toLocaleString() + ' km' : 'km not recorded'})</small></h3><table><tr><th>Position</th><th>Tyre</th><th>Size</th><th>Fitted</th><th>km on tyre</th><th>Tread</th></tr>${pos.map(p => { const x = s.st[p]; return `<tr${x && x.tread !== '' && x.tread != null && N(x.tread) <= lowT ? ' style="background:#fdecea"' : ''}><td>${esc(p)}</td><td>${x ? esc((x.brand || '') + ' ' + (x.serial || '')) : '<i>empty</i>'}</td><td>${x ? esc(x.size || '') : ''}</td><td>${x ? esc(fmtDate(x.fitDate)) : ''}</td><td>${x && x.fitKm && t.km ? (N(t.km) - x.fitKm).toLocaleString() : ''}</td><td>${x && x.tread !== '' && x.tread != null ? N(x.tread) + ' mm' : ''}</td></tr>`; }).join('')}</table><p>Tyre spend recorded: <b>${money(s.spend)}</b> · Tyres removed: ${s.removed.length}</p>`; }).join('');
-  w.document.write(`<!doctype html><html><head><title>Fleet tyre report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:12px Arial;padding:20px;color:#222}h1{color:#1F3864;font-size:18px}h3{color:#1F3864;margin:18px 0 4px}table{width:100%;border-collapse:collapse}th{background:#1F3864;color:#fff;text-align:left;padding:4px}td{border:1px solid #ccc;padding:4px}@media print{button{display:none}}</style></head><body><h1>${esc(brandVals().bizFull)} — Fleet tyre report</h1><p>${esc(fleetOwner || 'All fleets')} · ${list.length} vehicle(s) · ${esc(fmtDate(today()))} · Tyres at or below ${lowT} mm are highlighted.</p>${rows}<p><b>Total tyre spend recorded: ${money(total)}</b></p><button onclick="print()">Print / Save PDF</button></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>Fleet tyre report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:12px Arial;padding:20px;color:#222}h1{color:#1F3864;font-size:18px}h3{color:#1F3864;margin:18px 0 4px}table{width:100%;border-collapse:collapse}th{background:#1F3864;color:#fff;text-align:left;padding:4px}td{border:1px solid #ccc;padding:4px}@media print{button{display:none}}</style></head><body><h1>${esc(brandVals().bizFull)} — Fleet tyre report</h1><p>${esc(fleetOwner || 'All fleets')} · ${list.length} vehicle(s) · ${esc(fmtDate(today()))} · Tyres at or below ${lowT} mm are highlighted.</p>${rows}<p><b>Total tyre spend recorded: ${money(total)}</b></p><button data-onclick="print()">Print / Save PDF</button></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 
 /* ===================== TEAM: time clock, hours, users ===================== */
@@ -2035,8 +2035,8 @@ function quickHtml(doc){
 }
 function printQuick(doc){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
-  w.document.write(`<!doctype html><html><head><title>${esc(doc.docNo)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{margin:0;padding:14px}@media print{body{padding:0}.np{display:none}}</style></head><body>${quickHtml(doc)}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},400)<\/script></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(doc.docNo)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{margin:0;padding:14px}@media print{body{padding:0}.np{display:none}}</style></head><body>${quickHtml(doc)}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 async function shareQuick(doc){
   if(typeof html2pdf === 'undefined'){ toast('PDF tool did not load (no internet?) — opening the print view instead; choose "Save as PDF".', true); printQuick(doc); return; }
@@ -2467,7 +2467,7 @@ async function renderPartners(noFetch){
   } else {
     const link = partnerAppLink();
     const msg = `Hello! Robotik Fix is giving our partner garages a FREE workshop app — job cards, quotations, invoices and quick invoices with YOUR garage name and logo, plus one-tap ordering of brake disc resurfacing (with pickup), wheel straightening and alignment referrals.\n\nOpen this link on your phone, then tap Setup → My Business:\n${link}\n\nRobotik Fix, 142 Lekki-Epe Expressway, Ikate · 0803 251 6258`;
-    h += wrap('INVITE A PARTNER GARAGE', `<p class="rf-note">Send this link to garages that give you work. They open it, enter their garage details once, and can install it like an app. Their records stay on their own phone; only orders they send reach you.</p><div class="field"><input readonly value="${esc(link)}" onclick="this.select()"></div>
+    h += wrap('INVITE A PARTNER GARAGE', `<p class="rf-note">Send this link to garages that give you work. They open it, enter their garage details once, and can install it like an app. Their records stay on their own phone; only orders they send reach you.</p><div class="field"><input readonly value="${esc(link)}" data-onclick="this.select()"></div>
       <div class="rf-tools"><button class="rf-btn wa big" id="pInvWa">💬 Send invite on WhatsApp</button><button class="rf-btn grey big" id="pInvCopy">Copy link</button></div><div class="field"><label for="pInvMsg">Invite message</label><textarea id="pInvMsg" rows="8">${esc(msg)}</textarea></div>`, true);
   }
   v.innerHTML = h;
@@ -2740,8 +2740,8 @@ function printBooks(title, label, body){
   const co = bkCo === 'all' ? COMPANIES[0] : COMPANIES[N(bkCo)] || COMPANIES[0], logo = bizLogo();
   w.document.write(`<!doctype html><html><head><title>${esc(title)} ${esc(label)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:14px;margin:4px 0 0}.rf-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rf-kpi{border:1px solid #ccc;border-radius:6px;padding:6px}.l{font-size:9px;color:#555;text-transform:uppercase}.v{font-size:14px;font-weight:bold;color:#1F3864}.v.neg{color:#c0392b}.v.pos{color:#1e8449}table{width:100%;border-collapse:collapse;margin:4px 0}th{background:#1F3864;color:#fff;text-align:left;padding:4px;font-size:10px}td{border:1px solid #ccc;padding:4px}.n{text-align:right}.tot td{font-weight:bold;background:#f2f4f8}.rf-note{font-size:10px;color:#555}.rf-badge{font-size:9px;font-weight:bold}.rf-badge.green{color:#1e8449}.rf-badge.red{color:#c0392b}h3{page-break-after:avoid}table,svg{page-break-inside:avoid}@media print{.np{display:none}}</style></head><body>
     <div class="hd">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<div><h1>${esc(bkCo === 'all' ? brandVals().bizFull : co.name)}</h1><h2>${esc(title)} — ${esc(label)}</h2><div class="rf-note">${esc(coLabel(bkCo))} · printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>
-    ${body}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},500)<\/script></body></html>`);
-  w.document.close();
+    ${body}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 
 /* ---------- cash book ---------- */
@@ -2822,8 +2822,8 @@ function workers(all){ return Store.list('worker').filter(w => all || w.active !
 function wsPrint(title, body){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
   const logo = bizLogo();
-  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:13px;margin:2px 0}h3{font-size:12.5px;color:#1F3864}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#1F3864;color:#fff}.n{text-align:right}.tot td{font-weight:bold;background:#f3f5f9}.rf-note{color:#666;font-size:11px}@media print{.np{display:none}}</style></head><body><div class="hd">${logo ? `${logo ? `<img src="${esc(logo)}" alt="">` : ''}` : ''}<div><h1>${esc(brandVals().bizFull)}</h1><h2>${esc(title)}</h2><div class="rf-note">Printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>${body}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#111;padding:16px}.hd{display:flex;gap:12px;align-items:center;border-bottom:3px solid #E30613;padding-bottom:8px;margin-bottom:10px}.hd img{height:56px}h1{font-size:16px;color:#1F3864;margin:0}h2{font-size:13px;margin:2px 0}h3{font-size:12.5px;color:#1F3864}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#1F3864;color:#fff}.n{text-align:right}.tot td{font-weight:bold;background:#f3f5f9}.rf-note{color:#666;font-size:11px}@media print{.np{display:none}}</style></head><body><div class="hd">${logo ? `${logo ? `<img src="${esc(logo)}" alt="">` : ''}` : ''}<div><h1>${esc(brandVals().bizFull)}</h1><h2>${esc(title)}</h2><div class="rf-note">Printed ${esc(new Date().toLocaleString('en-NG'))} by ${esc(myName() || 'staff')}</div></div></div>${body}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px">Print / Save as PDF</button></p></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 function wsLists(){
   if(!$('rfWorkerList')){ const d = document.createElement('datalist'); d.id = 'rfWorkerList'; document.body.appendChild(d); }
@@ -3167,7 +3167,7 @@ function toolsSeg(box){
   bind(box, '[data-trep]', 'click', el => moveTool(el.dataset.trep, 'repair'));
   bind(box, '[data-tlost]', 'click', el => moveTool(el.dataset.tlost, 'lost'));
   bind(box, '[data-tedit]', 'click', el => editTool(el.dataset.tedit));
-  bind(box, '[data-thist]', 'click', el => { const t = Store.get('tool', el.dataset.thist), st = toolState(t.id); modal(`<h3>${esc(t.name)} — history</h3><table class="rf-table"><tr><th>Date</th><th>What</th><th>Who</th></tr>${st.mv.slice().reverse().map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc({out:'Checked out', in:'Returned', repair:'Sent for repair', lost:'Reported lost'}[m.type] || m.type)}${m.note ? ' — ' + esc(m.note) : ''}</td><td>${esc(m.person || '')}${m.by && m.by !== m.person ? ' <span class="rf-note">(by ' + esc(m.by) + ')</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+  bind(box, '[data-thist]', 'click', el => { const t = Store.get('tool', el.dataset.thist), st = toolState(t.id); modal(`<h3>${esc(t.name)} — history</h3><table class="rf-table"><tr><th>Date</th><th>What</th><th>Who</th></tr>${st.mv.slice().reverse().map(m => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc({out:'Checked out', in:'Returned', repair:'Sent for repair', lost:'Reported lost'}[m.type] || m.type)}${m.note ? ' — ' + esc(m.note) : ''}</td><td>${esc(m.person || '')}${m.by && m.by !== m.person ? ' <span class="rf-note">(by ' + esc(m.by) + ')</span>' : ''}</td></tr>`).join('') || '<tr><td colspan=3>No movements yet.</td></tr>'}</table><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
   const rows = () => [['Tool', 'Tag', 'Type', 'Location', 'Condition', 'Value', 'Status', 'With', 'Due back']].concat(all.map(({t, st}) => [t.name, t.tag, t.cat, t.location, t.condition, t.value, stTxt(st)[0].split(' — ')[0], st.out ? st.last.person : '', st.out ? st.last.due : '']));
   $('wsToolCsv').onclick = () => downloadCsv('tools_register_' + today() + '.csv', rows());
   $('wsToolPrint').onclick = () => { const r = rows(); wsPrint('Tools register — ' + fmtDate(today()), `<table><tr>${r[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr>${r.slice(1).map(x => `<tr>${x.map((y, i) => `<td${i === 5 ? ' class="n"' : ''}>${esc(i === 5 ? money(y) : y || '')}</td>`).join('')}</tr>`).join('')}</table>`); };
@@ -3307,7 +3307,7 @@ function editSupPay(id, supplier, amount){
 function supStatement(name){
   const s = supOf(name), {L, owed} = supLedger(name);
   const body = `<table class="rf-table"><tr><th>Date</th><th>Details</th><th class="n">Bought</th><th class="n">Paid</th><th class="n">Owed</th></tr>${L.map(x => `<tr${x.id ? ` data-sl="${esc(x.kind + '|' + x.id)}" style="cursor:pointer"` : ''}><td>${esc(fmtDate(x.date))}</td><td>${esc(x.desc)}</td><td class="n">${x.bill ? money(x.bill) : ''}</td><td class="n">${x.pay ? money(x.pay) : ''}</td><td class="n">${money(x.bal)}</td></tr>`).join('') || '<tr><td colspan=5>No credit purchases or payments yet.</td></tr>'}<tr class="tot"><td colspan="4">Balance owed</td><td class="n">${money(owed)}</td></tr></table>`;
-  const box = modal(`<h3>${esc(name)}</h3><p class="rf-note">${esc([s.contact, s.phone, s.supplies, s.address].filter(Boolean).join(' · '))}${s.acctNo ? '<br>' + esc([s.bank, s.acctNo, s.acctName].filter(Boolean).join(' · ')) : ''}</p>${body}<div class="rf-tools"><button class="rf-btn green" id="slPay">Pay</button><button class="rf-btn" id="slBill">＋ Bought on credit</button>${s.phone ? '<button class="rf-btn wa" id="slWa">💬 WhatsApp</button>' : ''}<button class="rf-btn grey" id="slPrint">🖨 Print</button><button class="rf-btn grey" id="slEdit">Details</button></div><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  const box = modal(`<h3>${esc(name)}</h3><p class="rf-note">${esc([s.contact, s.phone, s.supplies, s.address].filter(Boolean).join(' · '))}${s.acctNo ? '<br>' + esc([s.bank, s.acctNo, s.acctName].filter(Boolean).join(' · ')) : ''}</p>${body}<div class="rf-tools"><button class="rf-btn green" id="slPay">Pay</button><button class="rf-btn" id="slBill">＋ Bought on credit</button>${s.phone ? '<button class="rf-btn wa" id="slWa">💬 WhatsApp</button>' : ''}<button class="rf-btn grey" id="slPrint">🖨 Print</button><button class="rf-btn grey" id="slEdit">Details</button></div><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelector('#slPay').onclick = () => editSupPay(null, name, owed > 0 ? owed : '');
   box.querySelector('#slBill').onclick = () => editSupBill(null, name);
   box.querySelector('#slEdit').onclick = () => editSupplier(name);
@@ -3899,8 +3899,13 @@ async function sysErrors(box){
 /* ---------- 8. PARTNER CODES (verified partners; unknown senders are limited by the server) ---------- */
 const PCODE_KEY = 'rf3_partner_code';
 function partnerCode(){ try{ return (localStorage.getItem(PCODE_KEY) || '').trim(); }catch(e){ return ''; } }
+// 11.12: a link may give a new phone its code, but never quietly swap the code of a garage or company that already has one
+function codeFromLink(){ try{ const k = new URLSearchParams(location.search).get('k'); if(!k || !/^[A-Za-z0-9-]{6,40}$/.test(k)) return; const nw = k.toUpperCase(), old = partnerCode(); history.replaceState(null, '', location.pathname);
+  if(!old || old === nw){ localStorage.setItem(PCODE_KEY, nw); return; }
+  const ask = async () => { if(await askConfirm('This link wants to change your Robotik code from ' + old + ' to ' + nw + '. Your orders and records would then go under the other code. Accept only if Robotik Fix told you to (0803 251 6258).')){ localStorage.setItem(PCODE_KEY, nw); location.reload(); } };
+  if(document.readyState === 'complete') setTimeout(ask, 1200); else window.addEventListener('load', () => setTimeout(ask, 1200)); }catch(e){} }
 if(EDITION === 'partner'){
-  try{ const k = new URLSearchParams(location.search).get('k'); if(k && /^[A-Za-z0-9-]{6,40}$/.test(k)){ localStorage.setItem(PCODE_KEY, k.toUpperCase()); history.replaceState(null, '', location.pathname); } }catch(e){}
+  codeFromLink();
   const prevRenderSend = renderSend;
   // v10.6: the code banner goes in as soon as the screen is drawn, not after the trade prices download (slow networks left it missing)
   renderSend = async function(){
@@ -4291,7 +4296,7 @@ function renderPlugins(){
   if($('plRSave')) $('plRSave').onclick = () => { const rules = {}; v.querySelectorAll('[data-rr]').forEach(i => rules[i.dataset.rr] = N(i.value)); Store.saveSetting({autoRemMode:$('plRm').value, autoRemDaysBefore:N($('plRd').value), remRules:rules}); toast('Reminder settings saved.'); };
   $('plQueue').onclick = reminderQueue;
   if($('plSendNow')) $('plSendNow').onclick = async () => { toast('Sending…'); try{ const j = await callFn('send-reminders', {}); if(j.skipped) toast(j.skipped, true); else toast(`Sent ${j.sent}, failed ${j.failed}, checked ${j.checked}.`, !!j.failed); await Cloud.sync(); renderPlugins(); }catch(e){ toast(e.message, true); } };
-  $('plCron').onclick = () => { const sec = randToken(24); $('plCronOut').innerHTML = `<p class="rf-note">1. Supabase → Edge Functions → Secrets → add <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code></p><p class="rf-note">2. SQL Editor → paste and Run:</p><textarea rows="12" readonly onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
+  $('plCron').onclick = () => { const sec = randToken(24); $('plCronOut').innerHTML = `<p class="rf-note">1. Supabase → Edge Functions → Secrets → add <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code></p><p class="rf-note">2. SQL Editor → paste and Run:</p><textarea rows="12" readonly data-onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
 select cron.schedule('rf-daily-reminders', '0 7 * * *', $cron$
   select net.http_post(url := 'https://${esc(ref)}.supabase.co/functions/v1/send-reminders',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '${esc(sec)}'), body := '{"source":"cron"}'::jsonb);
@@ -4386,7 +4391,7 @@ function assetDetail(id){
     <tr><td>Location / person</td><td class="n">${esc([st.out ? 'with ' + st.last.person : a.location, a.custodian].filter(Boolean).join(' · ') || '—')}</td></tr></table>
     <h3 style="font-size:12px">Maintenance history</h3>${logs.map(l => `<div class="rf-row"><div class="t"><span>${esc(l.type)}</span><span>${money(l.cost)}</span></div><div class="m">${esc(fmtDate(l.date))} · ${esc(l.by || '')} ${l.note ? '· ' + esc(l.note) : ''}</div></div>`).join('') || '<div class="rf-empty">No maintenance recorded yet.</div>'}
     <div class="rf-tools"><button class="rf-btn" id="adLog">＋ Maintenance</button>${can('cashier') ? '<button class="rf-btn grey" id="adEdit">Edit</button>' + (a.status !== 'Disposed' ? '<button class="rf-btn grey" id="adDisp">Dispose / sell</button>' : '') : ''}</div>
-    <div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+    <div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   box.querySelector('#adLog').onclick = () => logAsset(id);
   if(box.querySelector('#adEdit')) box.querySelector('#adEdit').onclick = () => editAsset(id);
   if(box.querySelector('#adDisp')) box.querySelector('#adDisp').onclick = () => disposeAsset(id);
@@ -4593,7 +4598,7 @@ async function setAtt(key, arr, prevCount){
 }
 const readAsDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 function openAttachment(a){
-  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" alt="Photo" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
+  if(/^data:image/.test(a.dataUrl)){ modal(`<h3>${esc(a.name || 'Photo')}</h3><img src="${esc(a.dataUrl)}" alt="Photo" style="width:100%;border-radius:8px"><div class="btns"><button style="background:#eee" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); return; }
   fetch(a.dataUrl).then(r => r.blob()).then(b => { const u = URL.createObjectURL(b), w = window.open(u, '_blank'); if(!w){ const x = document.createElement('a'); x.href = u; x.download = a.name || 'report'; x.click(); } });
 }
 
@@ -5360,7 +5365,7 @@ function decoratePoRows(v){ {
       if(o.collection_photo && acts) acts.insertAdjacentHTML('beforeend', `<button class="rf-btn grey" data-pph="${esc(o.id)}">View photo</button>`); });
     bind(v, '[data-pup]', 'click', el => pickupModal(pOrders.find(x => x.id === el.dataset.pup)));
     bind(v, '[data-pce]', 'click', el => collectModal(pOrders.find(x => x.id === el.dataset.pce)));
-    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
     bind(v, '[data-pret]', 'click', async el => { const o = pOrders.find(x => x.id === el.dataset.pret); try{ await Cloud.rest('PATCH', 'rf_partner_orders?id=eq.' + encodeURIComponent(o.id), {returned_at:nowIso(), status:'done', handled_by:myName(), updated_at:nowIso()}, 'return=minimal'); toast('Marked returned to the garage.'); rerenderPo(true); }catch(e){ toast(e.message, true); } });
   }
 }
@@ -5703,7 +5708,7 @@ async function renderPayRecon(){
     m.querySelector('#payNoteOk').onclick = async () => { const note = m.querySelector('#payNote').value.trim(); if(note.length < 10){ toast('Write at least 10 characters.', true); return; }
       try{ await Cloud.rest('POST', 'rpc/rf_resolve_payment_review', {p_reference:ref, p_note:note}); closeModal(); toast('Review closed.'); renderPayRecon(); }catch(e){ toast(e.message, true); } }; });
   if($('paySched')) $('paySched').onclick = () => { const sec = randToken(24), ref = (Cloud.cfg.url.match(/https:\/\/([^.]+)\./) || [])[1] || 'YOUR-PROJECT-REF';
-    $('paySchedOut').innerHTML = `<p class="rf-note">This sets up <b>both</b> automatic jobs with one new secret: payment checking every 15 minutes, and service reminders daily at 08:00.</p><p class="rf-note">1. Supabase → Edge Functions → Secrets → set <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code> (replace the old value if there is one).</p><p class="rf-note">2. Database → Extensions: switch on <b>pg_cron</b> and <b>pg_net</b>.</p><p class="rf-note">3. SQL Editor → paste and Run:</p><textarea rows="12" readonly onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
+    $('paySchedOut').innerHTML = `<p class="rf-note">This sets up <b>both</b> automatic jobs with one new secret: payment checking every 15 minutes, and service reminders daily at 08:00.</p><p class="rf-note">1. Supabase → Edge Functions → Secrets → set <b>CRON_SECRET</b> = <code style="word-break:break-all">${esc(sec)}</code> (replace the old value if there is one).</p><p class="rf-note">2. Database → Extensions: switch on <b>pg_cron</b> and <b>pg_net</b>.</p><p class="rf-note">3. SQL Editor → paste and Run:</p><textarea rows="12" readonly data-onclick="this.select()" style="font-family:monospace;font-size:11px">select cron.unschedule(jobid) from cron.job where jobname in ('rf-daily-reminders', 'rf-payment-check');
 select cron.schedule('rf-payment-check', '*/15 * * * *', $cron$
   select net.http_post(url := 'https://${esc(ref)}.supabase.co/functions/v1/reconcile-payments',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '${esc(sec)}'), body := '{"source":"cron"}'::jsonb);
@@ -5820,8 +5825,8 @@ function letterHtml(L, blank){
 }
 function printHtmlDoc(inner, title, a5){
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.', true); return; }
-  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:14mm}body{margin:0;padding:16px}@media print{body{padding:0}.np{display:none}.lh{min-height:268mm}}</style></head><body>${inner}<p class="np" style="text-align:center"><button onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><script>setTimeout(function(){print()},400)<\/script></body></html>`);
-  w.document.close();
+  w.document.write(`<!doctype html><html><head><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>@page{size:A4;margin:14mm}body{margin:0;padding:16px}@media print{body{padding:0}.np{display:none}.lh{min-height:268mm}}</style></head><body>${inner}<p class="np" style="text-align:center"><button data-onclick="print()" style="padding:10px 20px;font-size:15px">Print / Save as PDF</button></p><i data-autoprint></i></body></html>`);
+  w.document.close(); window.rfPop(w);
 }
 async function shareHtmlPdf(inner, filename, text, onNoTool){
   if(typeof html2pdf === 'undefined'){ toast('PDF tool did not load (no internet?) — opening the print view instead; choose "Save as PDF".', true); onNoTool(); return; }
@@ -8043,7 +8048,7 @@ if(FLEET){
   // open on the dashboard (or My Business on the very first run)
   window.addEventListener('load', () => setTimeout(() => { if(!brandSetting()) showTab('sync'); else if(curTab === 'doc') showTab('home'); }, 120));
   // a code in the invite link (?k=RF-…) links the app straight away
-  try{ const k = new URLSearchParams(location.search).get('k'); if(k && /^[A-Za-z0-9-]{6,40}$/.test(k)){ localStorage.setItem(PCODE_KEY, k.toUpperCase()); history.replaceState(null, '', location.pathname); } }catch(e){}
+  codeFromLink();
   // keep shared reminders current (at most every 30 minutes, only if switched on)
   listeners.push(kinds => { if(!Store.setting().fleetShareDue) return; if(!(kinds.includes('*') || kinds.some(k => ['truck', 'fservice', 'ffuel', 'fcheck', 'ftrip', 'tyreevent'].includes(k)))) return;
     const last = Store.setting().fleetShareAt; if(last && Date.now() - new Date(last).getTime() < 30 * 60000) return; clearTimeout(window.__fdT); window.__fdT = setTimeout(() => shareDueNow(false), 3000); });
@@ -8094,7 +8099,7 @@ function bindFleetCompany(){
 }
 if(FLEET){
   myBusinessHtml = fleetCompanyHtml;
-  window.addEventListener('load', () => { document.querySelectorAll('.topbar button').forEach(b => { if(/showTab\('search'\)/.test(b.getAttribute('onclick') || '')) b.style.display = 'none'; }); });
+  window.addEventListener('load', () => { document.querySelectorAll('.topbar button').forEach(b => { if(/showTab\('search'\)/.test(b.getAttribute('data-onclick') || '')) b.style.display = 'none'; }); });
   renderSetup = (orig => function(){ const r = orig.apply(this, arguments); const box = $('rfSetupCards');
     bindFleetCompany();
     document.querySelectorAll('#view-sync .rf-note').forEach(n => { n.innerHTML = n.innerHTML.replace('share the same documents, stock, bookings and money records', 'share the same vehicles, drivers, checks, fuel, trips and costs').replace(/\s*Follow the setup guide[^<]*/, ' Ask Robotik Fix for the database setup files.'); });
@@ -9529,6 +9534,14 @@ async function fcRpc(cfg, fn, body, auth){
   return j;
 }
 /* ---------------- fleet + partner editions ---------------- */
+// 11.12: the screen is drawn again when the server answers; what the person has typed (and where the cursor is) stays
+function keepTyped(draw){
+  const root = $('view-sync'), kept = root ? [...root.querySelectorAll('input[id], textarea[id]')].filter(e => e.type !== 'file' && (e.value !== e.defaultValue || e.checked !== e.defaultChecked)).map(e => [e.id, e.value, e.checked]) : [], at = document.activeElement, id = at && at.id;
+  let pos = null; try{ pos = [at.selectionStart, at.selectionEnd]; }catch(e){}
+  draw();
+  kept.forEach(([i, v, c]) => { const e = $(i); if(!e) return; if(e.type === 'checkbox' || e.type === 'radio') e.checked = c; else e.value = v; });
+  const e = id && $(id); if(e && e !== at && root.contains(e)){ e.focus({preventScroll:true}); try{ if(pos && pos[0] != null) e.setSelectionRange(pos[0], pos[1]); }catch(x){} }
+}
 async function loadFleetCloudCfg(){
   try{ const rows = await hqFetch('rf_public?select=value&key=eq.' + TC.pub); const v = movedCfg(rows && rows[0] && rows[0].value);
     if(v && v.url && v.key){ localStorage.setItem(FC_CFG_KEY, JSON.stringify({url:v.url, key:v.key, at:nowIso()})); return v; }
@@ -9615,13 +9628,30 @@ if(TENANT){
     if(fcOn()){ const t = $('rfLoginToggle'); if(t) t.parentElement.innerHTML = `<span>${TC.newStaff} Your ${TC.unit} admin creates your login (Team → Create user).</span>`;
       const p = $('rfPending'); if(p && pending) p.querySelector('p').innerHTML = `This login is not part of a ${TC.unit}. If you are a staff member, ask your ${TC.unit} admin to create your login. If you own the ${TC.unit}, use <b>Create my ${TC.unit} account</b> with your ${TC.unit} code.`; } };
   if(FLEET){ const _rv4 = renderView; renderView = function(v){ if(v === 'team' && !segState.team && can('admin')) segState.team = 'users'; return _rv4.apply(this, arguments); }; }
-  window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') renderSetup(); }, 400));
+  window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') keepTyped(renderSetup); }, 400));
 }
 /* ---------------- Robotik Fix HQ: Fleet Cloud + Partner Cloud control ---------------- */
-function fcHqCfg(which){ const t = TC_ALL[which || 'fleet']; let c = null; try{ c = JSON.parse(localStorage.getItem(t.cfgKey) || 'null'); }catch(e){} return Object.assign({}, c || {}, {reg:localStorage.getItem(t.regKey) || ''}); }
+/* ---------- 11.12 VAULT: the few real secrets an HQ admin's device must hold (cloud registration keys, licence signing key) are kept
+   encrypted. The key that opens them lives in the browser's own key store and cannot be read out, so a copy of the storage is useless.
+   It does not protect a phone that is handed over unlocked: that is what the sign-out time and the phone's own lock are for. ---------- */
+const VAULT_NAMES = ['rf3_fleet_cloud_reg', 'rf3_partner_cloud_reg', 'rf3_licence_priv'], vaultMem = {};
+const vaultRaw = n => { try{ return localStorage.getItem(n) || ''; }catch(e){ return ''; } };
+const vb64 = u => btoa(Array.from(new Uint8Array(u), c => String.fromCharCode(c)).join('')), vun = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+let vaultKeyP = null;
+function vaultKey(){ return vaultKeyP || (vaultKeyP = new Promise((res, rej) => { const o = indexedDB.open('robotik_vault', 1); o.onupgradeneeded = () => o.result.createObjectStore('k'); o.onerror = () => rej(o.error);
+  o.onsuccess = async () => { const db = o.result, get = () => new Promise((a, b) => { const q = db.transaction('k').objectStore('k').get('main'); q.onsuccess = () => a(q.result); q.onerror = () => b(q.error); });
+    try{ let k = await get(); if(!k){ const n = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+        await new Promise((a, b) => { const t = db.transaction('k', 'readwrite'), st = t.objectStore('k'), q = st.get('main'); q.onsuccess = () => { if(!q.result) st.put(n, 'main'); }; t.oncomplete = a; t.onerror = () => b(t.error); }); k = await get(); } res(k); }catch(e){ rej(e); } }; }).catch(e => { vaultKeyP = null; throw e; })); }
+async function vaultSeal(v){ const k = await vaultKey(), iv = crypto.getRandomValues(new Uint8Array(12)); return 'v1.' + vb64(iv) + '.' + vb64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, k, new TextEncoder().encode(v))); }
+async function vaultOpen(t){ const [, iv, ct] = t.split('.'); return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:vun(iv)}, await vaultKey(), vun(ct))); }
+const vaultGet = n => { if(n in vaultMem) return vaultMem[n]; const t = vaultRaw(n); return /^v1\./.test(t) ? '' : t; };
+async function vaultSet(n, v){ vaultMem[n] = v; let t = v; try{ t = await vaultSeal(v); if(await vaultOpen(t) !== v) t = v; }catch(e){ t = v; } localStorage.setItem(n, t); }   // a very old browser keeps working, without the extra lock
+const vaultReady = (async () => { for(const n of VAULT_NAMES){ const t = vaultRaw(n); if(!t) continue;
+  if(/^v1\./.test(t)){ try{ vaultMem[n] = await vaultOpen(t); }catch(e){ console.warn('vault: ' + n + ' cannot be opened on this device'); } } else await vaultSet(n, t); } })().catch(e => console.warn('vault', e));   // plain ones from before are locked once
+function fcHqCfg(which){ const t = TC_ALL[which || 'fleet']; let c = null; try{ c = JSON.parse(localStorage.getItem(t.cfgKey) || 'null'); }catch(e){} return Object.assign({}, c || {}, {reg:vaultGet(t.regKey)}); }
 async function fcRegister(code, name, active, which){ const c = fcHqCfg(which); if(!c.url || !c.reg) return null; return fcRpc(c, 'fc_register_code', {p_key:c.reg, p_code:code, p_name:name, p_active:active !== false}); }
 async function fleetCloudPanel(box, keys, which){
-  which = which || 'fleet'; const t = TC_ALL[which], c = fcHqCfg(which); let ov = null, err = '';
+  await vaultReady; which = which || 'fleet'; const t = TC_ALL[which], c = fcHqCfg(which); let ov = null, err = '';
   if(c.url && c.reg){ try{ ov = await fcRpc(c, 'fc_overview', {p_key:c.reg}); }catch(e){ err = e.message; } }
   const reg = new Map((ov || []).map(x => [x.code, x])), U = t.unit, id = which === 'fleet' ? 'fc' : 'pc';
   const div = document.createElement('div'); div.className = 'card'; div.id = id + 'Panel';
@@ -9630,19 +9660,19 @@ async function fleetCloudPanel(box, keys, which){
     <details${c.url && c.reg && !err ? '' : ' open'}><summary>${t.short} settings</summary>
       <div class="field"><label for="${id}U">Project URL</label><input id="${id}U" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co"></div>
       <div class="field"><label for="${id}K">Publishable key</label><input id="${id}K" value="${esc(c.key || '')}" placeholder="sb_publishable_…"></div>
-      <div class="field"><label for="${id}R">Registration key (shown at the end of the setup SQL)</label><input id="${id}R" value="${esc(c.reg || '')}" placeholder="RFC-…"></div>
+      <div class="field"><label for="${id}R">Registration key (shown at the end of the setup SQL)</label><input id="${id}R" type="password" autocomplete="off" value="" placeholder="${c.reg ? 'Saved. Leave empty to keep it' : 'RFC-…'}"></div>
       <button class="rf-btn green need-admin" id="${id}Save">Save &amp; register all ${U} codes</button></details>
     ${ov ? `<h3 class="fl-h3">${t.Unit}s in the Cloud</h3>${keys.map(k => { const x = reg.get(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${!x ? 'amber' : x.registered ? 'green' : ''}">${!x ? 'not activated' : x.registered ? 'in use' : 'waiting for owner'}</span></div>${x && x.registered ? `<div class="m">${x.users} user(s) · ${N(x[t.countKey])} ${t.count} · last activity ${x.last ? esc(new Date(x.last).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) : '—'}</div>` : ''}</div>`; }).join('') || `<p class="rf-note">No ${U} codes yet.</p>`}` : ''}`;
   box.prepend(div); try{ applyRoleClass(); }catch(e){}
   $(id + 'Save').onclick = async () => {
-    const url = $(id + 'U').value.trim().replace(/\/+$/, ''), key = $(id + 'K').value.trim(), regk = $(id + 'R').value.trim();
+    const url = $(id + 'U').value.trim().replace(/\/+$/, ''), key = $(id + 'K').value.trim(), regk = $(id + 'R').value.trim() || fcHqCfg(which).reg;
     if(!/^https:\/\/.+/.test(url) || key.length < 20){ toast('Enter the Project URL and publishable key.', true); return; }
     if(/^sb_secret_|service_role/.test(key)){ toast('That is the SECRET key — never put it in the app. Use the publishable key.', true); return; }
     if(!/^RFC-[0-9A-F]{24}$/i.test(regk)){ toast('Enter the registration key shown at the end of the setup SQL (RFC-…).', true); return; }
     const other = fcHqCfg(which === 'fleet' ? 'partner' : 'fleet');
     if(other.url && other.url === url){ toast('That is the ' + TC_ALL[which === 'fleet' ? 'partner' : 'fleet'].short + ' project. The ' + t.short + ' needs its own project.', true); return; }
     try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast(t.short + ' not reachable or key wrong: ' + e.message, true); return; }
-    localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); localStorage.setItem(t.regKey, regk);
+    localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); await vaultSet(t.regKey, regk);
     try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:t.pub, value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to the apps: ' + e.message, true); }
     let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
     let n = 0; for(const k of fresh){ try{ await fcRegister(k.code, k.garage, k.active, which); n++; }catch(e){ console.warn('register ' + k.code + ': ' + e.message); } }
@@ -10404,7 +10434,7 @@ if(DIV_ON){
     const docs = s.docs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 200);
     return `<div class="card" style="border-top:4px solid ${x.col}"><h2>${x.icon} ${esc(x.name)} — records</h2>${docs.map(d => `<div class="rf-row"><div class="t"><span>${esc(d.docNo || '')} · ${esc(d.type || '')} · ${esc(d.custName || '')}</span><span>${N(d.grand) ? money(d.grand) : ''}</span></div>
       <div class="m">${esc(fmtDate(d.date))}${d.vehReg ? ' · ' + esc(d.vehReg) : ''}${divOf(d.division) && !d.divisionAuto ? '' : ' · <i>automatic</i>'}</div>
-      <div class="acts"><select data-dvch="${esc(d.id)}" aria-label="Division for ${esc(d.docNo || '')}">${DIVISIONS.map(o => `<option value="${o.k}"${o.k === x.k ? ' selected' : ''}>${o.icon} ${esc(o.short)}</option>`).join('')}</select>${String(d.id).startsWith('sal_') ? '' : `<button class="rf-btn grey" onclick="loadDoc('${esc(d.id)}')">Open</button>`}</div></div>`).join('') || '<div class="rf-empty">No records in this period.</div>'}</div>`;
+      <div class="acts"><select data-dvch="${esc(d.id)}" aria-label="Division for ${esc(d.docNo || '')}">${DIVISIONS.map(o => `<option value="${o.k}"${o.k === x.k ? ' selected' : ''}>${o.icon} ${esc(o.short)}</option>`).join('')}</select>${String(d.id).startsWith('sal_') ? '' : `<button class="rf-btn grey" data-onclick="loadDoc('${esc(d.id)}')">Open</button>`}</div></div>`).join('') || '<div class="rf-empty">No records in this period.</div>'}</div>`;
   }
   function saveDocDivision(d, k, auto){
     const doc = Object.assign({}, d, {division:k, divisionAuto:!!auto});
@@ -11292,6 +11322,9 @@ async function encryptBackup(pass, withMedia){
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data)), b64 = u => btoa(Array.from(u, c => String.fromCharCode(c)).join(''));
   return JSON.stringify({app:'Robotik Fleet Manager', format:'rfbak-1', created:nowIso(), kdf:'PBKDF2-SHA256-200000', cipher:'AES-256-GCM', salt:b64(salt), iv:b64(iv), data:b64(ct)});
 }
+const passKey = async (pass, salt, use) => crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:600000, hash:'SHA-256'}, await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']), {name:'AES-GCM', length:256}, false, [use]);
+async function passSeal(obj, pass){ const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); return JSON.stringify({app:'Robotik', format:'rfkey-1', created:nowIso(), salt:vb64(salt), iv:vb64(iv), data:vb64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await passKey(pass, salt, 'encrypt'), new TextEncoder().encode(JSON.stringify(obj))))}); }
+async function passOpen(x, pass){ try{ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:vun(x.iv)}, await passKey(pass, vun(x.salt), 'decrypt'), vun(x.data)))); }catch(e){ throw new Error('Wrong password, or the file was changed.'); } }
 async function decryptBackup(text, pass){
   const j = JSON.parse(text); if(j.format !== 'rfbak-1') throw new Error('Not a Robotik encrypted backup file.');
   const u = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -11942,7 +11975,7 @@ const API_TEMPLATES = [{label:'Fuel card company (recommended for Fuel Connect)'
   {label:'Choose permissions myself', scopes:[], fuel:true}];
 async function webhookDeliveries(id){
   let L = []; try{ L = await Cloud.rest('POST', 'rpc/fc_webhook_deliveries', {p_hook:id, p_limit:50}); }catch(e){ toast(e.message, true); return; }
-  modal(`<h2 style="margin-top:0">Webhook deliveries</h2><div style="max-height:60vh;overflow:auto">${L.map(m => `<div class="rf-row"><div class="t"><span>#${m.id} · ${esc(m.event || '')}</span><span><b>${esc(m.status)}</b>${m.code ? ' ' + m.code : ''}</span></div><div class="m">${esc(new Date(m.at).toLocaleString('en-GB'))} · ${m.attempts} attempt(s)${m.next_at && m.status === 'retry' ? ' · next try ' + esc(new Date(m.next_at).toLocaleTimeString('en-GB')) : ''}${m.error ? '<br>' + esc(m.error) : ''}</div>${['failed', 'retry', 'skipped'].includes(m.status) ? `<div class="acts"><button class="rf-btn grey sm" data-whr="${m.id}">Send again</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing sent yet.</p>'}</div><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h2 style="margin-top:0">Webhook deliveries</h2><div style="max-height:60vh;overflow:auto">${L.map(m => `<div class="rf-row"><div class="t"><span>#${m.id} · ${esc(m.event || '')}</span><span><b>${esc(m.status)}</b>${m.code ? ' ' + m.code : ''}</span></div><div class="m">${esc(new Date(m.at).toLocaleString('en-GB'))} · ${m.attempts} attempt(s)${m.next_at && m.status === 'retry' ? ' · next try ' + esc(new Date(m.next_at).toLocaleTimeString('en-GB')) : ''}${m.error ? '<br>' + esc(m.error) : ''}</div>${['failed', 'retry', 'skipped'].includes(m.status) ? `<div class="acts"><button class="rf-btn grey sm" data-whr="${m.id}">Send again</button></div>` : ''}</div>`).join('') || '<p class="rf-note">Nothing sent yet.</p>'}</div><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
   document.querySelectorAll('[data-whr]').forEach(b => b.onclick = async () => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_redeliver', {p_msg:Number(b.dataset.whr)}); toast('Queued again.'); webhookDeliveries(id); }catch(e){ toast(e.message, true); } });
 }
 function integrationsCardHtml(){
@@ -11981,7 +12014,7 @@ async function loadIntegrations(){
       if(!sc.length){ toast('Tick at least one permission.', true); return; }
       if(sc.some(s => /^records:/.test(s)) && sc.some(s => /^fuel:/.test(s)) && !(await askConfirm('This key can read or write whole records AND fuel transactions. A fuel card company should not get whole-record access. Continue?'))) return;
       try{ const r = await Cloud.rest('POST', 'rpc/fc_api_key_new', {p_name:$('apN').value.trim() || 'API key', p_scopes:sc, p_provider:$('apP').value.trim() || null, p_rate:N($('apR').value) || 60, p_days:N($('apD').value) || null});
-      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" onclick="this.select()"><p class="rf-note">Permissions: ${esc((r.scopes || []).join(', '))}${r.provider ? ' · tied to ' + esc(r.provider) : ''}</p><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
+      modal(`<h2 style="margin-top:0">API key created</h2><p>Copy it now — it is shown only once. Keep it secret like a password.</p><input readonly value="${esc(r.key)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><p class="rf-note">Permissions: ${esc((r.scopes || []).join(', '))}${r.provider ? ' · tied to ' + esc(r.provider) : ''}</p><div class="rf-tools"><button class="rf-btn green" data-onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('input').value);toast('Copied.')">Copy</button><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
     bind(ab, '[data-apr]', 'click', async el => { if(!(await askConfirm('Revoke this API key? Systems using it stop working at once.'))) return; try{ await Cloud.rest('POST', 'rpc/fc_api_key_revoke', {p_id:Number(el.dataset.apr)}); loadIntegrations(); }catch(e){ toast(e.message, true); } }); }
   catch(e){ ab.innerHTML = '<p class="rf-note">' + esc(need(e)) + '</p>'; }
   try{ const W = await Cloud.rest('POST', 'rpc/fc_webhooks_list', {}), kinds = [['*', 'Everything'], ['ffuel', 'Fuel'], ['ftrip', 'Trips'], ['fservice', 'Services'], ['fcost', 'Costs'], ['fcheck', 'Inspections'], ['fincident', 'Incidents'], ['freq', 'Repair requests'], ['fbook', 'Bookings'], ['truck', 'Vehicles']];
@@ -11991,7 +12024,7 @@ async function loadIntegrations(){
       `<p class="rf-note">Failed deliveries are retried automatically after 1, 2, 4, 8… minutes (8 tries over about 4 hours). Each delivery carries <code>X-Robotik-Delivery</code> so your system can ignore repeats.</p>
       <div class="field"><input id="whU" placeholder="https://your-system.com/robotik-webhook"></div><div style="display:flex;flex-wrap:wrap;gap:8px">${kinds.map(([k, l]) => `<label class="chk"><input type="checkbox" data-whk="${k}"${k === '*' ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div><div class="rf-tools"><button class="rf-btn" id="whAdd">＋ Add webhook</button></div>`;
     $('whAdd').onclick = async () => { const ks = [...document.querySelectorAll('[data-whk]:checked')].map(i => i.dataset.whk); try{ const r = await Cloud.rest('POST', 'rpc/fc_webhook_set', {p_url:$('whU').value.trim(), p_kinds:ks.includes('*') || !ks.length ? ['*'] : ks});
-      modal(`<h2 style="margin-top:0">Webhook added</h2><p>Signing secret (shown only once) — your system checks <code>X-Robotik-Signature: sha256=HMAC(body, secret)</code>:</p><input readonly value="${esc(r.secret)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
+      modal(`<h2 style="margin-top:0">Webhook added</h2><p>Signing secret (shown only once) — your system checks <code>X-Robotik-Signature: sha256=HMAC(body, secret)</code>:</p><input readonly value="${esc(r.secret)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); loadIntegrations(); }catch(e){ toast(e.message, true); } };
     bind(wb, '[data-whd]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_delete', {p_id:Number(el.dataset.whd)}); loadIntegrations(); }catch(e){ toast(e.message, true); } });
     bind(wb, '[data-wht]', 'click', async el => { try{ await Cloud.rest('POST', 'rpc/fc_webhook_test', {p_hook:Number(el.dataset.wht)}); toast('Test message queued — it is sent within a minute.'); setTimeout(loadIntegrations, 2000); }catch(e){ toast(e.message, true); } });
     bind(wb, '[data-whl]', 'click', el => webhookDeliveries(Number(el.dataset.whl))); }
@@ -12036,7 +12069,7 @@ async function offsiteWire(c){
     catch(e){ toast(/fc_snapshots_export|function/i.test(e.message) ? 'Run fleet-cloud-9.2.sql in the Fleet Cloud first.' : e.message, true); } };
   $('osKey').onclick = async () => { if(!(await askConfirm('Show the key that opens every snapshot? Anyone with the key AND a snapshot file can read all companies\' records. Make sure nobody is watching your screen.'))) return;
     try{ const r = await fcRpc(c, 'fc_backup_key_export', {p_key:c.reg});
-      modal(`<h2 style="margin-top:0">🔑 Fleet Cloud backup key</h2><p class="rf-note">${esc(r.note)}</p><input readonly value="${esc(r.backup_key)}" style="width:100%;font-family:monospace" onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); }
+      modal(`<h2 style="margin-top:0">🔑 Fleet Cloud backup key</h2><p class="rf-note">${esc(r.note)}</p><input readonly value="${esc(r.backup_key)}" style="width:100%;font-family:monospace" data-onclick="this.select()"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`); }
     catch(e){ toast(e.message, true); } };
   $('osImp').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
     let j; try{ j = JSON.parse(await f.text()); }catch(x){ toast('Not a Robotik off-site backup file.', true); return; }
@@ -12298,7 +12331,7 @@ async function fcSandboxWire(){
   $('fcSbxNew').onclick = async () => { const name = await promptText('Fuel card company name (as it will appear on its transactions)', ''); if(!name || !name.trim()) return;
     try{ const r = await fcRpc(c, 'fc_sandbox_new', {p_key:c.reg, p_partner:name.trim()});
       const info = 'WakaFuel by Robotik — sandbox for ' + r.provider + '\nFleet Cloud address: ' + c.url + '\nPublishable (anon) key: ' + (c.key || '') + '\nTest API key: ' + r.key + '\nExpires: ' + localDay(r.expires_at) + '\nTest vehicles: ' + r.vehicles.map(v => v.registration + ' (card ' + v.card_masked + ')').join(', ') + '\nDeveloper guide: ' + new URL(fcPortalUrl(), location.href).href;
-      modal(`<h2 style="margin-top:0">🧪 Sandbox created</h2><p class="rf-note">Send these details to ${esc(r.provider)}'s developers. The test key is shown only once. It works only on the sandbox company — never on real customers.</p><textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:12px">${esc(info)}</textarea><div class="rf-tools"><button class="rf-btn green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('textarea').value);toast('Copied.')">Copy</button><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`);
+      modal(`<h2 style="margin-top:0">🧪 Sandbox created</h2><p class="rf-note">Send these details to ${esc(r.provider)}'s developers. The test key is shown only once. It works only on the sandbox company — never on real customers.</p><textarea readonly style="width:100%;height:190px;font-family:monospace;font-size:12px">${esc(info)}</textarea><div class="rf-tools"><button class="rf-btn green" data-onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.box').querySelector('textarea').value);toast('Copied.')">Copy</button><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Done</button></div>`);
       fcSandboxWire(); }catch(e){ toast(e.message, true); } };
 }
 if(EDITION === 'robotik'){
@@ -12452,7 +12485,7 @@ function viewInvoice(id){
   modal(`<h2 style="margin-top:0">📄 ${esc(fvShort(fv(s.vehicleId)))} · ${esc(s.vendor || '')} · ${money(s.cost || s.amount)}</h2>
     ${inv.length ? '<h3 class="fl-h3">' + (s.photos ? 'Quotation' : 'Invoice') + (s.ref ? ' ' + esc(s.ref) : '') + '</h3>' + inv.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
     ${qp.length ? '<h3 class="fl-h3">Quotation' + (q.ref ? ' ' + esc(q.ref) : '') + ' — ' + money(q.amount) + '</h3>' + qp.map(p => `<img src="${esc(p.src)}" alt="" style="width:100%;margin-bottom:8px;border:1px solid #ddd">`).join('') : ''}
-    <div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+    <div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 
 /* ---------- snap an invoice or a quotation ---------- */
@@ -12884,7 +12917,7 @@ function editSpec(vid){
 }
 function showComponentLife(vid){
   const t = fv(vid), L = t ? componentLife(t) : [];
-  modal(`<h2 style="margin-top:0">Component life — ${esc(fvShort(t))}</h2>${L.length ? `<table class="rf-table"><tr><th>Part</th><th>Fitted</th><th class="n">Used</th><th>State</th></tr>${L.map(c => `<tr><td>${esc(c.p.name)}</td><td>${esc(fmtDate(c.last.date))}<br><span class="rf-note">${esc(c.last.vendor || '')}</span></td><td class="n">${c.kmUsed != null ? nf(c.kmUsed) + ' km<br>' : ''}${nf(c.moUsed, 1)} mo</td><td>${c.state === 'due' ? '🔴 due' : c.state === 'soon' ? '🟠 soon' : '🟢 ' + Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : '<p class="rf-note">No itemised invoices with catalogue parts for this vehicle yet.</p>'}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
+  modal(`<h2 style="margin-top:0">Component life — ${esc(fvShort(t))}</h2>${L.length ? `<table class="rf-table"><tr><th>Part</th><th>Fitted</th><th class="n">Used</th><th>State</th></tr>${L.map(c => `<tr><td>${esc(c.p.name)}</td><td>${esc(fmtDate(c.last.date))}<br><span class="rf-note">${esc(c.last.vendor || '')}</span></td><td class="n">${c.kmUsed != null ? nf(c.kmUsed) + ' km<br>' : ''}${nf(c.moUsed, 1)} mo</td><td>${c.state === 'due' ? '🔴 due' : c.state === 'soon' ? '🟠 soon' : '🟢 ' + Math.round(c.pct * 100) + '%'}</td></tr>`).join('')}</table>` : '<p class="rf-note">No itemised invoices with catalogue parts for this vehicle yet.</p>'}<div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`);
 }
 
 /* ---------- monthly technical audit report for one vehicle ---------- */
@@ -13045,7 +13078,7 @@ if(FLEET){
     const b = document.createElement('button'); b.className = 'rf-btn grey'; b.id = 'secDrill'; b.textContent = '🧯 Full recovery drill'; btn.after(b);
     b.onclick = async () => { if(!(await askConfirm('Restore the newest backup into a scratch area, compare every record and check every photo? Your live data is not touched. It can take a minute for a large fleet.'))) return;
       b.disabled = true; toast('Running the recovery drill…');
-      try{ const r = await Cloud.rest('POST', 'rpc/fc_recovery_drill_now', {}); if(r.queued){ toast(r.detail); b.disabled = false; return; } modal(`<h2 style="margin-top:0">${r.ok ? '✅ Recovery drill passed' : '⛔ Recovery drill found problems'}</h2><p>${esc(r.detail || '')}</p>${r.kinds ? '<p class="rf-note">' + Object.entries(r.kinds).map(([k, n]) => esc(k) + ' ' + nf(n)).join(' · ') + '</p>' : ''}<div class="rf-tools"><button class="rf-btn grey" onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); loadRecovery(); }
+      try{ const r = await Cloud.rest('POST', 'rpc/fc_recovery_drill_now', {}); if(r.queued){ toast(r.detail); b.disabled = false; return; } modal(`<h2 style="margin-top:0">${r.ok ? '✅ Recovery drill passed' : '⛔ Recovery drill found problems'}</h2><p>${esc(r.detail || '')}</p>${r.kinds ? '<p class="rf-note">' + Object.entries(r.kinds).map(([k, n]) => esc(k) + ' ' + nf(n)).join(' · ') + '</p>' : ''}<div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); loadRecovery(); }
       catch(e){ toast(/fc_recovery_drill|function/i.test(e.message) ? 'Run the Fleet Cloud update 9.3 first.' : e.message, true); }
       b.disabled = false; };
     const p = $('secTests') && $('secTests').previousElementSibling; if(p && p.classList.contains('rf-note') && !/monthly/.test(p.textContent)) p.textContent += ' On the 1st of each month a full drill restores every record into a scratch area and checks every photo.';
@@ -14211,12 +14244,13 @@ async function hqPublish(){
     hqCatSave(Object.assign(c, {published:r.version, publishedAt:nowIso()})); toast('Published — version ' + r.version + '. Customers see it at once; prices apply to new subscriptions and renewals.'); renderView(curTab); }
   catch(e){ toast('Not published: ' + e.message, true); }
 }
-async function hqSigningKey(){ const j = lsGet(PRIV_KEY, null); if(!j) return null; return crypto.subtle.importKey('jwk', j, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']); }
+const hqPriv = () => { try{ return JSON.parse(vaultGet(PRIV_KEY) || 'null'); }catch(e){ return null; } };
+async function hqSigningKey(){ await vaultReady; const j = hqPriv(); if(!j) return null; return crypto.subtle.importKey('jwk', j, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']); }
 async function hqMakeKeys(){
-  if(lsGet(PRIV_KEY, null) && !(await askConfirm('A signing key already exists. Making a new one makes every offline licence code issued so far stop working. Continue?'))) return;
+  await vaultReady; if((hqPriv() || vaultRaw(PRIV_KEY)) && !(await askConfirm('A signing key already exists. Making a new one makes every offline licence code issued so far stop working. Continue?'))) return;
   const kp = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign', 'verify']);
   const priv = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
-  lsSet(PRIV_KEY, priv);
+  await vaultSet(PRIV_KEY, JSON.stringify(priv));
   try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'licence_pub', value:{kty:pub.kty, crv:pub.crv, x:pub.x, y:pub.y}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); toast('Signing key made and the public part published. Export a backup now.'); }
   catch(e){ toast('Key made, but the public part could not be published (' + e.message + '). Sign in to the HQ database and press again.', true); }
   renderView(curTab);
@@ -14261,8 +14295,8 @@ async function renderPlansHq(){
       <div class="rf-tools"><button class="rf-btn grey sm" data-rq="${r.id}" data-st="invoiced">Payment link sent</button><button class="rf-btn green sm" data-rq="${r.id}" data-st="done" data-code="${esc(r.code)}" data-org="${esc(r.name || '')}">Paid → grant</button><button class="rf-btn grey sm" data-rq="${r.id}" data-st="declined">Decline</button></div></div>`).join('') || '<p class="rf-note">No requests.</p>'}
       <p class="rf-note">Send the Paystack link from Money → Online payments (an invoice for the plan), then press “Paid → grant”.</p>`;
   } else {
-    const have = !!lsGet(PRIV_KEY, null), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
-    h = `<p class="rf-note">For customers who use Fleet Manager on one phone without the Fleet Cloud. The signing key stays on this device — export a backup and keep it safe (anyone with it can make licence codes).</p>
+    const have = !!hqPriv(), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
+    h = `<p class="rf-note">For customers who use Fleet Manager on one phone without the Fleet Cloud. The signing key stays on this device, locked. Export a backup, protected with a password, and keep it safe (anyone with the file and its password can make licence codes).</p>
       <div class="rf-tools">${have ? '<button class="rf-btn green" id="hqIssue">Make a licence code</button><button class="rf-btn grey" id="hqExp">Export signing key (backup)</button>' : ''}<button class="rf-btn grey" id="hqKeys">${have ? 'Replace signing key' : 'Make signing key'}</button><button class="rf-btn grey" id="hqImp">Import signing key</button></div>
       <h3 class="fl-h3">Codes issued here</h3>${log.map(x => `<div class="m">${esc(fmtDate(localDay(x.at)))} · ${esc(x.org)} (${esc(x.code)}) · ${esc(x.features.map(f => LIC_FEATURES[f] || f).join(', '))} · until ${esc(fmtDate(x.until))}</div>`).join('') || '<p class="rf-note">None yet.</p>'}`;
   }
@@ -14287,8 +14321,11 @@ async function renderPlansHq(){
     try{ await fcRpc(fc, 'fc_sub_request_status', {p_key:fc.reg, p_id:N(el.dataset.rq), p_status:st, p_note:note || ''}); }catch(e){ return toast(e.message, true); }
     if(st === 'done') grant(el.dataset.code, el.dataset.org); else renderView(curTab); });
   on('hqKeys', hqMakeKeys); on('hqIssue', hqIssueCode);
-  on('hqExp', () => { const j = lsGet(PRIV_KEY, null); if(!j) return; const blob = new Blob([JSON.stringify({robotikLicenceKey:j})], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-KEEP-SECRET.json'; a.click(); });
-  on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const j = JSON.parse(await f.files[0].text()).robotikLicenceKey; if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); lsSet(PRIV_KEY, j); toast('Signing key imported.'); renderView(curTab); }catch(e){ toast(e.message, true); } }; f.click(); });
+  on('hqExp', () => { const j = hqPriv(); if(!j) return; formModal('Export signing key', [{k:'a', label:'Choose a password for this file (at least 10 characters)', type:'password', req:true}, {k:'b', label:'Type it again', type:'password', req:true}], {}, async v => {
+    if(String(v.a).length < 10) throw new Error('Use at least 10 characters.'); if(v.a !== v.b) throw new Error('The two passwords are not the same.');
+    const blob = new Blob([await passSeal(j, v.a)], {type:'application/json'}), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-LOCKED.json'; a.click(); toast('Saved. Without the password this file cannot be opened, so write the password down.'); }); });
+  on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const x = JSON.parse(await f.files[0].text()), put = async j => { if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); await vaultSet(PRIV_KEY, JSON.stringify(j)); toast('Signing key imported.'); renderView(curTab); };
+    if(x.format === 'rfkey-1') formModal('Import signing key', [{k:'a', label:'Password of this file', type:'password', req:true}], {}, async v => put(await passOpen(x, v.a))); else await put(x.robotikLicenceKey); }catch(e){ toast(e.message, true); } }; f.click(); });
 }
 
 if(EDITION === 'robotik'){
@@ -17033,7 +17070,7 @@ bindCustUpdates = function(box, root, rd, q){
     try{
       const L = await plMake(root), txt = plMsg(rd, L.url, L.expires);
       if(viaWa){ const url = 'https://wa.me/' + (waPhone(rd.custPhone) || '') + '?text=' + encodeURIComponent(txt); if(w) w.location = url; else location.href = url; }
-      else await (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject(new Error('copy'))).then(() => toast('Private tracking link copied.'), () => { modal(`<h3>Tracking link</h3><textarea rows="5" style="width:100%">${esc(txt)}</textarea><div class="btns"><button onclick="closeModal()">Close</button></div>`); });
+      else await (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject(new Error('copy'))).then(() => toast('Private tracking link copied.'), () => { modal(`<h3>Tracking link</h3><textarea rows="5" style="width:100%">${esc(txt)}</textarea><div class="btns"><button data-onclick="closeModal()">Close</button></div>`); });
       plDraw(box, root);
     }catch(e){
       if(w) w.close();
@@ -17334,7 +17371,7 @@ if(SME){
       const no = ($('docNo') || {}).value || ''; if(on && no !== lastNo){ lastNo = no; smeVoiceUi(); } }, 500);
   }
   window.smeVoiceBar = smeVoiceBar;
-  /* ---------- v11.10 trades: Panel Beater, Spray Painter, Auto Electrician, Vulcaniser (beside the general Mechanic) ----------
+  /* ---------- v11.10 trades: Panel Beater, Spray Painter, Auto Electrician, AC Repair (v11.11), Vulcaniser (beside the general Mechanic) ----------
      Kept on the phone with the job, like every other SME job detail. A trade adds one section to the Lite job card: a few details of
      that trade, and ready-made work and materials to tap in. It follows the job through quotation, receipt, WhatsApp and PDF. */
   const WHEELS = ['Front left', 'Front right', 'Back left', 'Back right', 'Inner', 'Outer', 'Spare'];
@@ -17356,6 +17393,11 @@ if(SME){
       work:['Fault finding', 'Wiring repair', 'Alternator repair', 'Starter (kick) repair', 'Battery charging', 'Light repair', 'Power window repair', 'Central lock / alarm repair', 'Computer scan'],
       parts:['Battery', 'Alternator', 'Starter (kick)', 'Bulb', 'Fuse', 'Relay', 'Switch', 'Sensor', 'Wire and terminals', 'Battery terminals'],
       note:'Keep battery terminals clean and tight. If a warning light comes back on, bring the vehicle back early.'},
+    ac:{ic:'❄️', name:'AC Repair', start:'QUOTATION', pick:['Not cooling', 'Cooling is weak', 'Cools, then stops', 'Blower not working', 'Noise', 'Bad smell', 'Water inside the car', 'Gas leaking'], pickName:['Problem', 'Wetin dey do the AC'], out:'Problem',
+      fields:[['gas', 'Type of gas', ['R134a', 'R1234yf', 'R12 (old cars)', 'Not known']], ['low', 'Low side gauge (psi)', 'number', 'Blue gauge, engine running, AC on'], ['high', 'High side gauge (psi)', 'number', 'Red gauge, engine running, AC on'], ['vent', 'Air from the vent (°C)', 'number', 'e.g. 8'], ['filled', 'Gas filled (grams)', 'number', 'See the sticker under the bonnet'], ['leak', 'Leak found at', 'text', 'e.g. condenser, hose joint']],
+      work:['AC gas refill', 'Leak test', 'Vacuum the system', 'Compressor repair', 'Compressor replacement', 'Condenser cleaning', 'Evaporator cleaning', 'Hose or pipe repair', 'Blower repair', 'AC electrical repair', 'Full AC service'],
+      parts:['AC gas', 'Compressor oil', 'Compressor', 'Compressor belt', 'Condenser', 'Evaporator', 'Expansion valve', 'Filter drier', 'Cabin filter', 'AC hose', 'O-rings', 'Blower motor', 'AC relay'],
+      note:'If the cooling gets weak again, there may be a leak. Bring the vehicle back to find it, not only to add gas.'},
     vulc:{ic:'🛞', name:'Vulcaniser', start:'INVOICE', pick:WHEELS, pickName:['Which tyre', 'Which tyre'], out:'Tyre',
       fields:[['size', 'Tyre size', 'text', 'e.g. 205/55R16'], ['kind', 'Tyre type', ['Tubeless', 'With tube']], ['psi', 'Pressure set (psi)', 'number', 'e.g. 35'], ['dot', 'Tyre date: last 4 numbers of the DOT', 'text', 'e.g. 2321']],
       work:['Puncture patch', 'Tubeless plug', 'Tube patch', 'Pump tyre', 'Tyre fitting', 'Wheel balancing', 'Valve change', 'Tyre rotation', 'Truck tyre removal and fitting'],
@@ -17381,6 +17423,8 @@ if(SME){
   const battHint = f => { const m = f.volt === '24 volts' ? 2 : 1, r = N(f.rest) / m, c = N(f.charge) / m, o = [];
     if(r) o.push(r >= 12.4 ? 'Battery charge looks good.' : r >= 12 ? 'Battery is low: charge it, then test again.' : 'Battery is flat or weak: charge it, then test again.');
     if(c) o.push(c < 13.2 ? 'Not charging well: check the alternator, belt and wires.' : c > 15 ? 'Charging too high: check the alternator regulator.' : 'Charging looks normal.'); return o.join(' '); };
+  /* safety only: what the gauges mean is left to CoolKampe, which has the figures for each gas and weather */
+  const gasHint = f => f.gas === 'R1234yf' ? 'R1234yf can catch fire: no flame or spark near it, and work in open air. Never mix it with another gas.' : f.gas === 'Not known' ? 'Check the sticker under the bonnet before you add any gas. Never mix two types of gas.' : f.gas ? 'Never mix two types of gas. Wear eye and hand protection: the gas can freeze the skin.' : '';
   const tyreHint = f => { const a = /^\d{4}$/.test(String(f.dot || '').trim()) ? dotAge(f.dot) : null; return a == null ? '' : a >= 6 ? 'This tyre is ' + Math.floor(a) + ' years old. Advise the customer to change it.' : a >= 5 ? 'This tyre is ' + Math.floor(a) + ' years old. Check it well for cracks.' : 'This tyre is ' + (a < 1 ? 'less than 1 year' : Math.floor(a) + (Math.floor(a) === 1 ? ' year' : ' years')) + ' old.'; };
   function tradeLines(t){ const T = SME_TRADES[(t || {}).k]; if(!T || !T.fields) return []; const f = t.f || {}; const o = [];
     if((t.pick || []).length) o.push([T.out, t.pick.join(', ')]); T.fields.forEach(([k, l]) => { if(String(f[k] || '').trim() && !(k === 'volt' && !f.rest && !f.charge)) o.push([l.replace(/:.*$/, ''), String(f[k]).trim()]); }); return o; }
@@ -17397,7 +17441,7 @@ if(SME){
   function paintChips(){ const box = $('smeTradeCard'); if(!box) return;
     box.querySelectorAll('[data-tline]').forEach(b => { const n = chipCount(b.dataset.tline, b.dataset.d); b.classList.toggle('on', n > 0); b.setAttribute('aria-pressed', n > 0); b.textContent = (n > 0 ? '✓ ' : '') + b.dataset.d + (n > 1 ? ' ×' + n : ''); });
     const out = $('smeTradeOut'), L = tradeLines(trade); if(out) out.innerHTML = L.length ? '<h2>' + esc(SME_TRADES[trade.k].name.toUpperCase()) + ' DETAILS</h2>' + L.map(([l, v]) => '<div style="font-size:12px;margin:3px 0"><b>' + esc(l) + ':</b> ' + esc(v) + '</div>').join('') : '';
-    const h = $('smeTradeHint'); if(h) h.textContent = trade.k === 'elec' ? battHint(trade.f) : trade.k === 'vulc' ? tyreHint(trade.f) : ''; }
+    const h = $('smeTradeHint'); if(h) h.textContent = trade.k === 'elec' ? battHint(trade.f) : trade.k === 'ac' ? gasHint(trade.f) : trade.k === 'vulc' ? tyreHint(trade.f) : ''; }
   function tradeCard(){
     const veh = $('vehReg') && $('vehReg').closest('.card'), row = document.querySelector('.doctype-row'); if(!veh || !row) return;
     if(!$('smeTradeBox')){ row.insertAdjacentHTML('beforebegin', '<div class="field no-print" id="smeTradeBox"></div>'); veh.insertAdjacentHTML('afterend', '<div class="card no-print" id="smeTradeCard"></div><div class="card" id="smeTradeOut"></div>'); }
@@ -17409,7 +17453,8 @@ if(SME){
     box.innerHTML = `<h2 class="red">${esc(T.ic + ' ' + T.name.toUpperCase())}</h2><div class="sme-h" id="smePickH">${esc(T.pickName[pcm ? 1 : 0])}</div><div role="group" aria-labelledby="smePickH">` +
       chips(T.pick, p => `<button type="button" class="sme-chip${trade.pick.includes(p) ? ' on' : ''}" data-tpick="${esc(p)}" aria-pressed="${trade.pick.includes(p)}">${esc(p)}</button>`) + '</div>' +
       T.fields.map(([k, l, ty, ph]) => `<div class="field"><label for="smeF_${k}">${esc(l)}</label>${Array.isArray(ty) ? `<select id="smeF_${k}" data-tf="${k}"><option value="">--</option>${ty.map(o => `<option${o === trade.f[k] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input id="smeF_${k}" data-tf="${k}" type="${ty}"${ty === 'number' ? ' step="0.1" min="0" inputmode="decimal"' : ''} autocomplete="off" value="${esc(trade.f[k] || '')}" placeholder="${esc(ph || '')}">`}</div>`).join('') +
-      (['elec', 'vulc'].includes(trade.k) ? '<p class="sme-hint" id="smeTradeHint" role="status"></p>' : '') +
+      (['elec', 'ac', 'vulc'].includes(trade.k) ? '<p class="sme-hint" id="smeTradeHint" role="status"></p>' : '') +
+      (trade.k === 'ac' ? '<p style="margin:0 0 14px"><a href="../ac/index.html" target="_blank" rel="noopener" id="smeCool" style="display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#1b4fae">' + esc(pcm ? 'Check wetin the gauges dey talk for CoolKampe' : 'Check what the gauges mean in CoolKampe') + ' ↗</a></p>' : '') +
       [['labour', 'work'], ['parts', 'parts']].map(([w, k]) => `<div class="sme-h" id="smeH_${w}">${esc(tx(k))}</div><div role="group" aria-labelledby="smeH_${w}">` + chips(T[k], d => `<button type="button" class="sme-chip" data-tline="${w}" data-d="${esc(d)}">${esc(d)}</button>`) + '</div>').join('') + `<p class="rf-note" style="margin:0">${esc(tx('saved'))}</p>`;
     box.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => { const p = b.dataset.tpick, i = trade.pick.indexOf(p); if(i >= 0) trade.pick.splice(i, 1); else trade.pick.push(p); b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', i < 0); paintChips(); });
     box.querySelectorAll('[data-tf]').forEach(el => el.oninput = el.onchange = () => { trade.f[el.dataset.tf] = el.value; paintChips(); });

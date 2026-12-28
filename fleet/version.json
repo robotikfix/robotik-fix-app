@@ -1,1 +1,1 @@
-{"version": "11.11.0", "notes": "v11.11.0 AikiBridge SME: AC Repair is added as a trade, with its own job card."}
+{"version": "11.12.0", "notes": "v11.12.0 Security: admin keys and PINs are locked on the device, and links from outside are checked before they are trusted."}

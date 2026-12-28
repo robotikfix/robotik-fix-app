@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CZBg/Cpn+7QfscBTIWecWgmTwhr9YGqGPgvrJCOkTbU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://*.robotikfix.com http://localhost:*; base-uri 'none'; form-action 'none'">
 <title>Quotation approval</title>
 <style>
   :focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
@@ -86,6 +86,9 @@
         '<p class="muted" style="margin-top:10px">' + (token ? 'By tapping Approve you authorise ' + esc(d.biz) + ' to carry out the work above at the price shown. Your name, note, signature if you draw one, the time and your browser type are kept as proof of your decision.' : 'Tapping a button opens WhatsApp with your answer ready to send to ' + esc(d.biz) + '.') + ' <a href="../legal/privacy.html">Privacy policy</a></p></div>';
     }
     app.innerHTML = h;
+    // 11.12: say it when the page cannot vouch for what the link brought
+    var warn = !token ? 'This quotation came inside the link and was not checked against the workshop\u2019s records. If you did not expect it, call the workshop on a number you already know before you agree or pay.' : /\.supabase\.co$/.test(HQ_URL) ? 'This page belongs to an independent garage that keeps its own records. Robotik Fix has not checked it. Before you pay or approve, call the garage on a number you already know.' : '';
+    if(warn) app.insertAdjacentHTML('afterbegin', '<div class="card"><div class="banner info" id="src" role="note">' + esc(warn) + '</div></div>');
     if(!done && !state.error && !state.expired) wire();
     if(pick){ Array.prototype.forEach.call(document.querySelectorAll('.lnc'), function(x){ x.onchange = pickNote; }); pickNote(); }
   }

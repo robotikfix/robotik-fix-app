@@ -25,7 +25,7 @@ def secrets():
             if role in ('service_role', 'supabase_admin'): bad.append((f, t.count('\n', 0, m.start()) + 1, 'database server key'))
         if re.search(r'(^|/)\.env(\.(?!example|sample)[^/]*)?$', f): bad.append((f, 1, 'settings file with secrets'))
     return bad
-PAGES_WITHOUT_POLICY = ('legal/', 'website/', 'ecosystem/', 'docs/', 'marketing/', 'tests/', 'simlab/')   # plain reading pages: no sign-in and no records
+PAGES_WITHOUT_POLICY = ('ecosystem/', 'docs/', 'marketing/', 'tests/', 'simlab/')   # plain reading pages: no sign-in and no records
 def files():
     bad = [(f, 1, 'build leftover') for f in FILES if re.search(r'(^|/)(__pycache__|node_modules)/|\.pyc$|\.(pem|key|p12)$', f)]
     for f in FILES:
@@ -33,6 +33,17 @@ def files():
             t = text(f) or ''
             if 'Content-Security-Policy' not in t: bad.append((f, 1, 'page has no Content-Security-Policy'))
             elif re.search(r"Content-Security-Policy[^>]*'unsafe-eval'", t): bad.append((f, 1, 'policy allows eval'))
+    import policy
+    for f in policy.pages():   # 11.12: no page may allow scripts in general, and each page's list must match the scripts it contains
+        t = text(f) or ''; m = policy.META.search(t)
+        if m and re.search(r"script-src[^;]*'unsafe-(inline|hashes)'", m[2]): bad.append((f, 1, 'policy allows any script written into the page'))
+        elif m and policy.right(t) != t: bad.append((f, 1, 'a script in the page was changed: run python3 tests/security/policy.py'))
+    now = re.search(r'app/rf-ops\.[0-9a-f]+\.js', text('index.html') or '')   # the older copy of the app code is only for phones that have not updated yet
+    for f in FILES:
+        if (f.startswith('app/rf-ops.') and now and f != now[0]) or f.endswith('sw.js'): continue   # sw.js: its offline page has no policy and one Try again button
+        if f.endswith(('.html', '.js')) and not f.startswith(('tests/', 'marketing/', 'docs/', 'app/pdfjs', 'app/html2pdf')):
+            t = text(f) or ''
+            for m in re.finditer(r'<[a-zA-Z][^<>\n]{0,300}\son(?:click|change|input|submit|error|load|toggle)=["\'\\]', t): bad.append((f, t.count('\n', 0, m.start()) + 1, 'button code written into the page: use data-onclick and app/rf-wire.js'))
     old = [f for f in FILES if re.match(r'app/rf-ops\.[0-9a-f]+\.js$', f)]
     if len(old) > 2: bad.append(('app/', 1, 'more than one older copy of the app code'))
     return bad
