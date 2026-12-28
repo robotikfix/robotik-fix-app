@@ -5,7 +5,7 @@ const CACHE_NAME = 'aikibridge-sme-v11-15-0';
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.c614b11b4a.js';
+const OPS_FILE = '../app/rf-ops.0ee22fac7d.js';
 const urlsToCache = [
   './',
   './index.html',

@@ -9708,7 +9708,9 @@ async function fleetCloudPanel(box, keys, which){
     try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast(t.short + ' not reachable or key wrong: ' + e.message, true); return; }
     localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); await vaultSet(t.regKey, regk);
     try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:t.pub, value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to the apps: ' + e.message, true); }
-    let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
+    let fresh = keys; try{ let all; try{ all = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind,joined_self,verified_at&order=created_at.desc'); }catch(e){ all = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind&order=created_at.desc'); }
+      fresh = (all || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}
+    fresh = fresh.filter(k => !joinWaits(k));   // v11.15: a code nobody has approved yet opens no team account   // codes made since this panel opened
     let n = 0; for(const k of fresh){ try{ await fcRegister(k.code, k.garage, k.active, which); n++; }catch(e){ console.warn('register ' + k.code + ': ' + e.message); } }
     toast(t.short + ' saved — ' + n + ' ' + U + ' code(s) activated.'); renderView(which === 'fleet' ? 'fleet' : 'partners');
   };
@@ -9721,7 +9723,7 @@ if(EDITION === 'robotik'){
     try{ if(/^rf_partner_keys/.test(path) && (method === 'POST' || method === 'PATCH')){
       if(method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => { if(r && r.code) fcRegister(r.code, r.garage, r.active !== false, r.kind === 'fleet' ? 'fleet' : 'partner').catch(() => {}); }); }
       else { const code = decodeURIComponent((path.match(/code=eq\.([^&]+)/) || [])[1] || ''); if(code && body && 'active' in body){
-        _rp('GET', 'rf_partner_keys?select=kind&code=eq.' + encodeURIComponent(code)).then(r => { const k = r && r[0]; if(k) fcRegister(code, null, body.active, k.kind === 'fleet' ? 'fleet' : 'partner').catch(() => {}); }).catch(() => {}); } } } }catch(e){}
+        _rp('GET', 'rf_partner_keys?select=*&code=eq.' + encodeURIComponent(code)).then(r => { const k = r && r[0]; if(k && !(body.active && k.joined_self && !k.verified_at)) fcRegister(code, null, body.active, k.kind === 'fleet' ? 'fleet' : 'partner').catch(() => {}); }).catch(() => {}); } } } }catch(e){}
     return out; };
   const _rfh = renderFleetsHQ;
   renderFleetsHQ = async function(seg){ await _rfh.apply(this, arguments);
@@ -9854,7 +9856,7 @@ function showTrialWelcome(){
 function showTrialCode(locked){
   const st = trialState();
   const o = trialOverlay(`<div class="fl-tw-head">${locked ? '⏳' : '🔑'}<h2>${locked ? 'Your test drive has ended' : 'Enter your fleet code'}</h2>${locked ? `<div>Your ${TRIAL_DAYS}-day test drive ended on ${esc(fmtDate(st.ends.toISOString().slice(0, 10)))}. <b>All your records are still here.</b></div>` : ''}</div>
-    <p>${locked ? 'Get a <b>free fleet code</b> from Robotik Fix to keep using WakaFleet by Robotik — and to send jobs, approve quotes and use the Fleet Cloud on all your team\'s phones.' : 'Type the code Robotik Fix gave you.'}</p>
+    <p>${locked && codeWaiting() ? 'When Robotik Fix approves your code, everything opens again. Call or WhatsApp us if you are in a hurry.' : locked ? 'Get a <b>free fleet code</b> from Robotik Fix to keep using WakaFleet by Robotik — and to send jobs, approve quotes and use the Fleet Cloud on all your team\'s phones.' : 'Type the code Robotik Fix gave you.'}</p>
     <div class="field"><label for="tcCode">Fleet code</label><input id="tcCode" placeholder="e.g. RF-7KQ2M9XA" autocapitalize="characters"></div>
     <button class="rf-btn green big" id="tcGo" style="width:100%">Unlock</button>
     <button class="rf-btn wa big" id="tcWa" style="width:100%;margin-top:8px">💬 Ask Robotik Fix for a free code</button>
