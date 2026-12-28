@@ -1,1 +1,1 @@
-{"version": "11.13.0", "notes": "v11.13.0 AikiBridge SME: garages join by themselves from the link or QR code, and Robotik Fix has a management dashboard for them."}
+{"version": "11.14.0", "notes": "v11.14.0 Faster: the apps ask the database only for what a screen shows, and System has a Database speed page."}

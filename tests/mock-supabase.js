@@ -288,7 +288,10 @@ const srv = http.createServer((req, res) => {
       if(req.method === 'POST'){ const rows = Array.isArray(body) ? body : [body]; for(const r of rows){ if(!r.garage || (r.status && r.status !== 'new')) return send(res, 403, {message:'rls'});
         if(!SERVICES.includes((r.data || {}).service)) return send(res, 400, {message:'Unknown service', code:'P0001'}); porders.unshift({id:'po-' + (++seq), created_at:ts(), updated_at:ts(), garage:r.garage, data:r.data || {}, code:r.code || null, status:'new', handled_by:null, track_no:'PO-' + (1000 + porders.length + 1)}); } return send(res, 201); }
       if(!u || !role(u)) return send(res, 200, []);
-      if(req.method === 'GET') return send(res, 200, porders);
+      if(req.method === 'GET'){ let rows = porders; const id = url.searchParams.get('id'), sel = url.searchParams.get('select') || '*';   // like the real one: only the columns asked for
+        if(id) rows = rows.filter(o => o.id === id.replace('eq.', '')); if(url.searchParams.get('collection_photo') === 'not.is.null') rows = rows.filter(o => o.collection_photo);
+        (global.PO_READS = global.PO_READS || []).push(sel);
+        return send(res, 200, sel === '*' ? rows : rows.map(o => Object.fromEntries(sel.split(',').map(k => [k, o[k] === undefined ? null : o[k]])))); }
       if(req.method === 'PATCH'){ if(!['admin','cashier'].includes(role(u))) return send(res, 200, []); const id = url.searchParams.get('id').replace('eq.', ''); Object.assign(porders.find(o => o.id === id), body); return send(res, 204); }
     }
     // v10.6 vehicle request links (mirrors 14-… and 16-fleet-cloud-hardening-10.6.3.sql: company approval rules, chains of line managers)
@@ -387,12 +390,16 @@ const srv = http.createServer((req, res) => {
         const next = Object.assign({}, s, body); if(s.role === 'admin' && s.active && (next.role !== 'admin' || !next.active) && !staff.some(x => x !== s && x.role === 'admin' && x.active)) return send(res, 400, {message:'There must be at least one active Admin'});
         Object.assign(s, body); return send(res, 204); }
     }
+    if(p === '/rest/v1/rf_history' && global.HIST){ if(role(u) !== 'admin') return send(res, 200, []); const sel = url.searchParams.get('select').split(','); global.HIST_SEL = sel;   // v11.14: "alias:column->>word", as the real one answers
+      return send(res, 200, global.HIST.map(h => Object.fromEntries(sel.map(c => { const m = c.match(/^(\w+):(\w+)->>(\w+)$/); return m ? [m[1], (h[m[2]] || {})[m[3]] == null ? null : String((h[m[2]] || {})[m[3]])] : [c, h[c] === undefined ? null : h[c]]; })))); }
+    if(p === '/rest/v1/rpc/rf_db_health_view'){ if(global.DBH === undefined) return send(res, 404, {code:'PGRST202', message:'Could not find the function public.rf_db_health_view'}); if(role(u) !== 'admin') return send(res, 400, {message:'Only a head-office admin can see this.'}); return send(res, 200, global.DBH); }
     if(p === '/rest/v1/rf_records'){
       if(req.method === 'GET'){
         let rows = [...records.values()].filter(r => canRead(u, r.kind, r.data));
         for(const [k, v] of url.searchParams){ if(['select','order','limit','offset','on_conflict'].includes(k)) continue;
           const [op, ...rest] = v.split('.'); const val = rest.join('.');
           const get = r => k === 'data->>docId' ? (r.data||{}).docId : String(r[k]);
+          if(op === 'in'){ const set = new Set(val.replace(/^\(|\)$/g, '').split(',').map(x => x.replace(/^"|"$/g, ''))); (global.PH_READS = global.PH_READS || []).push(set.size); rows = rows.filter(r => set.has(String(get(r)))); continue; }
           rows = rows.filter(r => op === 'eq' ? String(get(r)) === val : op === 'neq' ? String(get(r)) !== val : op === 'gt' ? new Date(get(r)) > new Date(val) : true); }
         rows.sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id));
         const off = +url.searchParams.get('offset') || 0, lim = +url.searchParams.get('limit') || 1000;
