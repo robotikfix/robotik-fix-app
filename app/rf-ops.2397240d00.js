@@ -9534,6 +9534,14 @@ async function fcRpc(cfg, fn, body, auth){
   return j;
 }
 /* ---------------- fleet + partner editions ---------------- */
+// 11.12: the screen is drawn again when the server answers; what the person has typed (and where the cursor is) stays
+function keepTyped(draw){
+  const root = $('view-sync'), kept = root ? [...root.querySelectorAll('input[id], textarea[id]')].filter(e => e.type !== 'file' && (e.value !== e.defaultValue || e.checked !== e.defaultChecked)).map(e => [e.id, e.value, e.checked]) : [], at = document.activeElement, id = at && at.id;
+  let pos = null; try{ pos = [at.selectionStart, at.selectionEnd]; }catch(e){}
+  draw();
+  kept.forEach(([i, v, c]) => { const e = $(i); if(!e) return; if(e.type === 'checkbox' || e.type === 'radio') e.checked = c; else e.value = v; });
+  const e = id && $(id); if(e && e !== at && root.contains(e)){ e.focus({preventScroll:true}); try{ if(pos && pos[0] != null) e.setSelectionRange(pos[0], pos[1]); }catch(x){} }
+}
 async function loadFleetCloudCfg(){
   try{ const rows = await hqFetch('rf_public?select=value&key=eq.' + TC.pub); const v = movedCfg(rows && rows[0] && rows[0].value);
     if(v && v.url && v.key){ localStorage.setItem(FC_CFG_KEY, JSON.stringify({url:v.url, key:v.key, at:nowIso()})); return v; }
@@ -9620,7 +9628,7 @@ if(TENANT){
     if(fcOn()){ const t = $('rfLoginToggle'); if(t) t.parentElement.innerHTML = `<span>${TC.newStaff} Your ${TC.unit} admin creates your login (Team → Create user).</span>`;
       const p = $('rfPending'); if(p && pending) p.querySelector('p').innerHTML = `This login is not part of a ${TC.unit}. If you are a staff member, ask your ${TC.unit} admin to create your login. If you own the ${TC.unit}, use <b>Create my ${TC.unit} account</b> with your ${TC.unit} code.`; } };
   if(FLEET){ const _rv4 = renderView; renderView = function(v){ if(v === 'team' && !segState.team && can('admin')) segState.team = 'users'; return _rv4.apply(this, arguments); }; }
-  window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') renderSetup(); }, 400));
+  window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') keepTyped(renderSetup); }, 400));
 }
 /* ---------------- Robotik Fix HQ: Fleet Cloud + Partner Cloud control ---------------- */
 /* ---------- 11.12 VAULT: the few real secrets an HQ admin's device must hold (cloud registration keys, licence signing key) are kept
