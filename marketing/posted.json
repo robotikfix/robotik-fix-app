@@ -287,5 +287,22 @@
         "band": "TIP: WALK AROUND FIRST"
       }
     ]
+  },
+  {
+    "date": "2026-12-28",
+    "posts": [
+      {
+        "id": "2026-12-28-a-papers",
+        "band": "NO EXPIRED VEHICLE PAPERS"
+      },
+      {
+        "id": "2026-12-28-b-ownphones",
+        "band": "EVERY DRIVER, OWN PHONE"
+      },
+      {
+        "id": "2026-12-28-c-story",
+        "band": "TYRE JOBS, SENT FROM THE APP"
+      }
+    ]
   }
 ]
