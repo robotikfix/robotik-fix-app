@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.12.1';
+const RF_VERSION = '11.14.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -387,7 +387,10 @@ const Cloud = {
   },
   stopPolling(){ if(this.pollTimer) clearInterval(this.pollTimer); this.pollTimer = null; },
   async photosFor(docId){
-    const rows = await this.rest('GET', 'rf_records?select=id,data,deleted&kind=eq.photo&deleted=eq.false&data->>docId=eq.' + encodeURIComponent(docId));
+    // v11.14: photos are numbered ph_<job>_0, _1, _2 …, so ask for those names (the database finds them at once). Older names: the wide search, as before.
+    const q = 'rf_records?select=id,data,deleted&kind=eq.photo&deleted=eq.false&data->>docId=eq.' + encodeURIComponent(docId), sid = String(docId).replace(/[^A-Za-z0-9_-]/g, '_'); let rows = [];
+    for(let n = 0; ; n += 40){ const part = await this.rest('GET', q + '&id=in.(' + Array.from({length:40}, (_, i) => encodeURIComponent('"ph_' + sid + '_' + (n + i) + '"')).join(',') + ')') || []; rows = rows.concat(part); if(part.length < 40) break; }
+    if(!rows.length) rows = await this.rest('GET', q);
     return (rows || []).map(r => r.data).sort((a, b) => N(a.order) - N(b.order));
   },
   async staff(){ return await this.rest('GET', 'rf_staff?select=*&order=created_at.asc'); },
@@ -2334,7 +2337,10 @@ const PO_STATUSES = [['new', 'New', 'red'], ['accepted', 'Accepted', 'blue'], ['
 let pOrders = [], pSeg = 'orders', pFilter = 'open', pLastSeen = localStorage.getItem('rf3_po_seen') || '';
 async function fetchPartnerOrders(){
   if(mode !== 'cloud') return null;
-  pOrders = await Cloud.rest('GET', 'rf_partner_orders?select=*&order=created_at.desc&limit=300') || [];
+  // v11.14: the collection photos stay on the server until somebody taps "View photo" (they were sent again every minute before)
+  const cols = 'id,created_at,updated_at,garage,data,status,handled_by,code,verified,track_no,pickup_at,pickup_note,collected_at,collected_from,collected_items,returned_at,invoice_no,invoice_total,invoice_paid,hq_note';
+  const [list, ph] = await Promise.all([Cloud.rest('GET', 'rf_partner_orders?select=' + cols + '&order=created_at.desc&limit=300'), Cloud.rest('GET', 'rf_partner_orders?select=id&collection_photo=not.is.null&order=created_at.desc&limit=300').catch(() => [])]);
+  const has = new Set((ph || []).map(x => x.id)); pOrders = (list || []).map(o => { delete o.collection_photo; return Object.assign(o, {hasPhoto:has.has(o.id)}); });
   updatePartnerBadge();
   return pOrders;
 }
@@ -2441,7 +2447,7 @@ async function renderPartners(noFetch){
   const v = $('view-partners'); if(!v) return;
   if(mode !== 'cloud'){ v.innerHTML = wrap('PARTNER GARAGES', '<p>Partner orders arrive through the team database. Connect it in <b>Setup → Team database</b> first.</p>', true); return; }
   const pNew = pOrders.filter(o => o.status === 'new' && !isFleetOrder(o)).length;
-  let h = seg('partners', [['orders', 'Orders' + (pNew ? ' (' + pNew + ')' : '')], ['garages', 'Garages'], ['prices', 'Trade prices', 'need-admin'], ['invite', 'Invite a garage']].concat(smeDashFlag ? [['smedash', '📊 SME dashboard', 'need-cashier']] : []), segState.partners || 'orders');
+  let h = seg('partners', [['orders', 'Orders' + (pNew ? ' (' + pNew + ')' : '')], ['garages', 'Garages'], ['prices', 'Trade prices', 'need-admin'], ['invite', 'Invite a garage'], ['sme', '🔧 AikiBridge SME' + (smeNewN ? ' (' + smeNewN + ' new)' : ''), 'need-cashier']].concat(smeDashFlag ? [['smedash', '📊 SME dashboard', 'need-cashier']] : []), segState.partners || 'orders');
   const s = segState.partners || 'orders';
   if(!noFetch && s !== 'invite') { v.innerHTML = h + '<div class="rf-empty">Loading…</div>'; try{ await fetchPartnerOrders(); }catch(e){ v.innerHTML = h + wrap('PARTNER GARAGES', '<p>' + esc(e.status === 0 ? 'No internet connection.' : /rf_partner_orders|does not exist|schema cache/i.test(e.message) ? 'Partner orders are not set up yet — run partner-orders.sql in the Supabase SQL Editor (one time).' : e.message) + '</p>'); return; } }
   if(s === 'orders'){
@@ -2522,7 +2528,7 @@ async function loadPriceEditor(){
 
 /* ---------- start-up ---------- */
 window.addEventListener('load', () => applyBrand());
-if(GARAGE) window.addEventListener('load', () => { setTimeout(() => { if(!brandSetting()) { showTab('sync'); toast(EDITION === 'fleet' ? 'Welcome! Please enter your fleet company details first.' : 'Welcome! Please enter your garage details first.'); } }, 300); });
+if(GARAGE && !SME) window.addEventListener('load', () => { setTimeout(() => { if(!brandSetting()) { showTab('sync'); toast(EDITION === 'fleet' ? 'Welcome! Please enter your fleet company details first.' : 'Welcome! Please enter your garage details first.'); } }, 300); });
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== BOOKKEEPING: cash book + activity reports ===================== */
@@ -3554,6 +3560,7 @@ function homeTiles(){
     t('money', 'Mechanic Pay', 'pay', 'pink', 'workshop', goSeg('workshop', 'workshop', 'pay'), 'need-cashier'),
     t('money', 'Corporate Accounts', 'corp', 'navy', 'workshop', goSeg('workshop', 'workshop', 'corp'), 'need-cashier'),
     t('money', 'Partner Orders', 'partners', 'teal', 'partners', goSeg('partners', 'partners', 'orders'), 'need-cashier', newOrders),
+    ...(EDITION === 'robotik' ? [t('money', 'AikiBridge SME', 'partners', 'green', 'partners', goSeg('partners', 'partners', 'sme'), 'need-cashier', smeNewN)] : []),
     t('money', 'Trade Prices', 'price', 'orange', 'partners', goSeg('partners', 'partners', 'prices'), 'need-cashier'),
     t('setup', 'Users & Roles', 'users', 'blue', TEAM_ENABLED ? 'team' : '__none', goSeg('team', 'team', 'users'), 'need-admin'),
     t('setup', 'WhatsApp Booking Link', 'wa', 'green', 'book', goSeg('book', 'book', 'link')),
@@ -3932,7 +3939,7 @@ if(EDITION === 'robotik'){
     const c = document.createElement('div'); c.id = 'pkCard'; c.className = 'card';
     c.innerHTML = '<h2 class="red">PARTNER CODES</h2><p class="rf-note">Give each garage its own code. Orders with a valid code are marked ✓ verified and allowed up to 30 an hour; orders without a code are marked unverified and limited (5 an hour per phone), which stops strangers flooding your order list. Switch a code off if a garage stops working with you.</p><div class="rf-tools"><input id="pkG" placeholder="Garage name"><button class="rf-btn big" id="pkNew">＋ Create code</button></div><div id="pkList" class="rf-empty">Loading…</div>';
     v.appendChild(c);
-    const load = async () => { try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc') || [];
+    const load = async () => { try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active&order=created_at.desc') || [];
         if(!c.isConnected) return;
         $('pkList').className = ''; $('pkList').innerHTML = rows.map(k => { const link = partnerAppLink() + '?k=' + encodeURIComponent(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div><div class="m" style="word-break:break-all">${esc(link)}</div><div class="acts"><button class="rf-btn wa" data-pkw="${esc(link)}" data-g="${esc(k.garage)}">💬 Send</button><button class="rf-btn grey" data-pka="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button></div></div>`; }).join('') || '<div class="rf-empty">No codes yet.</div>';
         bind(c, '[data-pkw]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your Robotik Fix partner app with your own partner code built in:\n${el.dataset.pkw}\n\nOpen it on your phone, tap Setup → My Business, then you can send us brake discs, rims and customers in one tap.`));
@@ -5176,14 +5183,16 @@ async function openConflictCount(){ if(mode !== 'cloud' || !can('cashier')) retu
 window.addEventListener('rf-conflict', () => { if(curTab === 'system') renderSystem(); });
 
 /* ---------- 2. Change log: the name comes from the login, not from what the app typed ---------- */
+const LOG_WORDS = ['docNo', 'poNo', 'name', 'desc', 'custName', 'workerName', 'supplier', 'vehReg', 'service', 'cat', 'id', 'grand', 'amount'];   // what recLabel and the amount columns use
+const logSide = (r, p) => { const o = {}; let n = 0; LOG_WORDS.forEach(k => { if(r[p + k] != null){ o[k] = r[p + k]; n++; } }); return n ? o : null; };
 sysLog = async function(box){
   let rows = [];
   if(mode === 'cloud'){
-    const q = 'rf_history?select=hid,at,record_id,kind,action,by_name,by_user,actor_name,actor_role,via,claimed_by,rev,new_data,old_data&order=at.desc&limit=300' + (logKind ? '&kind=eq.' + encodeURIComponent(logKind) : '');
+    const q = 'rf_history?select=hid,at,record_id,kind,action,by_name,by_user,actor_name,actor_role,via,claimed_by,rev,' + LOG_WORDS.map(k => 'n_' + k + ':new_data->>' + k).join(',') + ',' + LOG_WORDS.map(k => 'o_' + k + ':old_data->>' + k).join(',') + '&order=at.desc&limit=300' + (logKind ? '&kind=eq.' + encodeURIComponent(logKind) : '');
     let raw; try{ raw = await Cloud.rest('GET', q) || []; }catch(e){ raw = await Cloud.rest('GET', q.replace('actor_name,actor_role,via,claimed_by,rev,', '')) || []; }
     rows = raw.map(r => { const who = r.actor_name || (r.actor_role === 'system' ? 'System' : r.actor_role === 'sql' ? 'Database console' : r.by_name || '?');
       const claimed = r.claimed_by && r.actor_name && lc(r.claimed_by) !== lc(r.actor_name) ? r.claimed_by : '';
-      return {at:r.at, by:who, role:r.actor_role || '', via:r.via || '', claimed, verified:!!r.actor_name || r.actor_role === 'system', rev:r.rev, kind:r.kind, id:r.record_id, action:r.action, label:recLabel(r.kind, r.new_data || r.old_data), amt:(r.new_data || {}).grand || (r.new_data || {}).amount, oldAmt:(r.old_data || {}).grand || (r.old_data || {}).amount}; });
+      return {at:r.at, by:who, role:r.actor_role || '', via:r.via || '', claimed, verified:!!r.actor_name || r.actor_role === 'system', rev:r.rev, kind:r.kind, id:r.record_id, action:r.action, label:recLabel(r.kind, logSide(r, 'n_') || logSide(r, 'o_')), amt:r.n_grand || r.n_amount, oldAmt:r.o_grand || r.o_amount}; });
   } else rows = JSON.parse(localStorage.getItem(LOG_KEY) || '[]').filter(r => !logKind || r.kind === logKind);
   if(logQ) rows = rows.filter(r => lc([r.by, r.label, r.kind, r.action, r.claimed].join(' ')).includes(lc(logQ)));
   const kinds = ['doc', 'expense', 'income', 'transfer', 'item', 'stockmove', 'po', 'jobtrack', 'jobpart', 'staffpay', 'suppay', 'supbill', 'worker', 'tool', 'toolmove', 'comeback', 'tow', 'corp', 'appt', 'reminder', 'labour', 'setting', 'consent'];
@@ -5359,13 +5368,15 @@ if(EDITION === 'robotik'){
 }
 function decoratePoRows(v){ {
     v.querySelectorAll('[data-pinv]').forEach(btn => { const o = pOrders.find(x => x.id === btn.dataset.pinv), row = btn.closest('.rf-row'); if(!o || !row || row.querySelector('.rf-po51')) return;
-      const info = [o.track_no ? '<b>' + esc(o.track_no) + '</b>' : '', o.pickup_at ? '📅 pickup ' + esc(fmtDate(o.pickup_at.slice(0, 10))) + ' ' + esc(new Date(o.pickup_at).toLocaleTimeString('en-NG', {hour:'2-digit', minute:'2-digit'})) : '', o.collected_at ? '📦 collected from ' + esc(o.collected_from || '?') + (o.collected_items ? ' (' + esc(o.collected_items) + ')' : '') + (o.collection_photo ? ' 📸' : '') : '', o.returned_at ? '↩ returned ' + esc(fmtDate(o.returned_at.slice(0, 10))) : '', o.invoice_no ? '🧾 ' + esc(o.invoice_no) + ' · ' + money(o.invoice_total) + (N(o.invoice_total) > N(o.invoice_paid) ? ' · owes ' + money(N(o.invoice_total) - N(o.invoice_paid)) : ' · paid') : ''].filter(Boolean).join(' · ');
+      const info = [o.track_no ? '<b>' + esc(o.track_no) + '</b>' : '', o.pickup_at ? '📅 pickup ' + esc(fmtDate(o.pickup_at.slice(0, 10))) + ' ' + esc(new Date(o.pickup_at).toLocaleTimeString('en-NG', {hour:'2-digit', minute:'2-digit'})) : '', o.collected_at ? '📦 collected from ' + esc(o.collected_from || '?') + (o.collected_items ? ' (' + esc(o.collected_items) + ')' : '') + (o.hasPhoto ? ' 📸' : '') : '', o.returned_at ? '↩ returned ' + esc(fmtDate(o.returned_at.slice(0, 10))) : '', o.invoice_no ? '🧾 ' + esc(o.invoice_no) + ' · ' + money(o.invoice_total) + (N(o.invoice_total) > N(o.invoice_paid) ? ' · owes ' + money(N(o.invoice_total) - N(o.invoice_paid)) : ' · paid') : ''].filter(Boolean).join(' · ');
       row.insertAdjacentHTML('beforeend', `<div class="m rf-po51">${info}</div>`);
       const acts = row.querySelector('.acts'); if(acts && !['done', 'cancelled'].includes(o.status)) acts.insertAdjacentHTML('afterbegin', `<button class="rf-btn grey" data-pup="${esc(o.id)}">📅 Pickup</button>${o.collected_at ? '' : `<button class="rf-btn grey" data-pce="${esc(o.id)}">📸 Collected</button>`}${o.collected_at && !o.returned_at ? `<button class="rf-btn grey" data-pret="${esc(o.id)}">↩ Returned</button>` : ''}`);
-      if(o.collection_photo && acts) acts.insertAdjacentHTML('beforeend', `<button class="rf-btn grey" data-pph="${esc(o.id)}">View photo</button>`); });
+      if(o.hasPhoto && acts) acts.insertAdjacentHTML('beforeend', `<button class="rf-btn grey" data-pph="${esc(o.id)}">View photo</button>`); });
     bind(v, '[data-pup]', 'click', el => pickupModal(pOrders.find(x => x.id === el.dataset.pup)));
     bind(v, '[data-pce]', 'click', el => collectModal(pOrders.find(x => x.id === el.dataset.pce)));
-    bind(v, '[data-pph]', 'click', el => { const o = pOrders.find(x => x.id === el.dataset.pph); modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(o.collection_photo)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
+    bind(v, '[data-pph]', 'click', async el => { const o = pOrders.find(x => x.id === el.dataset.pph); let pic = '';
+      try{ pic = ((await Cloud.rest('GET', 'rf_partner_orders?select=collection_photo&id=eq.' + encodeURIComponent(o.id))) || [])[0].collection_photo || ''; }catch(e){ toast(e.status === 0 ? 'No internet connection.' : 'Could not open the photo.', true); return; }
+      modal(`<h3>${esc(o.track_no || '')} — collected ${esc(fmtDate((o.collected_at || '').slice(0, 10)))}</h3><img src="${esc(pic)}" alt="Photo at collection" style="max-width:100%"><div class="rf-tools"><button class="rf-btn grey" data-onclick="document.getElementById('rfModal').classList.remove('on')">Close</button></div>`); });
     bind(v, '[data-pret]', 'click', async el => { const o = pOrders.find(x => x.id === el.dataset.pret); try{ await Cloud.rest('PATCH', 'rf_partner_orders?id=eq.' + encodeURIComponent(o.id), {returned_at:nowIso(), status:'done', handled_by:myName(), updated_at:nowIso()}, 'return=minimal'); toast('Marked returned to the garage.'); rerenderPo(true); }catch(e){ toast(e.message, true); } });
   }
 }
@@ -9674,7 +9685,7 @@ async function fleetCloudPanel(box, keys, which){
     try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast(t.short + ' not reachable or key wrong: ' + e.message, true); return; }
     localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); await vaultSet(t.regKey, regk);
     try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:t.pub, value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to the apps: ' + e.message, true); }
-    let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
+    let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
     let n = 0; for(const k of fresh){ try{ await fcRegister(k.code, k.garage, k.active, which); n++; }catch(e){ console.warn('register ' + k.code + ': ' + e.message); } }
     toast(t.short + ' saved — ' + n + ' ' + U + ' code(s) activated.'); renderView(which === 'fleet' ? 'fleet' : 'partners');
   };
@@ -9696,7 +9707,7 @@ if(EDITION === 'robotik'){
   const _rpa = renderPartners;
   renderPartners = async function(){ await _rpa.apply(this, arguments);
     const v = $('view-partners'); if(!v || mode !== 'cloud' || (segState.partners || 'orders') !== 'invite' || $('pcPanel')) return;
-    let keys = []; try{ keys = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => k.kind !== 'fleet'); }catch(e){}
+    let keys = []; try{ keys = ((await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind&order=created_at.desc')) || []).filter(k => k.kind !== 'fleet'); }catch(e){}
     const holder = document.createElement('div'); if(!$('pcPanel') && $('view-partners')){ const pk = $('pkCard'); if(pk) pk.after(holder); else v.appendChild(holder); await fleetCloudPanel(holder, keys, 'partner'); } };
 }
 Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe, TC, fcRegister, fcHqCfg});
@@ -17110,7 +17121,10 @@ const SME_T = {
     tin:'Tax ID (TIN) – no be must', c1:'I gree say AikiBridge go keep my garage details for Robotik Fix server (wey dey for European Union), to help run my business. My jobs and money records go stay for my phone.',
     c2:'(No be must) I gree say Robotik Fix fit use my orders and payments with dem to decide my credit. If dem stop my credit, I fit ask make person check am again.',
     terms:'If you press Start, you don accept our:', myPriv:'Privacy and my choices', shareOn:'You dey share your monthly totals.', shareOff:'You no dey share your monthly totals.', shareStop:'Stop to share', shareStopped:'E don stop. Robotik Fix no go share your totals again.', askData:'Ask to see, correct or delete my details', cancel:'No, leave am',
-    start:'Start', needC1:'Tick the first box to continue.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
+    start:'Start', needC1:'Tick the box to continue.', next:'Next ➜', back:'Go back', free:'E free. Only 3 small steps.', step:'Step', qName:'Wetin be your garage name?', qPhone:'Your phone number', qArea:'Which area your garage dey? (e.g. Ajah)',
+    haveCode:'Robotik Fix don already give me code', noCode:'I no get code', badName:'Write your garage name.', badPhone:'Check the phone number. E suppose be 11 numbers, like 08031234567.', oneTrade:'Tick the work wey you dey do.', phoneUsed:'This phone number don register before. Chat us, we go send your link.', busy:'Plenty people dey join now. Try again small time.', closed:'New garages no fit join now. Chat Robotik Fix.',
+    ready:'E don ready!', yourCode:'Your garage code', keepLink:'Save your link. If you change phone, this link go open your garage account again. No give anybody. (Your jobs dey inside this phone only.)', saveLink:'📲 Save my link for my WhatsApp', openGar:'Open my garage', isYou:'Na your garage be this?', yesMe:'Yes, na my garage', notMe:'No, my garage different', myCode:'My garage code', tellG:'👥 Tell another garage',
+    c0:'I gree make Robotik Fix keep my garage name, phone number, area and work for their server (e dey for European Union), to help run my business. My jobs and money records go stay for my phone.', credAsk:'You want buy on credit?', credYes:'I gree', credOk:'Thank you. Robotik Fix go come check your garage.', badCode:'Dat code no correct. Ask Robotik Fix.', noNet:'You need network for dis first step.', lang:'English',
     wa:'📲 Send for WhatsApp', needPhone:'Put customer phone number first.', needLine:'Add at least one part or workmanship.',
     micNote:'When you press 🎤, your voice go go Google make dem write am down for you. You need network. Your voice no dey stay for Google app inside your phone.', micOk:'OK, I understand', micNo:'Voice typing no dey work for dis phone. Open the app for Chrome.', micTalk:'Talk now…', micTap:'Tap the box first, then press 🎤', micErr:'I no hear well. Try again, talk small slow.', readTxt:'🔊 Read am', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note don save for dis job (e dey your phone only).', vnNoMic:'Allow microphone make you fit record.', vnFull:'Voice note fit reach 1 minute only.',
     shareQ:'One question from Robotik Fix', shareTxt:'You gree make Robotik Fix share your total numbers every month (how many jobs, total money, WhatsApp receipts — no customer name, no phone) with organisations wey dey support dis programme? You fit stop am anytime: Help, then Privacy and my choices.', yes:'Yes, I gree', no:'No',
@@ -17121,7 +17135,10 @@ const SME_T = {
     tin:'Tax ID (TIN) – optional', c1:'I agree that AikiBridge stores my garage details on Robotik Fix\'s server (located in the European Union) to help run my business. My jobs and money records stay on my phone.',
     c2:'(Optional) I agree that Robotik Fix may use my orders and payments with them to decide my credit. If my credit is stopped, I can ask a person to check it again.',
     terms:'By pressing Start you accept our:', myPriv:'Privacy and my choices', shareOn:'You are sharing your monthly totals.', shareOff:'You are not sharing your monthly totals.', shareStop:'Stop sharing', shareStopped:'Stopped. Robotik Fix will no longer share your totals.', askData:'Ask to see, correct or delete my details', cancel:'No, cancel',
-    start:'Start', needC1:'Tick the first box to continue.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
+    start:'Start', needC1:'Tick the box to continue.', next:'Next ➜', back:'Go back', free:'It is free. Only 3 small steps.', step:'Step', qName:'What is your garage name?', qPhone:'Your phone number', qArea:'Which area is your garage? (e.g. Ajah)',
+    haveCode:'Robotik Fix already gave me a code', noCode:'I do not have a code', badName:'Write your garage name.', badPhone:'Check the phone number. It should be 11 numbers, like 08031234567.', oneTrade:'Tick the work you do.', phoneUsed:'This phone number is already registered. Chat with us and we will send your link.', busy:'Many people are joining now. Try again in a short while.', closed:'New garages cannot join now. Chat with Robotik Fix.',
+    ready:'You are ready!', yourCode:'Your garage code', keepLink:'Save your link. If you change your phone, this link opens your garage account again. Do not give it to anybody. (Your jobs are on this phone only.)', saveLink:'📲 Save my link on my WhatsApp', openGar:'Open my garage', isYou:'Is this your garage?', yesMe:'Yes, it is my garage', notMe:'No, mine is different', myCode:'My garage code', tellG:'👥 Tell another garage',
+    c0:'I agree that Robotik Fix keeps my garage name, phone number, area and work on its server (located in the European Union) to help run my business. My jobs and money records stay on my phone.', credAsk:'Do you want to buy on credit?', credYes:'I agree', credOk:'Thank you. Robotik Fix will come and check your garage.', badCode:'That code is not valid. Ask Robotik Fix.', noNet:'You need internet for this first step.', lang:'Pidgin',
     wa:'📲 Send on WhatsApp', needPhone:'Enter the customer\'s phone number first.', needLine:'Add at least one part or labour line.',
     micNote:'When you press 🎤, your voice is sent to Google to write it down for you. You need internet.', micOk:'OK, I understand', micNo:'Voice typing does not work on this phone. Open the app in Chrome.', micTalk:'Speak now…', micTap:'Tap the box first, then press 🎤', micErr:'I did not hear that well. Try again, a little slower.', readTxt:'🔊 Read aloud', vnRec:'🎙 Voice note', vnStop:'■ Stop', vnPlay:'▶ Play note', vnDel:'Delete note', vnSaved:'Voice note saved for this job (on your phone only).', vnNoMic:'Allow the microphone to record.', vnFull:'A voice note can be up to 1 minute.',
     shareQ:'One question from Robotik Fix', shareTxt:'Do you agree that Robotik Fix may share your monthly totals (number of jobs, total money, WhatsApp receipts — no customer names or phone numbers) with organisations that support this programme? You can stop at any time: Help, then Privacy and my choices.', yes:'Yes, I agree', no:'No',
@@ -17143,40 +17160,85 @@ function smeBrand(garage, tin){
   }catch(e){}
 }
 const busyJobSafe = () => { try{ return !!window.smeBusy(); }catch(e){ return true; } };
+/* v11.13: the garage joins by itself. Opening the link gets this phone its own code from Robotik Fix (nothing to type or wait for); it starts to
+   work when the garage gives its name and phone number. A link that already has a code asks "Is this your garage?" first, because people forward links. */
+const SME_LINK = () => new URL('./', location.href.split(/[?#]/)[0]).href;
+const smeMyLink = () => SME_LINK() + '?k=' + encodeURIComponent(partnerCode());
+function smeJoinId(){ let j = smeState().join; if(!j){ j = crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)); smeSave({join:j}); } return j; }
+function smeSrc(){ if(smeState().src == null) smeSave({src:(new URLSearchParams(location.search).get('s') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30)}); return smeState().src || null; }
+const smeOldServer = e => e && (e.status === 404 || /rf_sme_(open|join)|PGRST202|schema cache/.test(e.message || ''));   // the server has not had the self-join update yet
+async function smeOpen(){ try{ const r = await hqFetch('rpc/rf_sme_open', {method:'POST', body:JSON.stringify({p_join:smeJoinId(), p_src:smeSrc()})}); if(r && r.ok) smeSave({newCode:r.code}); return r || {}; }catch(e){ return {error:smeOldServer(e) ? 'manual' : 'net'}; } }
+const smeSaveMyLink = () => openWhatsApp(smeState().phone || '', (smeState().garage || '') + ' – AikiBridge SME\n' + smeT('myCode') + ': ' + partnerCode() + '\n' + smeMyLink());
+const smeTell = () => openWhatsApp('', 'AikiBridge SME: free garage app for mechanic, panel beater, spray painter, auto electrician, AC repair and vulcaniser. Open am here: ' + SME_LINK() + '?s=friend');
 function smeGate(){
   if($('smeGate')) return;
   const st = smeState(); if(st.consent && partnerCode()) return;
   const d = document.createElement('div'); d.id = 'smeGate';
-  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;padding:20px 16px 40px';
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;padding:20px 16px 90px';
+  let page = partnerCode() ? 'who' : 'name', who = '';   // who | name | code | trade | agree | ready
+  const f = Object.assign({garage:'', phone:'', area:''}, st.draft || {});
+  const T = k => esc(smeT(k)), soft = 'background:#fff;color:#1F3864;border:2px solid #1F3864;box-shadow:none;', big = (id, k, ghost) => `<button id="${id}" class="rf-btn${ghost ? ' ghost' : ''}" style="${ghost ? soft : 'background:#0b6b3a;color:#fff;'}width:100%;min-height:${ghost ? 48 : 60}px;margin-top:12px;font-size:${ghost ? 16 : 20}px">${T(k)}</button>`;
+  const box = (id, k, v, x) => `<label for="${id}" style="display:block;margin:18px 0 6px;font-weight:700;font-size:18px">${T(k)}</label><input id="${id}" value="${esc(v)}" ${x || ''} style="width:100%;min-height:54px;font-size:19px">`;
+  const hush = () => document.querySelectorAll('.toast').forEach(x => x.remove()), go = p => { hush(); page = p; draw(); d.scrollTop = 0; };
+  const say = (k, bad) => { hush(); toast(smeT(k), bad !== false); };   // one message at a time
   const draw = () => {
-    d.innerHTML = `<div style="max-width:460px;margin:0 auto">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;color:#1F3864">${esc(smeT('welcome'))}</h2><button id="smeLang" class="rf-btn ghost">${esc(smeT('lang'))}</button></div>
-      <label for="smeCode" style="display:block;margin:16px 0 4px;font-weight:600">${esc(smeT('code'))}</label><input id="smeCode" value="${esc(partnerCode())}" style="width:100%;min-height:48px;font-size:16px;text-transform:uppercase" placeholder="RF-…">
-      <label for="smeArea" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('area'))}</label><input id="smeArea" value="${esc(st.area || '')}" style="width:100%;min-height:48px;font-size:16px">
-      <label for="smeTin" style="display:block;margin:12px 0 4px;font-weight:600">${esc(smeT('tin'))}</label><input id="smeTin" inputmode="numeric" value="${esc(st.tin || '')}" style="width:100%;min-height:48px;font-size:16px">
-      ${window.smeTradeTicks ? window.smeTradeTicks() : ''}
-      <label style="display:flex;gap:10px;margin:16px 0 8px;align-items:flex-start"><input type="checkbox" id="smeC1" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c1'))}</span></label>
-      <label style="display:flex;gap:10px;margin:8px 0;align-items:flex-start"><input type="checkbox" id="smeC2" style="width:24px;height:24px;flex:none"><span>${esc(smeT('c2'))}</span></label>
-      <p style="margin:12px 0 0">${esc(smeT('terms'))} <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a></p>
-      <button id="smeGo" class="rf-btn" style="width:100%;min-height:52px;margin-top:12px;font-size:17px">${esc(smeT('start'))}</button>
-      <p class="rf-note" style="margin-top:12px">${esc(smeT('chat'))}: 0803 251 6258</p></div>`;
+    const n = {name:1, code:1, who:1, trade:2, agree:3}[page];
+    const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;color:#1F3864">${T(page === 'ready' ? 'ready' : 'welcome')}</h2><button id="smeLang" class="rf-btn ghost" style="${soft}flex:none;min-height:44px">${T('lang')}</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">${n ? `<div class="rf-note" id="smeStep" style="font-size:15px">${page === 'name' ? T('free') : T('step') + ' ' + n + ' / 3'}</div>` : '<span></span>'}<button id="smeSay" class="rf-btn ghost" style="${soft}min-height:44px">${T('readTxt')}</button></div>`;
+    const body = {
+      who:() => `<p style="font-size:18px;margin:24px 0 6px">${T('isYou')}</p><p style="font-size:26px;font-weight:800;margin:0 0 12px">${esc(who || '…')}</p>${big('smeYes', 'yesMe')}${big('smeNot', 'notMe', true)}`,
+      name:() => box('smeName', 'qName', f.garage, 'autocomplete="organization" maxlength="80" placeholder="Sunny Auto"') + box('smePhone', 'qPhone', f.phone, 'type="tel" inputmode="tel" autocomplete="tel" placeholder="0803…"') + box('smeArea', 'qArea', f.area, 'maxlength="60"') + big('smeNext', 'next') + big('smeHave', 'haveCode', true),
+      code:() => box('smeCode', 'code', partnerCode(), 'placeholder="RF-…" autocapitalize="characters"') + big('smeNext', 'next') + big('smeNoCode', 'noCode', true),
+      trade:() => (window.smeTradeTicks ? window.smeTradeTicks() : '') + big('smeNext', 'next') + big('smeBack', 'back', true),
+      agree:() => `<label style="display:flex;gap:12px;margin:22px 0 10px;align-items:flex-start;font-size:17px;line-height:1.4"><input type="checkbox" id="smeC1" style="width:30px;height:30px;flex:none"><span>${T('c0')}</span></label>
+        <p style="margin:12px 0 0">${T('terms')} <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a></p>${big('smeGo', 'start')}${big('smeBack', 'back', true)}`,
+      ready:() => `<p style="font-size:26px;font-weight:800;margin:22px 0 4px">${esc(smeState().garage || '')}</p><p style="margin:0">${T('yourCode')}</p><p id="smeMyCode" style="font-size:22px;font-weight:800;letter-spacing:1px;margin:4px 0 14px;color:#1F3864">${esc(partnerCode())}</p>
+        <p style="font-size:16px;line-height:1.4">${T('keepLink')}</p><button id="smeKeep" class="rf-btn wa" style="width:100%;min-height:58px;margin-top:8px;font-size:18px;background:#1F3864;color:#fff">${T('saveLink')}</button>${big('smeEnter', 'openGar')}`
+    }[page]();
+    d.innerHTML = `<div style="max-width:460px;margin:0 auto">${head}<div id="smeBody">${body}</div>${page === 'ready' ? '' : `<button id="smeChat" class="rf-btn ghost" style="${soft}border-color:transparent;text-decoration:underline;width:100%;min-height:48px;margin-top:22px">💬 ${T('chat')}: 0803 251 6258</button>`}</div>`;
     d.querySelectorAll('[data-tw]').forEach(x => x.onchange = () => smeSave({trades:[...d.querySelectorAll('[data-tw]')].filter(y => y.checked).map(y => y.dataset.tw)}));
-    $('smeLang').onclick = () => { smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); draw(); };
-    $('smeGo').onclick = async () => {
-      const code = $('smeCode').value.trim().toUpperCase(), area = $('smeArea').value.trim(), tin = $('smeTin').value.trim(), c2 = $('smeC2').checked;
-      if(!$('smeC1').checked){ toast(smeT('needC1'), true); return; }
-      if(!/^[A-Z0-9-]{6,40}$/.test(code)){ toast(smeT('badCode'), true); return; }
-      $('smeGo').disabled = true;
-      try{
-        const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:code, p_store:true, p_share:false, p_tin:tin || null, p_area:area || null, p_app:'sme-' + RF_VERSION + (c2 ? ' credit:yes' : ' credit:no')})});
-        if(!r || !r.ok){ toast(smeT('badCode'), true); $('smeGo').disabled = false; return; }
-        localStorage.setItem(PCODE_KEY, code);
-        smeSave({consent:{store:true, share:false, credit:c2, at:nowIso()}, area, tin, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days)});
-        smeBrand(r.garage, tin); d.remove(); if(!busyJobSafe()) window.smeTradeInit && window.smeTradeInit(); showTab('home');
-      }catch(e){ toast(e.status === 0 || e instanceof TypeError ? smeT('noNet') : e.message, true); $('smeGo').disabled = false; }
-    };
+    const keep = () => { if($('smeName')){ f.garage = $('smeName').value.trim(); f.phone = $('smePhone').value.trim(); f.area = $('smeArea').value.trim(); smeSave({draft:f}); } };
+    const on = (id, fn) => { if($(id)) $(id).onclick = fn; };
+    on('smeLang', () => { keep(); smeSave({lang: smeState().lang === 'en' ? 'pcm' : 'en'}); draw(); });
+    on('smeSay', () => { if(window.smeSpeak) window.smeSpeak([...$('smeBody').querySelectorAll('label,legend,p,.rf-btn')].map(x => x.innerText).join('. ')); });
+    on('smeChat', () => openWhatsApp(SME_FO, 'Hello Robotik Fix, I need help to join AikiBridge SME.' + (f.garage ? ' My garage: ' + f.garage + '.' : '')));
+    on('smeYes', () => go('trade'));
+    on('smeNot', () => { localStorage.removeItem(PCODE_KEY); smeOpen(); go('name'); });
+    on('smeHave', () => { keep(); go('code'); });
+    on('smeNoCode', () => { localStorage.removeItem(PCODE_KEY); go('name'); });
+    on('smeBack', () => go(page === 'agree' ? 'trade' : partnerCode() ? 'who' : 'name'));
+    on('smeNext', async () => {
+      if(page === 'name'){ keep(); if(f.garage.length < 2){ say('badName'); $('smeName').focus(); return; }
+        if(!/^(0?[789]\d{9}|2340?[789]\d{9})$/.test(f.phone.replace(/\D/g, ''))){ say('badPhone'); $('smePhone').focus(); return; } go('trade'); }
+      else if(page === 'code'){ const c = $('smeCode').value.trim().toUpperCase(); if(!/^[A-Z0-9-]{6,40}$/.test(c)){ say('badCode'); return; } localStorage.setItem(PCODE_KEY, c); if(!(await check())){ localStorage.removeItem(PCODE_KEY); } }
+      else { if(!(smeState().trades || []).length){ say('oneTrade'); return; } go('agree'); }
+    });
+    on('smeGo', start);
+    on('smeKeep', smeSaveMyLink);
+    on('smeEnter', () => { d.remove(); showTab('home'); });
+  };
+  // a code is on this phone: show whose it is
+  const check = async () => { try{ const r = await hqFetch('rpc/rf_sme_status', {method:'POST', body:JSON.stringify({p_code:partnerCode()})});
+      if(!r || !r.ok){ say('badCode'); return false; } who = r.garage; go('who'); return true; }catch(e){ say(e.status ? 'badCode' : 'noNet'); return false; } };
+  const start = async () => {
+    if(!$('smeC1').checked){ say('needC1'); return; }
+    const b = $('smeGo'), own = !!partnerCode(); b.disabled = true;
+    const stop = k => { say(k); if($('smeGo')) $('smeGo').disabled = false; };
+    try{
+      const app = 'sme-' + RF_VERSION;
+      const r = own ? await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:false, p_tin:null, p_area:null, p_app:app})})
+        : await hqFetch('rpc/rf_sme_join', {method:'POST', body:JSON.stringify({p_join:smeJoinId(), p_garage:f.garage, p_phone:f.phone, p_area:f.area || null, p_trades:smeState().trades || [], p_store:true, p_app:app, p_src:smeSrc()})});
+      if(!r || !r.ok){ const k = {name:'badName', phone:'badPhone', phone_used:'phoneUsed', busy:'busy', closed:'closed'}[(r || {}).error] || 'badCode'; if(k === 'badName' || k === 'badPhone') go('name'); stop(k);
+        if(k === 'phoneUsed'){ const h = $('smeChat'); h.style.cssText = 'width:100%;min-height:60px;margin-top:22px;font-size:17px;background:#0b6b3a;color:#fff'; h.onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, please send my AikiBridge SME link. My garage: ' + f.garage + '. My number: ' + f.phone); } return; }
+      if(!own) localStorage.setItem(PCODE_KEY, r.code);
+      smeSave({consent:{store:true, share:false, credit:false, at:nowIso()}, area:f.area, phone:f.phone, garage:r.garage, verified:!!r.verified, credit_limit:N(r.credit_limit), credit_days:N(r.credit_days), draft:null, newCode:null, join:null});
+      smeBrand(own ? r.garage : f.garage, ''); if(!busyJobSafe()) window.smeTradeInit && window.smeTradeInit();
+      showTab('home'); go('ready');
+    }catch(e){ if(smeOldServer(e)){ go('code'); say('closed'); } else stop(e.status ? 'busy' : 'noNet'); }
   };
   document.body.appendChild(d); draw();
+  if(page === 'who') check().then(ok => { if(!ok) go('code'); });
+  else smeOpen().then(r => { if(r.error === 'manual' && page === 'name') go('code'); });
 }
 
 if(SME){
@@ -17202,13 +17264,18 @@ if(SME){
           + row(smeT('limit'), money(lim)) + row(smeT('used'), money(used)) + row(smeT('avail'), money(s.stopped ? 0 : Math.max(0, lim - used)), s.stopped) + row(smeT('due'), s.next_due ? esc(fmtDate(s.next_due)) : '—')
           + (N(s.overdue) > 0.5 ? row(smeT('overdue'), money(s.overdue), true) : '') + row(smeT('days'), N(s.credit_days))
           + `<p class="rf-note">${esc(smeT('rules'))}${s.checked ? ' · ' + esc(smeT('checked')) + ' ' + esc(fmtDate(String(s.checked).slice(0, 10))) : ''}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button> <button id="smeReadC" class="rf-btn ghost">${esc(smeT('readTxt'))}</button>`
-          : `<p>${esc(smeT('creditNote'))}</p><button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
+          : `<p>${esc(smeT('creditNote'))}</p>${(s.consent || {}).credit ? '' : `<p style="font-weight:700;margin:12px 0 4px">${esc(smeT('credAsk'))}</p><p>${esc(smeT('c2').replace(/^\([^)]*\)\s*/, ''))}</p><button id="smeCredY" class="rf-btn" style="width:100%;min-height:52px;margin-bottom:10px">${esc(smeT('credYes'))}</button>`}<button id="smeRef" class="rf-btn ghost">${esc(smeT('refresh'))}</button>`;
+        if($('smeCredY')) $('smeCredY').onclick = async () => { $('smeCredY').disabled = true; const s2 = smeState();
+          try{ const r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:!!(s2.consent || {}).share, p_tin:s2.tin || null, p_area:s2.area || null, p_app:'sme-' + RF_VERSION + ' credit:yes'})}); if(!r || !r.ok) throw new Error('x');
+            smeSave({consent:Object.assign({}, s2.consent, {credit:true})}); toast(smeT('credOk')); document.querySelector('[data-smego="credit"]').click(); }catch(e){ toast(smeT('noNet'), true); if($('smeCredY')) $('smeCredY').disabled = false; } };
         if($('smeReadC')) $('smeReadC').onclick = () => smeSpeak($('smePanel').innerText);
         $('smeRef').onclick = async () => { await smeRefresh(); renderHome(); $('smePanel') && document.querySelector('[data-smego="credit"]').click(); };
       } else if(k === 'help'){
         const cs = smeState().consent || {};
         p.innerHTML = `<button id="smeSup" class="rf-btn" style="width:100%;min-height:52px">${smeState().lang !== 'en' ? 'See answers and get help' : 'Answers and support'}</button>
           <button id="smeWa" class="rf-btn ghost" style="width:100%;min-height:52px;margin-top:8px">${esc(smeT('chat'))}</button><p class="rf-note">0803 251 6258</p>
+          <button id="smeTell" class="rf-btn ghost" style="width:100%;min-height:52px">${esc(smeT('tellG'))}</button>
+          <h3 style="margin:16px 0 6px;color:#1F3864">${esc(smeT('myCode'))}</h3><p style="font-size:18px;font-weight:800;margin:0 0 6px">${esc(partnerCode())}</p><p class="rf-note">${esc(smeT('keepLink'))}</p><button id="smeKeepH" class="rf-btn ghost" style="width:100%;min-height:52px">${esc(smeT('saveLink'))}</button>
           <h3 style="margin:16px 0 6px;color:#1F3864">${esc(smeT('myPriv'))}</h3><p><a href="${legalUrl('privacy')}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${legalUrl('terms')}" target="_blank" rel="noopener">Terms of use</a> · <a href="${legalUrl('cookies')}" target="_blank" rel="noopener">Cookie notice</a></p>
           <p>${esc(smeT(cs.share ? 'shareOn' : 'shareOff'))}</p>${cs.share ? `<button id="smeStopShare" class="rf-btn ghost" style="width:100%;min-height:48px">${esc(smeT('shareStop'))}</button>` : ''}
           <button id="smeAskData" class="rf-btn ghost" style="width:100%;min-height:48px;margin-top:8px">${esc(smeT('askData'))}</button>`;
@@ -17217,7 +17284,7 @@ if(SME){
           try{ const s2 = smeState(), r = await hqFetch('rpc/rf_sme_consent', {method:'POST', body:JSON.stringify({p_code:partnerCode(), p_store:true, p_share:false, p_tin:s2.tin || null, p_area:s2.area || null, p_app:'sme-' + RF_VERSION + ' share:no'})});
             if(!r || !r.ok) throw new Error('x'); smeSave({consent:Object.assign({}, s2.consent, {share:false, shareStoppedAt:nowIso()})}); toast(smeT('shareStopped')); document.querySelector('[data-smego="help"]').click(); }
           catch(e){ toast(smeT('noNet'), true); if($('smeStopShare')) $('smeStopShare').disabled = false; } };
-        $('smeSup').onclick = () => supportOpen();
+        $('smeSup').onclick = () => supportOpen(); $('smeTell').onclick = smeTell; $('smeKeepH').onclick = smeSaveMyLink;
         $('smeWa').onclick = () => openWhatsApp(SME_FO, 'Hello Robotik Fix, I need help with AikiBridge SME – ' + (smeState().garage || '') + ' (' + partnerCode() + ')');
       } else if(k === 'recv') window.smeRecvOpen(); else if(k === 'doc') window.smeOpenNew(); else showTab(k);
     });
@@ -17583,11 +17650,12 @@ if(SME){
 
 /* v11.5 (Day 5) HQ: funder dashboard for SME garages — a Partners tab that Robotik Fix switches on when ready.
    While it is off, the tab is hidden and SME phones send no totals. */
-var smeDashFlag = false, smeDashAt = 0;
+var smeDashFlag = false, smeDashAt = 0, smeNewN = 0;
 async function smeDashLoad(force){
   if(EDITION !== 'robotik' || mode !== 'cloud') return false;
   if(!force && Date.now() - smeDashAt < 60000) return smeDashFlag;
   try{ const r = await Cloud.rest('GET', 'rf_public?select=value&key=eq.sme_dashboard'); smeDashFlag = !!(r && r[0] && r[0].value && r[0].value.on); smeDashAt = Date.now(); }catch(e){}
+  try{ smeNewN = (await Cloud.rest('GET', 'rf_partner_keys?select=code&joined_self=eq.true&active=eq.true&verified_at=is.null') || []).length; }catch(e){ smeNewN = 0; }   // garages that joined by themselves and wait for a check
   return smeDashFlag;
 }
 async function smeDashSet(on){
@@ -17599,7 +17667,7 @@ async function renderSmeDash(v){
   const bar = v.querySelector('.rf-seg'); v.innerHTML = ''; if(bar) v.appendChild(bar);
   const box = document.createElement('div'); box.className = 'card'; box.innerHTML = '<div class="rf-empty">Loading…</div>'; v.appendChild(box);
   let keys = [], stats = [];
-  try{ keys = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true') || []; stats = await Cloud.rest('GET', 'rf_sme_stats?select=*&order=month.desc') || []; }
+  try{ keys = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,area,tin,consent_at,consent_share,verified_at&sme=eq.true') || []; stats = await Cloud.rest('GET', 'rf_sme_stats?select=code,month,jobs,receipts_sent,revenue,digital_share&month=gte.' + addMonths(today(), -23).slice(0, 7) + '&order=month.desc') || []; }
   catch(e){ box.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
   const months = [...new Set([today().slice(0, 7)].concat(stats.map(x => x.month)))].sort().reverse(), m = smeDashMonth || months[0];
   const sm = stats.filter(x => x.month === m), byCode = Object.fromEntries(sm.map(x => [x.code, x]));
@@ -17663,35 +17731,78 @@ if(EDITION === 'robotik'){
   const prevRenderPartnersSme = renderPartners;
   renderPartners = async function(noFetch){
     await smeDashLoad();
-    if(segState.partners === 'smedash' && !smeDashFlag) segState.partners = 'invite';
+    if(segState.partners === 'smedash' && !smeDashFlag) segState.partners = 'sme';
     await prevRenderPartnersSme.apply(this, arguments);
     const v = $('view-partners'); if(!v || mode !== 'cloud') return;
     if(segState.partners === 'smedash'){ await renderSmeDash(v); return; }
-    if((segState.partners || 'orders') !== 'invite' || $('smeCard')) return;
-    const c = document.createElement('div'); c.id = 'smeCard'; c.className = 'card';
-    c.innerHTML = `<h2 class="red">AIKIBRIDGE SME GARAGES</h2><p class="rf-note">Small garages on the Lite app. Create a code, send the link, and mark the garage verified after the field officer's visit. Only verified garages get credit and count for funders.</p>
-      <div class="rf-tools"><input id="smeNewG" placeholder="Garage name"><button class="rf-btn" id="smeNew">+ New SME code</button></div>
+    if(segState.partners !== 'sme' || $('smeCard')) return;
+    const bar = v.querySelector('.rf-seg'); v.innerHTML = ''; if(bar) v.appendChild(bar);
+    const c = document.createElement('div'); c.id = 'smeCard'; c.className = 'card'; const JOIN = 'https://app.robotikfix.com/sme/';
+    c.innerHTML = `<h2 class="red">AIKIBRIDGE SME — MANAGEMENT DASHBOARD</h2>
+      <div id="smeK" class="rf-kpis"></div>
+      <p style="margin:10px 0 6px"><b>The link for everybody:</b> <a href="${JOIN}" target="_blank" rel="noopener">app.robotikfix.com/sme</a><br><span class="rf-note">Each phone that opens it gets its own garage code by itself. You do not need to send any code.</span></p>
+      <div class="rf-tools"><button class="rf-btn wa" id="smeInv">💬 Send link on WhatsApp</button><button class="rf-btn ghost" id="smeInvC">Copy link</button><button class="rf-btn ghost" id="smeRe">🔄 Refresh</button><button class="rf-btn ghost" id="smeCsv">⬇ List (CSV)</button></div>
+      <div class="rf-seg" id="smeF"></div>
+      <div class="field"><label for="smeQ">Find a garage</label><input id="smeQ" placeholder="Name, phone, area or code"></div>
+      <div id="smeList" class="rf-empty">Loading…</div>
+      <h3 style="margin:18px 0 6px;color:#1F3864">Settings</h3>
+      <div class="rf-row need-admin"><div class="t"><span>🚪 New garages can join by themselves</span><span class="rf-badge" id="smeJoinB">…</span></div><div class="m" id="smeJoinM"></div><div class="acts"><button class="rf-btn ghost" id="smeJoinT">…</button></div></div>
       <div class="rf-row need-admin"><div class="t"><span>📊 Funder dashboard tab</span><span class="rf-badge ${smeDashFlag ? 'green' : ''}">${smeDashFlag ? 'On' : 'Off'}</span></div>
         <div class="m">${smeDashFlag ? 'The SME dashboard tab is showing, and SME phones that agreed send their monthly totals.' : 'Hidden until you are ready. While it is off, SME phones send no totals.'}</div>
         <div class="acts"><button class="rf-btn ${smeDashFlag ? 'ghost' : ''}" id="smeDashToggle">${smeDashFlag ? 'Switch off' : 'Switch on'}</button></div></div>
-      <div id="smeList" class="rf-empty">Loading…</div>`;
+      <p class="rf-note" style="margin-top:12px">Garage without its own phone? Make a code for it here:</p><div class="rf-tools"><input id="smeNewG" placeholder="Garage name" aria-label="Garage name"><button class="rf-btn ghost" id="smeNew">+ New SME code</button></div>`;
     v.appendChild(c);
-    const smeLink = code => { try{ return new URL('sme/', HQ.appUrl).href + '?k=' + encodeURIComponent(code); }catch(e){ return HQ.appUrl + 'sme/?k=' + encodeURIComponent(code); } };
+    const TR = {mech:'Mechanic', panel:'Panel Beater', paint:'Spray Painter', elec:'Auto Electrician', ac:'AC Repair', vulc:'Vulcaniser'};
+    const smeLink = code => JOIN + '?k=' + encodeURIComponent(code), stat = k => k.active === false ? 'off' : k.verified_at ? 'ok' : k.consent_at ? 'new' : 'wait';
+    let rows = [], opens = null, filt = 'all', shown = 60;
+    const list = () => { const q = lc($('smeQ').value.trim()), qd = q.replace(/\D/g, '').replace(/^0/, '');
+      return rows.filter(k => filt === 'all' ? k.active !== false : stat(k) === filt).filter(k => !q || lc([k.garage, k.area, k.code].join(' ')).includes(q) || (qd.length > 3 && String(k.phone || '').includes(qd))); };
+    const paint = () => {
+      if(!$('smeList')) return;
+      const n = x => rows.filter(k => stat(k) === x).length, tod = today(), kpi = (l, val) => `<div class="rf-kpi"><div class="l">${l}</div><div class="v">${val}</div></div>`;
+      $('smeK').innerHTML = kpi('Garages', rows.filter(k => k.active !== false && k.consent_at).length) + kpi('Joined today', rows.filter(k => k.consent_at && localDay(k.created_at) === tod).length) + kpi('To check', n('new')) + kpi('Checked', n('ok'))
+        + (opens ? kpi('Opened link today', opens.today >= 1000 ? '1,000+' : opens.today) + kpi('Opened, not finished', opens.left >= 1000 ? '1,000+' : opens.left) : '');
+      $('smeF').innerHTML = [['all', 'All'], ['new', 'To check (' + n('new') + ')'], ['ok', 'Checked'], ['wait', 'Not started'], ['off', 'Switched off']].map(([k, l]) => `<button class="${k === filt ? 'on' : ''}" data-smef="${k}">${l}</button>`).join('');
+      bind($('smeF'), '[data-smef]', 'click', el => { filt = el.dataset.smef; shown = 60; paint(); });
+      const L = list(), B = {ok:['green', '✓ checked'], new:['amber', 'to check'], wait:['', 'not started'], off:['red', 'switched off']};
+      $('smeList').className = '';
+      $('smeList').innerHTML = (L.slice(0, shown).map(k => { const z = stat(k), co = esc(k.code), ph = k.phone ? '0' + String(k.phone).replace(/^234/, '') : '';
+        return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${B[z][0]}">${B[z][1]}</span></div>
+          <div class="m">${(k.trades || []).length ? '<b>' + esc(k.trades.map(x => TR[x] || x).join(', ')) + '</b><br>' : ''}${ph ? '📞 ' + esc(ph) + ' · ' : ''}${co}${k.consent_at ? ' · ' + (k.joined_self ? 'joined by link ' : 'signed up ') + esc(fmtDate(localDay(k.consent_at))) : ''}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.verified_at ? ' · checked by ' + esc(k.verified_by || '') : ''}</div>
+          <div class="rf-tools">${z === 'new' ? `<button class="rf-btn" data-smev="${co}">✓ Mark checked</button>` : ''}${ph ? `<a class="rf-btn ghost" href="tel:${esc(ph)}" style="text-decoration:none">📞 Call</a><button class="rf-btn ghost" data-smec="${co}">💬 WhatsApp</button>` : ''}<button class="rf-btn ghost" data-smew="${co}">Send link again</button><button class="rf-btn ghost" data-smee="${co}">Edit</button><button class="rf-btn ghost" data-smeo="${co}">${z === 'off' ? 'Switch on' : 'Switch off'}</button></div></div>`; }).join('') || '<div class="rf-empty">No garage here yet.</div>')
+        + (L.length > shown ? `<button class="rf-btn ghost" id="smeMore">Show more (${L.length - shown})</button>` : '');
+      if($('smeMore')) $('smeMore').onclick = () => { shown += 100; paint(); };
+      const get = el => rows.find(k => k.code === Object.values(el.dataset)[0]) || {}, patch = (k, o) => Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code), o, 'return=minimal'), L1 = $('smeList');
+      bind(L1, '[data-smec]', 'click', el => { const k = get(el); openWhatsApp(k.phone ? '+' + k.phone : '', `Hello ${k.garage}, this is Robotik Fix. Welcome to AikiBridge SME. `); });
+      bind(L1, '[data-smew]', 'click', el => { const k = get(el); openWhatsApp(k.phone ? '+' + k.phone : '', `Hello ${k.garage}! Here is your AikiBridge SME app from Robotik Fix, with your garage code built in:\n${smeLink(k.code)}\n\nOpen it on your phone. It is only for your garage. Help: 0803 251 6258`); });
+      bind(L1, '[data-smev]', 'click', async el => { if(!(await askConfirm('Mark this garage checked? Do this only after the field officer has visited or video-called them. It opens their credit.'))) return;
+        try{ const k = get(el); await patch(k, {verified_at:nowIso(), verified_by:myName()}); const s0 = await smeCreditSettings();
+          toast(smeStartCredit(k.garage, s0) ? 'Checked. Starting credit: ' + money(s0.start_limit) + ', ' + N(s0.days) + ' days.' : 'Checked.'); smeNewN = Math.max(0, smeNewN - 1); load(); }catch(e){ toast(e.message, true); } });
+      bind(L1, '[data-smeo]', 'click', async el => { const k = get(el), off = k.active !== false; if(!(await askConfirm(off ? 'Switch off ' + k.garage + '? Its code stops working: no orders and no credit. The records on its phone stay.' : 'Switch ' + k.garage + ' on again?'))) return;
+        try{ await patch(k, {active:!off}); toast(off ? 'Switched off.' : 'Switched on.'); load(); }catch(e){ toast(e.message, true); } });
+      bind(L1, '[data-smee]', 'click', el => { const k = get(el); formModal('Edit ' + k.garage, [{k:'phone', label:'Phone number', type:'tel'}, {k:'area', label:'Area'}, {k:'tin', label:'Tax ID (TIN)'}], {phone:k.phone ? '0' + String(k.phone).replace(/^234/, '') : '', area:k.area || '', tin:k.tin || ''}, async o => {
+        const p = String(o.phone || '').replace(/\D/g, ''); if(p && !/^0?[789]\d{9}$/.test(p) && !/^234[789]\d{9}$/.test(p)) throw new Error('Check the phone number (11 numbers).');
+        await patch(k, {phone:p ? '234' + p.slice(-10) : null, area:String(o.area || '').trim() || null, tin:String(o.tin || '').trim() || null}); toast('Saved.'); load(); }); });
+    };
     const load = async () => {
-      try{ const rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true&order=created_at.desc') || [];
+      try{ rows = await Cloud.rest('GET', 'rf_partner_keys?select=*&sme=eq.true&order=created_at.desc') || [];
+        try{ const d0 = encodeURIComponent(new Date(today() + 'T00:00:00').toISOString());
+          const [tod, left] = await Promise.all([Cloud.rest('GET', 'rf_sme_joins?select=opened_at,done_at&opened_at=gte.' + d0 + '&order=opened_at.desc&limit=1000'), Cloud.rest('GET', 'rf_sme_joins?select=opened_at&done_at=is.null&order=opened_at.desc&limit=1000')]);
+          opens = {today:(tod || []).filter(o => localDay(o.opened_at) === today()).length, left:(left || []).filter(o => !o.done_at).length}; }catch(e){ opens = null; }
+        let on = true; try{ const j = await Cloud.rest('GET', 'rf_public?select=value&key=eq.sme_join'); on = !(j && j[0] && j[0].value && j[0].value.on === false); }catch(e){}
         if(!$('smeList')) return;   // the card was closed while loading
-        $('smeList').className = '';
-        $('smeList').innerHTML = rows.length ? rows.map(k => `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${k.verified_at ? 'green' : ''}">${k.verified_at ? '✓ verified' : k.consent_at ? 'signed up' : 'waiting'}</span></div>
-          <div class="m">${esc(k.code)}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.consent_at ? ' · consent ' + esc(String(k.consent_at).slice(0, 10)) + (k.consent_share ? ' (shares totals)' : ' (no sharing)') : ''}${k.verified_at ? ' · by ' + esc(k.verified_by || '') : ''}</div>
-          <div class="rf-tools"><button class="rf-btn ghost" data-smew="${esc(k.code)}" data-g="${esc(k.garage)}">Send link</button>${!k.verified_at && k.consent_at ? `<button class="rf-btn" data-smev="${esc(k.code)}">Mark verified</button>` : ''}</div></div>`).join('') : 'No SME garages yet.';
-        smeCreditBox(rows).catch(() => {});
-        bind(c, '[data-smew]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your AikiBridge SME app from Robotik Fix, with your garage code built in:\n${smeLink(el.dataset.smew)}\n\nOpen it on your phone, tick the boxes and tap Start. Help: 0803 251 6258`));
-        bind(c, '[data-smev]', 'click', async el => { if(!(await askConfirm('Mark this garage verified? Do this only after the field officer has visited or video-called them.'))) return;
-          try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.smev), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal');
-            const g = (rows.find(k => k.code === el.dataset.smev) || {}).garage, st = await smeCreditSettings();
-            toast(smeStartCredit(g, st) ? 'Verified. Starting credit: ' + money(st.start_limit) + ', ' + N(st.days) + ' days.' : 'Verified.'); load(); }catch(e){ toast(e.message, true); } });
+        const B = $('smeJoinB'); B.textContent = opens === null ? 'Not ready' : on ? 'On' : 'Off'; B.className = 'rf-badge ' + (opens !== null && on ? 'green' : '');
+        $('smeJoinM').textContent = opens === null ? 'Run the server update first (sme-update.sh). Until then, garages still need a code from you.' : on ? 'Anybody with the link or QR code can join. They get no credit until you check them.' : 'Closed. Only garages you make a code for can start.';
+        $('smeJoinT').textContent = on ? 'Switch off' : 'Switch on'; $('smeJoinT').style.display = opens === null ? 'none' : '';
+        $('smeJoinT').onclick = async () => { try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'sme_join', value:{on:!on, by:myName(), at:nowIso()}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); toast(on ? 'Joining is closed.' : 'Joining is open.'); load(); }catch(e){ toast(e.message, true); } };
+        paint(); smeCreditBox(rows).catch(() => {});
       }catch(e){ if(!$('smeList')) return; $('smeList').innerHTML = esc(/sme|404|does not exist|column/.test(e.message + e.status) ? 'Run the AikiBridge SME server update first (sme-update.sh).' : e.message); }
     };
+    $('smeQ').oninput = () => { shown = 60; paint(); };
+    $('smeInv').onclick = () => openWhatsApp('', 'Free app for your garage from Robotik Fix: AikiBridge SME. For mechanic, panel beater, spray painter, auto electrician, AC repair and vulcaniser.\nOpen it here: ' + JOIN + '\nHelp: 0803 251 6258');
+    $('smeInvC').onclick = () => { try{ navigator.clipboard.writeText(JOIN).then(() => toast('Link copied.'), () => toast(JOIN)); }catch(e){ toast(JOIN); } };
+    $('smeRe').onclick = () => load();
+    $('smeCsv').onclick = () => downloadCsv('aikibridge-sme-garages.csv', [['Garage', 'Phone', 'Area', 'Work', 'Status', 'Joined', 'Code', 'TIN']].concat(rows.map(k => [k.garage, k.phone ? '0' + String(k.phone).replace(/^234/, '') : '', k.area || '', (k.trades || []).map(x => TR[x] || x).join('; '), {ok:'Checked', new:'To check', wait:'Not started', off:'Switched off'}[stat(k)], k.consent_at ? localDay(k.consent_at) : '', k.code, k.tin || ''])));
     $('smeDashToggle').onclick = async () => { const on = !smeDashFlag;
       if(on && !(await askConfirm('Switch on the SME funder dashboard? The tab appears in Partners, and SME phones that agreed start sending their monthly totals.'))) return;
       try{ await smeDashSet(on); toast(on ? 'Funder dashboard switched on.' : 'Funder dashboard switched off.'); renderPartners(true); }catch(e){ toast(e.message, true); } };
@@ -17700,7 +17811,7 @@ if(EDITION === 'robotik'){
       const ver = rows.filter(k => k.verified_at), limits = ver.reduce((t, k) => t + (partnerTerms(k.garage) ? N(partnerTerms(k.garage).limit) : 0), 0);
       const owed = ver.reduce((t, k) => t + partnerCreditState(k.garage).owed, 0), paused = ver.filter(k => k.credit_stopped).length, rem = smeReminders(rows);
       if(!$('smeList')) return st;
-      let box = $('smeCredit'); if(!box){ box = document.createElement('div'); box.id = 'smeCredit'; $('smeList').before(box); }
+      let box = $('smeCredit'); if(!box){ box = document.createElement('div'); box.id = 'smeCredit'; $('smeList').after(box); }
       box.innerHTML = `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Credit limits given</div><div class="v">${money(limits)}</div></div><div class="rf-kpi"><div class="l">Owed now</div><div class="v">${money(owed)}</div></div>
         <div class="rf-kpi"><div class="l">Total cap</div><div class="v" style="color:${st.cap && limits > N(st.cap) ? '#b91c1c' : 'inherit'}">${st.cap ? money(st.cap) : 'not set'}</div></div><div class="rf-kpi"><div class="l">Credit paused</div><div class="v">${paused}</div></div></div>
         ${st.cap && limits > N(st.cap) ? '<div class="banner" style="background:#fdecea;border-color:#e6b0aa">⚠ The credit limits given to SME garages are above the total cap. Lower some limits or raise the cap.</div>' : ''}
@@ -17891,5 +18002,46 @@ renderSetup = (orig => function(){ const r = orig.apply(this, arguments); const 
   return r; })(renderSetup);
 Object.assign(window.RF = window.RF || {}, {supportOpen, supportApp});
 
+/* ===================== v11.14: System > Database speed (head-office admin) =====================
+   The server writes a short report every 15 minutes (deploy/server/db-watch.sh): which searches took longer than half a second,
+   how often each one runs and how much of the database's work it is. It holds counts only, never a customer record. */
+if(EDITION === 'robotik'){
+  const DB_NAME = {hq:'Workshop (AikiPro)', motami:'MotaMi', fleet:'WakaFleet and AikiBridge'};
+  const DB_WHAT = {rf_records:'Jobs, stock and other records', rf_history:'Change log', rf_partner_orders:'Partner orders', rf_partner_keys:'Garage codes', rf_partner_quotes:'Fleet quotes', rf_public:'Shared settings', rf_staff:'Staff list', rf_sme_joins:'AikiBridge SME link openings', rf_conflicts:'Conflicts', rf_adverts:'Adverts', rf_approvals:'Approval links', rf_portal_view:'Customer tracking page', rf_partner_track:'Garage order tracking', rf_fleet_feed:'Fleet app feed', rf_sme_open:'AikiBridge SME link', rf_sme_status:'AikiBridge SME start', rf_next_number:'Invoice numbers',
+    mg_requests:'MotaMi workshop inbox', mg_messages:'MotaMi messages', mg_garages:'MotaMi garages', mg_bookings:'MotaMi bookings', mg_payments:'MotaMi payments', mg_backup_versions:'MotaMi backups'};
+  const DB_DOES = {read:'reading', save:'saving', change:'changing', delete:'deleting'};
+  const secs = ms => N(ms) >= 1000 ? (N(ms) / 1000).toFixed(1) + ' seconds' : Math.max(1, Math.round(N(ms))) + ' ms';
+  const dbScreen = async function(box){
+    if(mode !== 'cloud'){ box.innerHTML = wrap('DATABASE SPEED', '<p>This needs the team database.</p>', true); return; }
+    let rows; try{ rows = await Cloud.rest('POST', 'rpc/rf_db_health_view', {}) || []; }
+    catch(e){ if(box.isConnected) box.innerHTML = wrap('DATABASE SPEED', '<p>' + esc(e.status === 0 ? 'Connect to the internet to see this.' : /could not find|does not exist|404|not found/i.test(e.message + e.status) ? 'Not switched on yet. Run the database check-up once on the server (db-checkup.sh).' : e.message) + '</p>', true); return; }
+    if(!box.isConnected) return;
+    const bad = rows.reduce((t, d) => t + N(d.slow_kinds), 0), late = rows.some(d => Date.now() - new Date(d.at) > 3600000), noix = rows.reduce((t, d) => t + N(d.no_index), 0);
+    const ago = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60000)); return m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago'; };
+    const one = (q, lim) => `<div class="rf-row"><div class="t"><span>${esc(DB_WHAT[q.on] || q.on)} · ${esc(DB_DOES[q.does] || q.does)}</span><span class="rf-badge ${N(q.worst_ms) >= lim ? 'red' : 'green'}">${N(q.worst_ms) >= lim ? 'slow' : 'fast'}</span></div>
+      <div class="m">Slowest <b>${esc(secs(q.worst_ms))}</b> · usual ${esc(secs(q.avg_ms))}${N(q.slow) ? ' · too slow <b>' + N(q.slow).toLocaleString() + '</b> times' : ''}<br>Ran ${N(q.calls).toLocaleString()} times · ${esc(q.share == null ? 0 : q.share)}% of all the work · reads ${N(q.read_kb) >= 1024 ? (N(q.read_kb) / 1024).toFixed(1) + ' MB' : N(q.read_kb).toLocaleString() + ' KB'} each time</div>
+      <details><summary class="rf-note">For the developer</summary><code style="font-size:12px;word-break:break-word">${esc(q.on)} · ${esc(q.text)}</code></details></div>`;
+    let h = !rows.length ? '<div class="rf-empty">No report yet. The first one comes within 15 minutes of the check-up on the server.</div>'
+      : `<div class="rf-kpis"><div class="rf-kpi"><div class="l">Slow searches</div><div class="v ${bad ? 'neg' : ''}">${bad}</div></div><div class="rf-kpi"><div class="l">Times too slow</div><div class="v">${rows.reduce((t, d) => t + N(d.slow_runs), 0).toLocaleString()}</div></div><div class="rf-kpi"><div class="l">Links without an index</div><div class="v ${noix ? 'neg' : ''}">${noix}</div></div></div>
+      <p>${late ? '⚠️ <b>The report has stopped coming.</b> Tell your developer.' : bad ? '⚠️ <b>Some searches are slow.</b> Copy this list and send it to your developer.' : '👍 <b>Every search is fast.</b> Nothing to do.'}</p>
+      <div class="rf-tools"><button class="rf-btn" id="dbCopy">Copy the list</button><button class="rf-btn ghost" id="dbRe">🔄 Refresh</button></div>`;
+    h += rows.map(d => { const lim = N(d.limit_ms) || 500, qs = d.queries || [], S = qs.filter(q => N(q.worst_ms) >= lim), F = qs.filter(q => N(q.worst_ms) < lim).slice(0, 5);
+      return `<h3 style="margin:18px 0 6px;color:#1F3864">${esc(DB_NAME[d.db] || d.db)}</h3><p class="rf-note">${N(d.size_mb).toLocaleString()} MB · ${N(d.calls).toLocaleString()} searches since ${esc(fmtDate(localDay(d.since)))} · report ${esc(ago(d.at))}</p>${S.map(q => one(q, lim)).join('')}${F.length ? `<details ${S.length ? '' : 'open'}><summary>Busiest fast searches (${F.length})</summary>${F.map(q => one(q, lim)).join('')}</details>` : S.length ? '' : '<div class="rf-empty">Nothing has run yet.</div>'}`; }).join('');
+    h += '<p class="rf-note" style="margin-top:14px">Slow means longer than half a second. Counting starts again every week. The report never contains customer records.</p>';
+    box.innerHTML = wrap('DATABASE SPEED', h, true);
+    if($('dbRe')) $('dbRe').onclick = () => renderSystem();
+    if($('dbCopy')) $('dbCopy').onclick = () => { const t = rows.map(d => (DB_NAME[d.db] || d.db) + ' (' + N(d.size_mb) + ' MB)\n' + (d.queries || []).map(q => `- ${q.on} ${q.does}: slowest ${q.worst_ms} ms, usual ${q.avg_ms} ms, too slow ${N(q.slow)}x, ran ${q.calls}x, ${q.share}% of work, ${q.read_kb} KB each\n  ${q.text}`).join('\n')).join('\n\n');
+      try{ navigator.clipboard.writeText(t).then(() => toast('Copied.'), () => toast('Copy not allowed here.', true)); }catch(e){ toast('Copy not allowed here.', true); } };
+  };
+  const prevSys1114 = renderSystem;
+  renderSystem = async function(){
+    const want = sysSeg; if(want === 'dbspeed') sysSeg = 'sync';
+    try{ await prevSys1114.apply(this, arguments); }finally{ sysSeg = want; }
+    const v = $('view-system'), bar = v && v.querySelector('.rf-seg'); if(!bar || !can('admin') || !isHO()) return;
+    if(!bar.querySelector('[data-k=dbspeed]')){ const b = document.createElement('button'); b.dataset.seg = 'system'; b.dataset.k = 'dbspeed'; b.className = 'need-admin'; b.textContent = 'Database speed';
+      b.addEventListener('click', e => { e.stopPropagation(); sysSeg = 'dbspeed'; renderSystem(); }); bar.appendChild(b); }
+    if(want === 'dbspeed'){ bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === 'dbspeed')); const sb = $('sysBody'); if(sb) await dbScreen(sb); }
+  };
+}
 
 })();

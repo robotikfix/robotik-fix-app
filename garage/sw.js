@@ -5,13 +5,13 @@ const CACHE_NAME = 'robotik-garage-v11-13-0';
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.512ed024c7.js';
+const OPS_FILE = '../app/rf-ops.4fdeb84c7f.js';
 const urlsToCache = [
   './',
   './index.html',
   OPS_FILE,
-  '../app/rf-support.js?v=11.13.0',
-  '../app/rf-wire.js?v=11.13.0',
+  '../app/rf-support.js?v=11.14.0',
+  '../app/rf-wire.js?v=11.14.0',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
