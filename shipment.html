@@ -24,6 +24,7 @@ footer{font-size:12px;color:#5b6475;text-align:center;margin-top:16px}
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]; }); };
   var ST = {booked:['Booked', ''], assigned:['Truck assigned', 'blue'], loading:['Loading', 'amber'], transit:['On the way', 'blue'], delivered:['Delivered', 'green'], invoiced:['Delivered', 'green'], cancelled:['Cancelled', '']};
   var fmt = function(d){ if(!d) return ''; var x = new Date(d.length === 10 ? d + 'T12:00:00' : d); return isNaN(x) ? d : x.toLocaleString('en-GB', d.length === 10 ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); };
+  if(/^https:\/\/privpquzaadatfhbwsic\.supabase\.co\/?$/i.test(u)){ u = 'https://api-fleet.robotikfix.com'; k = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4NDgxLCJleHAiOjE5NTUzMDg0ODF9.t0HdfxS4OSw_g0gH-R9rDs-qugtIiWsNIMPo1of2XCE'; }   // the fleet database moved to our own server
   // only Robotik's own database addresses, or this same server for a self-hosted copy
   var okU = /^https:\/\/([a-z0-9-]+\.)+(robotikfix\.com|supabase\.co)\/?$/i.test(u) || /^http:\/\/localhost(:\d+)?\/?$/.test(u) || u.replace(/\/+$/, '') === location.origin;
   if(!/^[A-Za-z0-9]{16,64}$/.test(t) || !okU || !k){ box.innerHTML = '<p class="err">This tracking link is incomplete. Ask the sender for a new link.</p>'; return; }
@@ -36,6 +37,7 @@ footer{font-size:12px;color:#5b6475;text-align:center;margin-top:16px}
       h += (s.stops || []).map(function(x, i){ return '<div class="stop"><div class="dot">' + (x.done ? '✓' : '○') + '</div><div><b>' + (x.type === 'pickup' ? 'Pickup' : 'Delivery') + '</b><div class="m">' + esc(x.place) + '</div></div></div>'; }).join('');
       if(s.position && s.position.lat){ var la = Number(s.position.lat).toFixed(5), lo = Number(s.position.lon).toFixed(5);
         h += '<p class="m">Last position ' + esc(fmt(s.position.at)) + ': <a rel="noopener" target="_blank" href="https://www.openstreetmap.org/?mlat=' + la + '&mlon=' + lo + '#map=12/' + la + '/' + lo + '">open map</a></p>'; }
+      if(/\.supabase\.co\/?$/i.test(u)) h = '<p class="m" id="src" role="note">This company keeps its own records. Robotik Fix has not checked this page. If you did not expect it, call the company on a number you already know.</p>' + h;   // 11.12
       box.innerHTML = h;
     })
     .catch(function(){ box.innerHTML = '<p class="err">This shipment could not be found. The link may have expired.</p>'; });

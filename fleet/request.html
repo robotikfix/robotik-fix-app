@@ -61,6 +61,7 @@
   function when(s){ var d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); }
   function local(d){ var z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 16); }
   function wa(phone, text){ var p = String(phone || '').replace(/\D/g, ''); if(p.charAt(0) === '0') p = '234' + p.slice(1); window.open('https://wa.me/' + p + '?text=' + encodeURIComponent(text), '_blank'); }
+  if(/^https:\/\/privpquzaadatfhbwsic\.supabase\.co$/i.test(P.u || '')){ P.u = 'https://api-fleet.robotikfix.com'; P.k = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3NjI4NDgxLCJleHAiOjE5NTUzMDg0ODF9.t0HdfxS4OSw_g0gH-R9rDs-qugtIiWsNIMPo1of2XCE'; }   // the fleet database moved to our own server
   // only Robotik's own database addresses (or this same server, for a company that hosts its own copy), so a changed link cannot show someone else's content here
   var okUrl = /^https:\/\/([a-z0-9-]+\.)+(robotikfix\.com|supabase\.co)$/i.test(P.u || '') || /^http:\/\/localhost(:\d+)?$/.test(P.u || '') || P.u === location.origin;
   function rpc(fn, body){
@@ -72,6 +73,7 @@
   }
   function render(){
     $('co').textContent = (me.company || 'Fleet') + ' — vehicle request';
+    if(/\.supabase\.co$/i.test(P.u) && !$('src')) $('co').insertAdjacentHTML('afterend', '<p id="src" role="note" style="font-size:14px">This company keeps its own records. Robotik Fix has not checked this page. If you did not expect it, call the company on a number you already know.</p>');   // 11.12
     $('who').textContent = me.name + (me.dept ? ' · ' + me.dept : '');
     var A = me.toApprove || [];
     $('approve').innerHTML = A.length ? '<div class="card"><h2>WAITING FOR YOUR APPROVAL (' + A.length + ')</h2>' + A.map(function(b){

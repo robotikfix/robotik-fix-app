@@ -39,6 +39,13 @@ const HQ = 'https://api-hq.robotikfix.com';
     const st = await fcHttp('/rest/v1/rpc/fc_code_status', {p_code:code}); if(st !== 'available') throw new Error('code not activated: ' + st);
     const t = await R.textContent('#fcPanel'); if(!t.includes('waiting for owner')) throw new Error(t.slice(0, 300));
   });
+  await step('11.12 the registration key is locked on the device and still works after a restart', async () => {
+    const all = await R.evaluate(() => JSON.stringify(localStorage)); if(all.includes(REG) || !/rf3_fleet_cloud_reg":"v1\./.test(all)) throw new Error('key readable in storage');
+    let sent = ''; const on = r => { if(/rpc\/fc_overview/.test(r.url())) sent = r.postData() || ''; }; R.on('request', on);
+    await R.reload(); await R.waitForTimeout(1500); await R.evaluate(() => { window.askConfirm = () => Promise.resolve(true); window.__opened = []; window.open = u => { window.__opened.push(u); return {document:{write(){}, close(){}}}; }; });
+    await c(R, '#rfTab_fleet'); await R.waitForTimeout(300); await c(R, '[data-seg=fleet][data-k=clients]'); await R.waitForTimeout(1200); R.off('request', on);
+    if(!sent.includes(REG)) throw new Error('panel did not use the key: ' + sent.slice(0, 80)); const el = await R.evaluate(() => [document.getElementById('fcR').value, document.getElementById('fcR').type].join('|')); if(el !== '|password') throw new Error('key shown on screen: ' + el.length);
+  });
   await step('a new code made later is activated automatically', async () => {
     await c(R, '[data-seg=fleet][data-k=clients]'); await R.waitForTimeout(800); await R.fill('#hfN', 'Ikeja Logistics'); await c(R, '#hfNew'); await R.waitForTimeout(1500);
     const c2 = mock.pkeys.find(k => k.garage === 'Ikeja Logistics').code; const st = await fcHttp('/rest/v1/rpc/fc_code_status', {p_code:c2}); if(st !== 'available') throw new Error(st);

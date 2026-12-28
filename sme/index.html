@@ -895,11 +895,17 @@ function askPin(message){
 const LS_ADMIN_PIN = 'robotik_admin_pin_v1';
 function getAdminPin(){ return localStorage.getItem(LS_ADMIN_PIN) || ''; }
 function isAdminPinSet(){ return !!getAdminPin(); }
+/* 11.12: the PIN itself is no longer kept, only a salted fingerprint of it (people use the same PIN elsewhere) */
+async function pinHash(pin, salt){ const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(pin), 'PBKDF2', false, ['deriveBits']), b = await crypto.subtle.deriveBits({name:'PBKDF2', salt:e.encode('rf-pin:' + salt), iterations:310000, hash:'SHA-256'}, k, 256);
+  return 'h1.' + salt + '.' + Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join(''); }
+async function pinStore(pin){ let v = pin; try{ v = await pinHash(pin, Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')); }catch(e){} localStorage.setItem(LS_ADMIN_PIN, v); }
+async function pinRight(entered){ const v = getAdminPin(), m = /^h1\.([0-9a-f]{24})\.[0-9a-f]{64}$/.exec(v); return m ? await pinHash(entered, m[1]) === v : entered === v; }
+(function(){ const v = getAdminPin(); if(v && !/^h1\./.test(v)) pinStore(v); })();
 async function checkAdminPin(action){
   if(!isAdminPinSet()) return true; // no PIN configured — everyone can edit, as before
   const entered = await askPin(`Enter Admin PIN to ${action}:`);
   if(entered === null) return false; // cancelled
-  if(entered === getAdminPin()) return true;
+  if(await pinRight(entered)) return true;
   toast('Incorrect PIN.', true);
   return false;
 }
@@ -908,7 +914,7 @@ async function setAdminPin(){
   if(current){
     const entered = await askPin('Enter the current Admin PIN to change it:');
     if(entered === null) return;
-    if(entered !== current){ toast('Incorrect PIN.', true); return; }
+    if(!(await pinRight(entered))){ toast('Incorrect PIN.', true); return; }
   }
   const next = await askPin(current ? 'Enter a new Admin PIN:' : 'Set an Admin PIN (leave blank for no PIN):');
   if(next === null) return;
@@ -916,7 +922,7 @@ async function setAdminPin(){
     localStorage.removeItem(LS_ADMIN_PIN);
     toast('Admin PIN removed — anyone can edit or delete saved records again.');
   } else {
-    localStorage.setItem(LS_ADMIN_PIN, next.trim());
+    await pinStore(next.trim());
     toast('Admin PIN set. Editing or deleting a saved record now requires it.');
   }
   updateAdminPinStatus();
@@ -2761,8 +2767,8 @@ body.fl-tv-on .fl-tv .fl-cols{grid-template-columns:repeat(auto-fill,minmax(300p
 .ws-sheet td.ws-res{min-width:150px;}
 </style>
 <script>window.RF_BUILD={edition:'partner',hq:true,sme:true};</script>
-<script src="../app/rf-support.js?v=11.11.0"></script>
-<script src="../app/rf-ops.0283348d0d.js"></script>
+<script src="../app/rf-support.js?v=11.12.0"></script>
+<script src="../app/rf-ops.7fc2b851ff.js"></script>
 <script src="../app/ai-config.js?v=10.7.4"></script>
 <script src="../app/ai-core.js?v=10.7.4"></script>
 <script src="../app/rf-ai.js?v=10.7.4"></script>

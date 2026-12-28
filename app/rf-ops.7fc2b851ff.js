@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.10.0';
+const RF_VERSION = '11.12.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -3899,8 +3899,13 @@ async function sysErrors(box){
 /* ---------- 8. PARTNER CODES (verified partners; unknown senders are limited by the server) ---------- */
 const PCODE_KEY = 'rf3_partner_code';
 function partnerCode(){ try{ return (localStorage.getItem(PCODE_KEY) || '').trim(); }catch(e){ return ''; } }
+// 11.12: a link may give a new phone its code, but never quietly swap the code of a garage or company that already has one
+function codeFromLink(){ try{ const k = new URLSearchParams(location.search).get('k'); if(!k || !/^[A-Za-z0-9-]{6,40}$/.test(k)) return; const nw = k.toUpperCase(), old = partnerCode(); history.replaceState(null, '', location.pathname);
+  if(!old || old === nw){ localStorage.setItem(PCODE_KEY, nw); return; }
+  const ask = async () => { if(await askConfirm('This link wants to change your Robotik code from ' + old + ' to ' + nw + '. Your orders and records would then go under the other code. Accept only if Robotik Fix told you to (0803 251 6258).')){ localStorage.setItem(PCODE_KEY, nw); location.reload(); } };
+  if(document.readyState === 'complete') setTimeout(ask, 1200); else window.addEventListener('load', () => setTimeout(ask, 1200)); }catch(e){} }
 if(EDITION === 'partner'){
-  try{ const k = new URLSearchParams(location.search).get('k'); if(k && /^[A-Za-z0-9-]{6,40}$/.test(k)){ localStorage.setItem(PCODE_KEY, k.toUpperCase()); history.replaceState(null, '', location.pathname); } }catch(e){}
+  codeFromLink();
   const prevRenderSend = renderSend;
   // v10.6: the code banner goes in as soon as the screen is drawn, not after the trade prices download (slow networks left it missing)
   renderSend = async function(){
@@ -8043,7 +8048,7 @@ if(FLEET){
   // open on the dashboard (or My Business on the very first run)
   window.addEventListener('load', () => setTimeout(() => { if(!brandSetting()) showTab('sync'); else if(curTab === 'doc') showTab('home'); }, 120));
   // a code in the invite link (?k=RF-…) links the app straight away
-  try{ const k = new URLSearchParams(location.search).get('k'); if(k && /^[A-Za-z0-9-]{6,40}$/.test(k)){ localStorage.setItem(PCODE_KEY, k.toUpperCase()); history.replaceState(null, '', location.pathname); } }catch(e){}
+  codeFromLink();
   // keep shared reminders current (at most every 30 minutes, only if switched on)
   listeners.push(kinds => { if(!Store.setting().fleetShareDue) return; if(!(kinds.includes('*') || kinds.some(k => ['truck', 'fservice', 'ffuel', 'fcheck', 'ftrip', 'tyreevent'].includes(k)))) return;
     const last = Store.setting().fleetShareAt; if(last && Date.now() - new Date(last).getTime() < 30 * 60000) return; clearTimeout(window.__fdT); window.__fdT = setTimeout(() => shareDueNow(false), 3000); });
@@ -9618,10 +9623,27 @@ if(TENANT){
   window.addEventListener('load', () => setTimeout(async () => { await loadFleetCloudCfg(); if(curTab === 'sync') renderSetup(); }, 400));
 }
 /* ---------------- Robotik Fix HQ: Fleet Cloud + Partner Cloud control ---------------- */
-function fcHqCfg(which){ const t = TC_ALL[which || 'fleet']; let c = null; try{ c = JSON.parse(localStorage.getItem(t.cfgKey) || 'null'); }catch(e){} return Object.assign({}, c || {}, {reg:localStorage.getItem(t.regKey) || ''}); }
+/* ---------- 11.12 VAULT: the few real secrets an HQ admin's device must hold (cloud registration keys, licence signing key) are kept
+   encrypted. The key that opens them lives in the browser's own key store and cannot be read out, so a copy of the storage is useless.
+   It does not protect a phone that is handed over unlocked: that is what the sign-out time and the phone's own lock are for. ---------- */
+const VAULT_NAMES = ['rf3_fleet_cloud_reg', 'rf3_partner_cloud_reg', 'rf3_licence_priv'], vaultMem = {};
+const vaultRaw = n => { try{ return localStorage.getItem(n) || ''; }catch(e){ return ''; } };
+const vb64 = u => btoa(Array.from(new Uint8Array(u), c => String.fromCharCode(c)).join('')), vun = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+let vaultKeyP = null;
+function vaultKey(){ return vaultKeyP || (vaultKeyP = new Promise((res, rej) => { const o = indexedDB.open('robotik_vault', 1); o.onupgradeneeded = () => o.result.createObjectStore('k'); o.onerror = () => rej(o.error);
+  o.onsuccess = async () => { const db = o.result, get = () => new Promise((a, b) => { const q = db.transaction('k').objectStore('k').get('main'); q.onsuccess = () => a(q.result); q.onerror = () => b(q.error); });
+    try{ let k = await get(); if(!k){ const n = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+        await new Promise((a, b) => { const t = db.transaction('k', 'readwrite'), st = t.objectStore('k'), q = st.get('main'); q.onsuccess = () => { if(!q.result) st.put(n, 'main'); }; t.oncomplete = a; t.onerror = () => b(t.error); }); k = await get(); } res(k); }catch(e){ rej(e); } }; }).catch(e => { vaultKeyP = null; throw e; })); }
+async function vaultSeal(v){ const k = await vaultKey(), iv = crypto.getRandomValues(new Uint8Array(12)); return 'v1.' + vb64(iv) + '.' + vb64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, k, new TextEncoder().encode(v))); }
+async function vaultOpen(t){ const [, iv, ct] = t.split('.'); return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:vun(iv)}, await vaultKey(), vun(ct))); }
+const vaultGet = n => { if(n in vaultMem) return vaultMem[n]; const t = vaultRaw(n); return /^v1\./.test(t) ? '' : t; };
+async function vaultSet(n, v){ vaultMem[n] = v; let t = v; try{ t = await vaultSeal(v); if(await vaultOpen(t) !== v) t = v; }catch(e){ t = v; } localStorage.setItem(n, t); }   // a very old browser keeps working, without the extra lock
+const vaultReady = (async () => { for(const n of VAULT_NAMES){ const t = vaultRaw(n); if(!t) continue;
+  if(/^v1\./.test(t)){ try{ vaultMem[n] = await vaultOpen(t); }catch(e){ console.warn('vault: ' + n + ' cannot be opened on this device'); } } else await vaultSet(n, t); } })().catch(e => console.warn('vault', e));   // plain ones from before are locked once
+function fcHqCfg(which){ const t = TC_ALL[which || 'fleet']; let c = null; try{ c = JSON.parse(localStorage.getItem(t.cfgKey) || 'null'); }catch(e){} return Object.assign({}, c || {}, {reg:vaultGet(t.regKey)}); }
 async function fcRegister(code, name, active, which){ const c = fcHqCfg(which); if(!c.url || !c.reg) return null; return fcRpc(c, 'fc_register_code', {p_key:c.reg, p_code:code, p_name:name, p_active:active !== false}); }
 async function fleetCloudPanel(box, keys, which){
-  which = which || 'fleet'; const t = TC_ALL[which], c = fcHqCfg(which); let ov = null, err = '';
+  await vaultReady; which = which || 'fleet'; const t = TC_ALL[which], c = fcHqCfg(which); let ov = null, err = '';
   if(c.url && c.reg){ try{ ov = await fcRpc(c, 'fc_overview', {p_key:c.reg}); }catch(e){ err = e.message; } }
   const reg = new Map((ov || []).map(x => [x.code, x])), U = t.unit, id = which === 'fleet' ? 'fc' : 'pc';
   const div = document.createElement('div'); div.className = 'card'; div.id = id + 'Panel';
@@ -9630,19 +9652,19 @@ async function fleetCloudPanel(box, keys, which){
     <details${c.url && c.reg && !err ? '' : ' open'}><summary>${t.short} settings</summary>
       <div class="field"><label for="${id}U">Project URL</label><input id="${id}U" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co"></div>
       <div class="field"><label for="${id}K">Publishable key</label><input id="${id}K" value="${esc(c.key || '')}" placeholder="sb_publishable_…"></div>
-      <div class="field"><label for="${id}R">Registration key (shown at the end of the setup SQL)</label><input id="${id}R" value="${esc(c.reg || '')}" placeholder="RFC-…"></div>
+      <div class="field"><label for="${id}R">Registration key (shown at the end of the setup SQL)</label><input id="${id}R" type="password" autocomplete="off" value="" placeholder="${c.reg ? 'Saved. Leave empty to keep it' : 'RFC-…'}"></div>
       <button class="rf-btn green need-admin" id="${id}Save">Save &amp; register all ${U} codes</button></details>
     ${ov ? `<h3 class="fl-h3">${t.Unit}s in the Cloud</h3>${keys.map(k => { const x = reg.get(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${!x ? 'amber' : x.registered ? 'green' : ''}">${!x ? 'not activated' : x.registered ? 'in use' : 'waiting for owner'}</span></div>${x && x.registered ? `<div class="m">${x.users} user(s) · ${N(x[t.countKey])} ${t.count} · last activity ${x.last ? esc(new Date(x.last).toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) : '—'}</div>` : ''}</div>`; }).join('') || `<p class="rf-note">No ${U} codes yet.</p>`}` : ''}`;
   box.prepend(div); try{ applyRoleClass(); }catch(e){}
   $(id + 'Save').onclick = async () => {
-    const url = $(id + 'U').value.trim().replace(/\/+$/, ''), key = $(id + 'K').value.trim(), regk = $(id + 'R').value.trim();
+    const url = $(id + 'U').value.trim().replace(/\/+$/, ''), key = $(id + 'K').value.trim(), regk = $(id + 'R').value.trim() || fcHqCfg(which).reg;
     if(!/^https:\/\/.+/.test(url) || key.length < 20){ toast('Enter the Project URL and publishable key.', true); return; }
     if(/^sb_secret_|service_role/.test(key)){ toast('That is the SECRET key — never put it in the app. Use the publishable key.', true); return; }
     if(!/^RFC-[0-9A-F]{24}$/i.test(regk)){ toast('Enter the registration key shown at the end of the setup SQL (RFC-…).', true); return; }
     const other = fcHqCfg(which === 'fleet' ? 'partner' : 'fleet');
     if(other.url && other.url === url){ toast('That is the ' + TC_ALL[which === 'fleet' ? 'partner' : 'fleet'].short + ' project. The ' + t.short + ' needs its own project.', true); return; }
     try{ await fcRpc({url, key}, 'fc_overview', {p_key:regk}); }catch(e){ toast(t.short + ' not reachable or key wrong: ' + e.message, true); return; }
-    localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); localStorage.setItem(t.regKey, regk);
+    localStorage.setItem(t.cfgKey, JSON.stringify({url, key})); await vaultSet(t.regKey, regk);
     try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:t.pub, value:{url, key}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); }catch(e){ toast('Saved here, but could not publish it to the apps: ' + e.message, true); }
     let fresh = keys; try{ fresh = ((await Cloud.rest('GET', 'rf_partner_keys?select=*&order=created_at.desc')) || []).filter(k => which === 'fleet' ? k.kind === 'fleet' : k.kind !== 'fleet'); }catch(e){}   // codes made since this panel opened
     let n = 0; for(const k of fresh){ try{ await fcRegister(k.code, k.garage, k.active, which); n++; }catch(e){ console.warn('register ' + k.code + ': ' + e.message); } }
@@ -11292,6 +11314,9 @@ async function encryptBackup(pass, withMedia){
   const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, data)), b64 = u => btoa(Array.from(u, c => String.fromCharCode(c)).join(''));
   return JSON.stringify({app:'Robotik Fleet Manager', format:'rfbak-1', created:nowIso(), kdf:'PBKDF2-SHA256-200000', cipher:'AES-256-GCM', salt:b64(salt), iv:b64(iv), data:b64(ct)});
 }
+const passKey = async (pass, salt, use) => crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:600000, hash:'SHA-256'}, await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']), {name:'AES-GCM', length:256}, false, [use]);
+async function passSeal(obj, pass){ const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); return JSON.stringify({app:'Robotik', format:'rfkey-1', created:nowIso(), salt:vb64(salt), iv:vb64(iv), data:vb64(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await passKey(pass, salt, 'encrypt'), new TextEncoder().encode(JSON.stringify(obj))))}); }
+async function passOpen(x, pass){ try{ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:vun(x.iv)}, await passKey(pass, vun(x.salt), 'decrypt'), vun(x.data)))); }catch(e){ throw new Error('Wrong password, or the file was changed.'); } }
 async function decryptBackup(text, pass){
   const j = JSON.parse(text); if(j.format !== 'rfbak-1') throw new Error('Not a Robotik encrypted backup file.');
   const u = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -14211,12 +14236,13 @@ async function hqPublish(){
     hqCatSave(Object.assign(c, {published:r.version, publishedAt:nowIso()})); toast('Published — version ' + r.version + '. Customers see it at once; prices apply to new subscriptions and renewals.'); renderView(curTab); }
   catch(e){ toast('Not published: ' + e.message, true); }
 }
-async function hqSigningKey(){ const j = lsGet(PRIV_KEY, null); if(!j) return null; return crypto.subtle.importKey('jwk', j, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']); }
+const hqPriv = () => { try{ return JSON.parse(vaultGet(PRIV_KEY) || 'null'); }catch(e){ return null; } };
+async function hqSigningKey(){ await vaultReady; const j = hqPriv(); if(!j) return null; return crypto.subtle.importKey('jwk', j, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']); }
 async function hqMakeKeys(){
-  if(lsGet(PRIV_KEY, null) && !(await askConfirm('A signing key already exists. Making a new one makes every offline licence code issued so far stop working. Continue?'))) return;
+  await vaultReady; if((hqPriv() || vaultRaw(PRIV_KEY)) && !(await askConfirm('A signing key already exists. Making a new one makes every offline licence code issued so far stop working. Continue?'))) return;
   const kp = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign', 'verify']);
   const priv = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
-  lsSet(PRIV_KEY, priv);
+  await vaultSet(PRIV_KEY, JSON.stringify(priv));
   try{ await Cloud.rest('POST', 'rf_public?on_conflict=key', [{key:'licence_pub', value:{kty:pub.kty, crv:pub.crv, x:pub.x, y:pub.y}, updated_at:nowIso()}], 'resolution=merge-duplicates,return=minimal'); toast('Signing key made and the public part published. Export a backup now.'); }
   catch(e){ toast('Key made, but the public part could not be published (' + e.message + '). Sign in to the HQ database and press again.', true); }
   renderView(curTab);
@@ -14261,8 +14287,8 @@ async function renderPlansHq(){
       <div class="rf-tools"><button class="rf-btn grey sm" data-rq="${r.id}" data-st="invoiced">Payment link sent</button><button class="rf-btn green sm" data-rq="${r.id}" data-st="done" data-code="${esc(r.code)}" data-org="${esc(r.name || '')}">Paid → grant</button><button class="rf-btn grey sm" data-rq="${r.id}" data-st="declined">Decline</button></div></div>`).join('') || '<p class="rf-note">No requests.</p>'}
       <p class="rf-note">Send the Paystack link from Money → Online payments (an invoice for the plan), then press “Paid → grant”.</p>`;
   } else {
-    const have = !!lsGet(PRIV_KEY, null), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
-    h = `<p class="rf-note">For customers who use Fleet Manager on one phone without the Fleet Cloud. The signing key stays on this device — export a backup and keep it safe (anyone with it can make licence codes).</p>
+    const have = !!hqPriv(), log = (Store.setting().hqLicLog || []).slice().reverse().slice(0, 30);
+    h = `<p class="rf-note">For customers who use Fleet Manager on one phone without the Fleet Cloud. The signing key stays on this device, locked. Export a backup, protected with a password, and keep it safe (anyone with the file and its password can make licence codes).</p>
       <div class="rf-tools">${have ? '<button class="rf-btn green" id="hqIssue">Make a licence code</button><button class="rf-btn grey" id="hqExp">Export signing key (backup)</button>' : ''}<button class="rf-btn grey" id="hqKeys">${have ? 'Replace signing key' : 'Make signing key'}</button><button class="rf-btn grey" id="hqImp">Import signing key</button></div>
       <h3 class="fl-h3">Codes issued here</h3>${log.map(x => `<div class="m">${esc(fmtDate(localDay(x.at)))} · ${esc(x.org)} (${esc(x.code)}) · ${esc(x.features.map(f => LIC_FEATURES[f] || f).join(', '))} · until ${esc(fmtDate(x.until))}</div>`).join('') || '<p class="rf-note">None yet.</p>'}`;
   }
@@ -14287,8 +14313,11 @@ async function renderPlansHq(){
     try{ await fcRpc(fc, 'fc_sub_request_status', {p_key:fc.reg, p_id:N(el.dataset.rq), p_status:st, p_note:note || ''}); }catch(e){ return toast(e.message, true); }
     if(st === 'done') grant(el.dataset.code, el.dataset.org); else renderView(curTab); });
   on('hqKeys', hqMakeKeys); on('hqIssue', hqIssueCode);
-  on('hqExp', () => { const j = lsGet(PRIV_KEY, null); if(!j) return; const blob = new Blob([JSON.stringify({robotikLicenceKey:j})], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-KEEP-SECRET.json'; a.click(); });
-  on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const j = JSON.parse(await f.files[0].text()).robotikLicenceKey; if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); lsSet(PRIV_KEY, j); toast('Signing key imported.'); renderView(curTab); }catch(e){ toast(e.message, true); } }; f.click(); });
+  on('hqExp', () => { const j = hqPriv(); if(!j) return; formModal('Export signing key', [{k:'a', label:'Choose a password for this file (at least 10 characters)', type:'password', req:true}, {k:'b', label:'Type it again', type:'password', req:true}], {}, async v => {
+    if(String(v.a).length < 10) throw new Error('Use at least 10 characters.'); if(v.a !== v.b) throw new Error('The two passwords are not the same.');
+    const blob = new Blob([await passSeal(j, v.a)], {type:'application/json'}), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'robotik-licence-signing-key-LOCKED.json'; a.click(); toast('Saved. Without the password this file cannot be opened, so write the password down.'); }); });
+  on('hqImp', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json'; f.onchange = async () => { try{ const x = JSON.parse(await f.files[0].text()), put = async j => { if(!j || j.kty !== 'EC' || !j.d) throw new Error('Not a Robotik signing key file.'); await vaultSet(PRIV_KEY, JSON.stringify(j)); toast('Signing key imported.'); renderView(curTab); };
+    if(x.format === 'rfkey-1') formModal('Import signing key', [{k:'a', label:'Password of this file', type:'password', req:true}], {}, async v => put(await passOpen(x, v.a))); else await put(x.robotikLicenceKey); }catch(e){ toast(e.message, true); } }; f.click(); });
 }
 
 if(EDITION === 'robotik'){
@@ -17334,7 +17363,7 @@ if(SME){
       const no = ($('docNo') || {}).value || ''; if(on && no !== lastNo){ lastNo = no; smeVoiceUi(); } }, 500);
   }
   window.smeVoiceBar = smeVoiceBar;
-  /* ---------- v11.10 trades: Panel Beater, Spray Painter, Auto Electrician, Vulcaniser (beside the general Mechanic) ----------
+  /* ---------- v11.10 trades: Panel Beater, Spray Painter, Auto Electrician, AC Repair (v11.11), Vulcaniser (beside the general Mechanic) ----------
      Kept on the phone with the job, like every other SME job detail. A trade adds one section to the Lite job card: a few details of
      that trade, and ready-made work and materials to tap in. It follows the job through quotation, receipt, WhatsApp and PDF. */
   const WHEELS = ['Front left', 'Front right', 'Back left', 'Back right', 'Inner', 'Outer', 'Spare'];
@@ -17356,6 +17385,11 @@ if(SME){
       work:['Fault finding', 'Wiring repair', 'Alternator repair', 'Starter (kick) repair', 'Battery charging', 'Light repair', 'Power window repair', 'Central lock / alarm repair', 'Computer scan'],
       parts:['Battery', 'Alternator', 'Starter (kick)', 'Bulb', 'Fuse', 'Relay', 'Switch', 'Sensor', 'Wire and terminals', 'Battery terminals'],
       note:'Keep battery terminals clean and tight. If a warning light comes back on, bring the vehicle back early.'},
+    ac:{ic:'❄️', name:'AC Repair', start:'QUOTATION', pick:['Not cooling', 'Cooling is weak', 'Cools, then stops', 'Blower not working', 'Noise', 'Bad smell', 'Water inside the car', 'Gas leaking'], pickName:['Problem', 'Wetin dey do the AC'], out:'Problem',
+      fields:[['gas', 'Type of gas', ['R134a', 'R1234yf', 'R12 (old cars)', 'Not known']], ['low', 'Low side gauge (psi)', 'number', 'Blue gauge, engine running, AC on'], ['high', 'High side gauge (psi)', 'number', 'Red gauge, engine running, AC on'], ['vent', 'Air from the vent (°C)', 'number', 'e.g. 8'], ['filled', 'Gas filled (grams)', 'number', 'See the sticker under the bonnet'], ['leak', 'Leak found at', 'text', 'e.g. condenser, hose joint']],
+      work:['AC gas refill', 'Leak test', 'Vacuum the system', 'Compressor repair', 'Compressor replacement', 'Condenser cleaning', 'Evaporator cleaning', 'Hose or pipe repair', 'Blower repair', 'AC electrical repair', 'Full AC service'],
+      parts:['AC gas', 'Compressor oil', 'Compressor', 'Compressor belt', 'Condenser', 'Evaporator', 'Expansion valve', 'Filter drier', 'Cabin filter', 'AC hose', 'O-rings', 'Blower motor', 'AC relay'],
+      note:'If the cooling gets weak again, there may be a leak. Bring the vehicle back to find it, not only to add gas.'},
     vulc:{ic:'🛞', name:'Vulcaniser', start:'INVOICE', pick:WHEELS, pickName:['Which tyre', 'Which tyre'], out:'Tyre',
       fields:[['size', 'Tyre size', 'text', 'e.g. 205/55R16'], ['kind', 'Tyre type', ['Tubeless', 'With tube']], ['psi', 'Pressure set (psi)', 'number', 'e.g. 35'], ['dot', 'Tyre date: last 4 numbers of the DOT', 'text', 'e.g. 2321']],
       work:['Puncture patch', 'Tubeless plug', 'Tube patch', 'Pump tyre', 'Tyre fitting', 'Wheel balancing', 'Valve change', 'Tyre rotation', 'Truck tyre removal and fitting'],
@@ -17381,6 +17415,8 @@ if(SME){
   const battHint = f => { const m = f.volt === '24 volts' ? 2 : 1, r = N(f.rest) / m, c = N(f.charge) / m, o = [];
     if(r) o.push(r >= 12.4 ? 'Battery charge looks good.' : r >= 12 ? 'Battery is low: charge it, then test again.' : 'Battery is flat or weak: charge it, then test again.');
     if(c) o.push(c < 13.2 ? 'Not charging well: check the alternator, belt and wires.' : c > 15 ? 'Charging too high: check the alternator regulator.' : 'Charging looks normal.'); return o.join(' '); };
+  /* safety only: what the gauges mean is left to CoolKampe, which has the figures for each gas and weather */
+  const gasHint = f => f.gas === 'R1234yf' ? 'R1234yf can catch fire: no flame or spark near it, and work in open air. Never mix it with another gas.' : f.gas === 'Not known' ? 'Check the sticker under the bonnet before you add any gas. Never mix two types of gas.' : f.gas ? 'Never mix two types of gas. Wear eye and hand protection: the gas can freeze the skin.' : '';
   const tyreHint = f => { const a = /^\d{4}$/.test(String(f.dot || '').trim()) ? dotAge(f.dot) : null; return a == null ? '' : a >= 6 ? 'This tyre is ' + Math.floor(a) + ' years old. Advise the customer to change it.' : a >= 5 ? 'This tyre is ' + Math.floor(a) + ' years old. Check it well for cracks.' : 'This tyre is ' + (a < 1 ? 'less than 1 year' : Math.floor(a) + (Math.floor(a) === 1 ? ' year' : ' years')) + ' old.'; };
   function tradeLines(t){ const T = SME_TRADES[(t || {}).k]; if(!T || !T.fields) return []; const f = t.f || {}; const o = [];
     if((t.pick || []).length) o.push([T.out, t.pick.join(', ')]); T.fields.forEach(([k, l]) => { if(String(f[k] || '').trim() && !(k === 'volt' && !f.rest && !f.charge)) o.push([l.replace(/:.*$/, ''), String(f[k]).trim()]); }); return o; }
@@ -17397,7 +17433,7 @@ if(SME){
   function paintChips(){ const box = $('smeTradeCard'); if(!box) return;
     box.querySelectorAll('[data-tline]').forEach(b => { const n = chipCount(b.dataset.tline, b.dataset.d); b.classList.toggle('on', n > 0); b.setAttribute('aria-pressed', n > 0); b.textContent = (n > 0 ? '✓ ' : '') + b.dataset.d + (n > 1 ? ' ×' + n : ''); });
     const out = $('smeTradeOut'), L = tradeLines(trade); if(out) out.innerHTML = L.length ? '<h2>' + esc(SME_TRADES[trade.k].name.toUpperCase()) + ' DETAILS</h2>' + L.map(([l, v]) => '<div style="font-size:12px;margin:3px 0"><b>' + esc(l) + ':</b> ' + esc(v) + '</div>').join('') : '';
-    const h = $('smeTradeHint'); if(h) h.textContent = trade.k === 'elec' ? battHint(trade.f) : trade.k === 'vulc' ? tyreHint(trade.f) : ''; }
+    const h = $('smeTradeHint'); if(h) h.textContent = trade.k === 'elec' ? battHint(trade.f) : trade.k === 'ac' ? gasHint(trade.f) : trade.k === 'vulc' ? tyreHint(trade.f) : ''; }
   function tradeCard(){
     const veh = $('vehReg') && $('vehReg').closest('.card'), row = document.querySelector('.doctype-row'); if(!veh || !row) return;
     if(!$('smeTradeBox')){ row.insertAdjacentHTML('beforebegin', '<div class="field no-print" id="smeTradeBox"></div>'); veh.insertAdjacentHTML('afterend', '<div class="card no-print" id="smeTradeCard"></div><div class="card" id="smeTradeOut"></div>'); }
@@ -17409,7 +17445,8 @@ if(SME){
     box.innerHTML = `<h2 class="red">${esc(T.ic + ' ' + T.name.toUpperCase())}</h2><div class="sme-h" id="smePickH">${esc(T.pickName[pcm ? 1 : 0])}</div><div role="group" aria-labelledby="smePickH">` +
       chips(T.pick, p => `<button type="button" class="sme-chip${trade.pick.includes(p) ? ' on' : ''}" data-tpick="${esc(p)}" aria-pressed="${trade.pick.includes(p)}">${esc(p)}</button>`) + '</div>' +
       T.fields.map(([k, l, ty, ph]) => `<div class="field"><label for="smeF_${k}">${esc(l)}</label>${Array.isArray(ty) ? `<select id="smeF_${k}" data-tf="${k}"><option value="">--</option>${ty.map(o => `<option${o === trade.f[k] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input id="smeF_${k}" data-tf="${k}" type="${ty}"${ty === 'number' ? ' step="0.1" min="0" inputmode="decimal"' : ''} autocomplete="off" value="${esc(trade.f[k] || '')}" placeholder="${esc(ph || '')}">`}</div>`).join('') +
-      (['elec', 'vulc'].includes(trade.k) ? '<p class="sme-hint" id="smeTradeHint" role="status"></p>' : '') +
+      (['elec', 'ac', 'vulc'].includes(trade.k) ? '<p class="sme-hint" id="smeTradeHint" role="status"></p>' : '') +
+      (trade.k === 'ac' ? '<p style="margin:0 0 14px"><a href="../ac/index.html" target="_blank" rel="noopener" id="smeCool" style="display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#1b4fae">' + esc(pcm ? 'Check wetin the gauges dey talk for CoolKampe' : 'Check what the gauges mean in CoolKampe') + ' ↗</a></p>' : '') +
       [['labour', 'work'], ['parts', 'parts']].map(([w, k]) => `<div class="sme-h" id="smeH_${w}">${esc(tx(k))}</div><div role="group" aria-labelledby="smeH_${w}">` + chips(T[k], d => `<button type="button" class="sme-chip" data-tline="${w}" data-d="${esc(d)}">${esc(d)}</button>`) + '</div>').join('') + `<p class="rf-note" style="margin:0">${esc(tx('saved'))}</p>`;
     box.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => { const p = b.dataset.tpick, i = trade.pick.indexOf(p); if(i >= 0) trade.pick.splice(i, 1); else trade.pick.push(p); b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', i < 0); paintChips(); });
     box.querySelectorAll('[data-tf]').forEach(el => el.oninput = el.onchange = () => { trade.f[el.dataset.tf] = el.value; paintChips(); });
