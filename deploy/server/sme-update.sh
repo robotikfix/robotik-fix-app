@@ -8,7 +8,7 @@
 set -e
 DIR="/srv/supabase-hq"
 RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server"
-FILES="sme-day1.sql sme-day2.sql sme-day4.sql sme-day6.sql"
+FILES="sme-day1.sql sme-day2.sql sme-day4.sql sme-day6.sql join-day1.sql"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }
 
@@ -33,7 +33,7 @@ for f in $FILES; do
   fi
   cat /tmp/sme-update.out
 done
-grep -qx 'join|3' /tmp/sme-update.out || fail "the final check did not match."
+grep -qx 'autocode|2' /tmp/sme-update.out || fail "the final check did not match."
 echo
 echo "DONE: all AikiBridge SME updates are in the HQ database."
 echo "Existing AikiBridge, AikiPro and WakaFleet data were not changed."

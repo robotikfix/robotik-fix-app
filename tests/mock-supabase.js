@@ -262,6 +262,13 @@ const srv = http.createServer((req, res) => {
       if(!body.p_store) return send(res, 200, {ok:false, error:'consent'}); if(pkeys.some(k => k.phone === ph)) return send(res, 200, {ok:false, error:'phone_used'});
       pkeys.push({code:j.code, garage:body.p_garage, phone:ph, area:body.p_area, trades:body.p_trades, kind:'garage', active:true, sme:true, joined_self:true, consent_at:ts(), consent_share:false, verified_at:null, created_at:ts()}); j.done_at = ts();
       return send(res, 200, {ok:true, code:j.code, garage:body.p_garage, verified:false}); }
+    // v11.15 automatic codes (rules tested on a real database: tests/db/join-code.sql)
+    if(['/rest/v1/rpc/rf_join_code', '/rest/v1/rpc/rf_join_status'].includes(p)){ if(global.JOIN_OLD) return send(res, 404, {code:'PGRST202', message:'Could not find the function public.rf_join_code in the schema cache'});
+      if(p.endsWith('status')){ const k = pkeys.find(x => x.code === body.p_code && x.active !== false); return send(res, 200, k ? {ok:true, approved:!k.joined_self || !!k.verified_at} : {ok:false, error:'off'}); }
+      let k = pkeys.find(x => x.join_id === body.p_join); const ph = '234' + String(body.p_phone || '').replace(/\D/g, '').slice(-10);
+      if(!k){ if(!body.p_store) return send(res, 200, {ok:false, error:'consent'}); if(pkeys.some(x => x.phone === ph && x.kind === body.p_kind)) return send(res, 200, {ok:false, error:'phone_used'});
+        k = {code:'RF-' + require('crypto').randomBytes(9).toString('hex').toUpperCase().slice(0, 12), garage:body.p_name, kind:body.p_kind, active:true, joined_self:true, join_id:body.p_join, phone:ph, contact:body.p_contact, fleet_size:body.p_size, verified_at:null, credit_limit:0, credit_days:0, created_at:ts()}; pkeys.push(k); }
+      return send(res, 200, {ok:true, code:k.code, name:k.garage, approved:!!k.verified_at}); }
     if(p === '/rest/v1/rf_sme_joins'){ if(global.SME_OLD) return send(res, 404, {message:'relation does not exist'}); return send(res, 200, role(u) ? smejoins.map(x => ({opened_at:x.opened_at, done_at:x.done_at})) : []); }
     if(p === '/rest/v1/rf_partner_keys'){
       if(req.method === 'POST'){ if(role(u) !== 'admin') return send(res, 403, {message:'rls'}); const rows = Array.isArray(body) ? body : [body]; rows.forEach(r => pkeys.push(Object.assign({kind:'garage', active:true, credit_limit:0, credit_days:0, created_at:ts()}, r))); return send(res, 201, rows); }
