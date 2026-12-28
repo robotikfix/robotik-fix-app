@@ -52,6 +52,7 @@ if [ "$1" = "--check" ]; then
   echo "Backup: $(basename "$OUT") ($(du -h "$OUT" | cut -f1))"
   for f in "$TMP"/check/database*.dump; do
     n=$(docker exec -i supabase-db pg_restore -l < "$f" | grep -c ' TABLE ' || true)
+    docker exec -i supabase-db pg_restore -f /dev/null < "$f" 2>"$TMP/err" || { echo "DAMAGED: $(basename "$f") cannot be read to the end"; exit 1; }   # every byte, not only the list
     echo "Decrypted and read back OK: $(basename "$f"): $n tables"
   done
 fi
