@@ -40,7 +40,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
       const r = await F.evaluate(async c => { const code = await window.__sign({v:1, code:c, org:'Acme', features:{logistics:{plan:'Pro', until:'2099-01-01'}}}); await RF._licSet(code, window.__pub);
         try{ applyProfileUI(); }catch(e){} const t = document.getElementById('rfTab_flogistics'); return [RF.lsOn(), RF.rfHas('ai_agent'), t && !t.classList.contains('rf-prof-hide'), RF.licSummary()]; }, code);
       if(!r[0] || r[1] || !r[2]) throw new Error(JSON.stringify(r));
-      await F.evaluate(() => showTab('sync')); await F.waitForTimeout(800);
+      await F.evaluate(() => showTab('sync')); await F.waitForFunction(() => /Logistics/.test((document.getElementById('rfSubsCard') || {}).textContent || ''), null, {timeout:15000}).catch(() => {});
       const card = await F.evaluate(() => (document.getElementById('rfSubsCard') || {}).textContent || '');
       if(!/SUBSCRIPTIONS/.test(card) || !/Logistics/.test(card) || !/active/.test(card)) throw new Error(card.slice(0, 300));
     });
