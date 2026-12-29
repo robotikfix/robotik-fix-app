@@ -35,7 +35,7 @@ const HQ = 'https://api-hq.robotikfix.com';
   await R.screenshot({path:__dirname + '/shots/p-hq-prices.png'});
   await step('HQ invite link', async () => {
     await c(R, '[data-seg=partners][data-k=invite]'); await R.waitForTimeout(200);
-    await c(R, '#pInvWa'); const u = await R.evaluate(() => decodeURIComponent(window.__opened.pop() || '')); if(!u.includes('robotik-fix-app/partner/')) throw new Error(u);
+    await c(R, '#pInvWa'); const u = await R.evaluate(() => decodeURIComponent(window.__opened.pop() || '')); if(!u.includes('https://app.robotikfix.com/partner/')) throw new Error(u);
   });
 
   // ---- Partner garage
