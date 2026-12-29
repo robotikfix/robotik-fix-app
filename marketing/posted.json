@@ -304,5 +304,22 @@
         "band": "TYRE JOBS, SENT FROM THE APP"
       }
     ]
+  },
+  {
+    "date": "2026-12-29",
+    "posts": [
+      {
+        "id": "2026-12-29-a-budgets",
+        "band": "STAY WITHIN YOUR BUDGET"
+      },
+      {
+        "id": "2026-12-29-b-serviceplans",
+        "band": "SERVICE ON TIME, EVERY VEHICLE"
+      },
+      {
+        "id": "2026-12-29-c-story",
+        "band": "EVERY DRIVER, SCORED"
+      }
+    ]
   }
 ]
