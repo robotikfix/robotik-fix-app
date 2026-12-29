@@ -1,0 +1,18 @@
+const {chromium}=require('/opt/npm-tools/node_modules/playwright'),http=require('http'),fs=require('fs'),path=require('path');let ROOT='';
+const T={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.jpg':'image/jpeg','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml'};
+http.createServer((q,r)=>{let p=path.join(ROOT,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,b)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'Content-Type':T[path.extname(p)]||'text/plain','Cache-Control':'no-cache'});r.end(b)})}).listen(8123);
+const dump=p=>p.evaluate(async()=>{const ls={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/doc|kind|store|brand|setting|local|partner_code|trial_start|sme/i.test(k))ls[k]=localStorage.getItem(k)}return ls});
+(async()=>{let bad=0,n=0;const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+for(const v of ['10.6.3','11.2.0','11.12.1','11.15.0'])for(const [app,url,kinds] of [['Workshop App','index.html',['item','expense','customer']],['AikiPro','garage/',['item','expense','customer']],['AikiBridge','partner/',['item','expense','customer']],['WakaFleet','fleet/',['truck','fdriver','ffuel']],['WakaFleet Global','fleet-global/',['truck','fdriver','ffuel']],['AikiBridge SME','sme/',['item','expense','customer']]]){
+ ROOT='/tmp/up/'+v;if(!fs.existsSync(path.join(ROOT,url.endsWith('/')?url+'index.html':url)))continue;n++;
+ const x=await b.newContext({viewport:{width:390,height:800}});await x.addInitScript(()=>{for(const k of ['robotik','partner','global','fleet'])sessionStorage.setItem('rf_co_'+k,'0')});const p=await x.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message.slice(0,80)));
+ try{await p.goto('http://localhost:8123/'+url);await p.waitForTimeout(1500);
+  const before=await p.evaluate(async kinds=>{const S=RF.Store,ids={};for(const k of kinds){ids[k]=[];for(let i=0;i<20;i++)ids[k].push(S.put(k,{name:k+' '+i,plate:'KJA '+i,desc:'d'+i,amount:i*100,date:'2026-12-0'+(1+i%9),note:'₦ é 你好 '+i}).id)}localStorage.setItem('rf3_partner_code','RF-KEEPME12345');localStorage.setItem('rf3_trial_start',String(Date.now()));await new Promise(r=>setTimeout(r,800));return {ver:RF.version,recs:Object.fromEntries(kinds.map(k=>[k,S.list(k).filter(z=>ids[k].includes(z.id)).map(z=>[z.id,z.name,z.amount,z.note].join('|')).sort()]))}},kinds);
+  await p.evaluate(()=>navigator.serviceWorker&&Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(r,4000))]));await p.waitForTimeout(500);
+  ROOT='/tmp/up/11.15.1';let ver='';for(let i=0;i<4&&ver!=='11.15.1';i++){await p.reload();await p.waitForTimeout(1800);ver=await p.evaluate(()=>window.RF&&RF.version)}
+  const after=await p.evaluate(kinds=>({recs:Object.fromEntries(kinds.map(k=>[k,RF.Store.list(k).filter(z=>/\d$/.test(z.name)&&String(z.note||'').includes('你好')).map(z=>[z.id,z.name,z.amount,z.note].join('|')).sort()])),code:localStorage.getItem('rf3_partner_code')}),kinds);
+  await x.setOffline(true);await p.reload().catch(()=>{});await p.waitForTimeout(1200);const off=await p.evaluate(()=>window.RF&&RF.version).catch(()=>null);
+  const same=JSON.stringify(before.recs)===JSON.stringify(after.recs)&&after.code==='RF-KEEPME12345',ok=same&&ver==='11.15.1'&&off==='11.15.1'&&!errs.length;if(!ok)bad++;
+  console.log(ok?'PASS':'FAIL',v,'→ 11.15.1',app,'| 60 records same:',same,'| version',ver,'| opens offline:',off,errs.length?'| '+errs.join(';'):'')}catch(e){bad++;console.log('FAIL',v,app,e.message.slice(0,160))}
+ await x.close()}
+console.log('RESULT',n-bad,'passed,',bad,'failed');process.exit()})()

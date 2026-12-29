@@ -6,7 +6,7 @@
 #   fleet -> https://api-fleet.robotikfix.com  (Fleet Manager cloud)
 #
 # Run on the server as root, for example:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/install-extra-database.sh | sh -s hq
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/install-extra-database.sh | sh -s hq
 #
 # Each database is fully separate (own folder /srv/supabase-<name>, own
 # containers, own secrets). Nothing listens on the internet except through
@@ -25,7 +25,7 @@ DIR="/srv/supabase-$NAME"
 APP_URL="https://app.robotikfix.com"
 CADDYFILE="/srv/robotik/Caddyfile"
 IP=194.5.152.145
-RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server"
+RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.16.0}/deploy/server"
 
 say() { printf '\n==> %s\n' "$1"; }
 [ "$(id -u)" = "0" ] || { echo "Please run as root."; exit 1; }

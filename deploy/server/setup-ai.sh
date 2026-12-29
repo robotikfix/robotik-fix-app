@@ -2,7 +2,7 @@
 # Robotik server: the Robotik AI at https://ai.robotikfix.com (Ollama + Robotik gateway).
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-ai.sh -o /root/setup-ai.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/setup-ai.sh -o /root/setup-ai.sh
 #   bash /root/setup-ai.sh
 #
 # What it does:
@@ -19,7 +19,7 @@ say()  { printf '\n==> %s\n' "$1"; }
 fail() { printf '\nSTOPPED: %s\nNothing else was changed. Send Claude a screenshot of this.\n' "$1"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "please run as root."
 DOMAIN=ai.robotikfix.com
-RAW=https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/ai-server
+RAW=https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.16.0}/deploy/ai-server
 DIR=/srv/robotik-ai
 
 say "Checking the address and the server"
@@ -62,6 +62,8 @@ curl -fsSL "$RAW/gateway.py" -o gateway.py.new || fail "could not download the A
 grep -q "Robotik AI gateway" gateway.py.new || fail "the downloaded AI gateway looks wrong."
 mv gateway.py.new gateway.py
 umask 077
+KEEP=$(grep '^TECH_' .env 2>/dev/null || true)      # the Technical Centre settings (setup-techcentre.sh) stay
+MOUNT=""; if [ -n "$KEEP" ] && curl -fsSL "$RAW/tech.py" -o tech.py.new && grep -q 'MechSabi Technical Information Centre' tech.py.new; then mv tech.py.new tech.py; fi; [ -n "$KEEP" ] && [ -f tech.py ] && MOUNT=', "./tech.py:/app/tech.py:ro"'
 cat > .env <<EOF
 ALLOWED_ORIGINS=https://app.robotikfix.com,https://mygarage.robotikfix.com,https://robotikfix.github.io
 ALLOWED_MODELS=$MODELS
@@ -75,6 +77,7 @@ USER_LIMIT_PER_MINUTE=10
 USER_LIMIT_PER_DAY=100
 MAX_ANSWER_CHARS=6000
 EOF
+[ -z "$KEEP" ] || printf '%s\n' "$KEEP" >> .env
 umask 022
 cat > docker-compose.yml <<EOF
 # Robotik AI: Ollama (private, never on the internet) + Robotik gateway. Caddy reaches the gateway on supabase_default.
@@ -92,7 +95,7 @@ services:
     container_name: robotik-ai-gateway
     restart: unless-stopped
     command: ["python", "-u", "/app/gateway.py"]
-    volumes: ["./gateway.py:/app/gateway.py:ro"]
+    volumes: ["./gateway.py:/app/gateway.py:ro"$MOUNT]
     env_file: .env
     environment: [OLLAMA_URL=http://robotik-ai-ollama:11434, PORT=8090]
     depends_on: [ollama]

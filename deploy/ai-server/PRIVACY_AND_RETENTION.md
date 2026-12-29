@@ -1,4 +1,4 @@
-# Robotik AI server (MechSabi by Robotik) — privacy, logging and retention policy (v1.2, December 2026)
+# Robotik AI server (MechSabi by Robotik) — privacy, logging and retention policy (v1.3, December 2026)
 
 Operator: Robotik Fix Automobile Services Ltd., 142 Lekki-Epe Expressway, Ikate, Lekki, Lagos. Contact: robotikfix@gmail.com.
 
@@ -37,3 +37,20 @@ Only after the user ticks consent in the app (each session, with a separate tick
 
 ## Retention summary
 Content: none. Token hashes: 5 minutes. Rate-limit timestamps: 24 hours, in memory. Counts: until restart.
+
+
+## MechSabi Technical Centre (v1.3)
+**What reaches the server:** make, model, year, engine, gearbox, drive, market and month built; fault codes; the question; readings; and a photo of a meter if the user adds one. The app never sends the customer's name, phone, plate or the last 6 characters of the VIN. The gateway also removes phone numbers, plates, emails and full VINs typed in a question.
+
+**What leaves the server:** the first 11 characters of a VIN, and make, model and year, to the US government's public vehicle services (NHTSA). Nothing else.
+
+| Item | Kept where | How long |
+|---|---|---|
+| Document text | HQ database, one organisation cannot read another's | Until an administrator deletes it, or its "delete after" date |
+| Page pictures | HQ database, locked with AES-256-GCM. The key is only on the AI server | Same as the document |
+| Repairs (cases) | HQ database. Texts with phone numbers, plates, VINs or emails are refused | Until deleted |
+| Access log: who searched, which page was opened, which document was changed. Not the question itself | HQ database | 1 year |
+| Public recall and VIN answers | HQ database | 7 to 180 days, then refreshed |
+| Questions, AI answers, photos | Nowhere | Not kept |
+
+The document text itself is protected by access rules and by the encrypted backups, not by its own encryption, because it must be searchable.

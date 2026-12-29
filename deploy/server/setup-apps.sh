@@ -4,7 +4,7 @@
 # https://app.robotikfix.com, from a copy of the GitHub repo.
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-apps.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/setup-apps.sh | sh
 #
 # The apps keep using their current databases for now (moving the data is a
 # later step). The GitHub copy keeps working as before. No secrets are used.

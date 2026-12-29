@@ -2,7 +2,7 @@
 # Robotik server: daily encrypted backups (database, uploaded files, settings).
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/setup-backups.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/setup-backups.sh | sh
 #
 # - Installs /usr/local/bin/robotik-backup and a daily schedule (02:30 Lagos).
 # - Each backup is encrypted (AES-256) with a key created once on this server
@@ -28,7 +28,7 @@ chmod 600 /root/.robotik-backup-key
 mkdir -p /srv/backups && chmod 700 /srv/backups
 
 say "Installing the backup program"
-curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/robotik-backup.sh -o /usr/local/bin/robotik-backup
+curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/robotik-backup.sh -o /usr/local/bin/robotik-backup
 chmod 700 /usr/local/bin/robotik-backup
 
 say "Scheduling it daily at 02:30 (Lagos time)"

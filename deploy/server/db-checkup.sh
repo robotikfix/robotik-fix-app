@@ -2,16 +2,22 @@
 # Robotik database check-up: back up, add the missing indexes, make the access rules cheaper, switch on the slow-search log
 # and start the report behind System > Database speed in the Workshop App.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/db-checkup.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/db-checkup.sh | sh
 # No record is changed or deleted. Safe to run again. It never prints a secret.
 set -e
-ROOT="${RB_ROOT:-/srv}"; RAW="${RB_RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server}"; BIN="${RB_BIN:-/usr/local/bin/robotik-db-watch}"; CRON="${RB_CRON:-/etc/cron.d/robotik-db-watch}"
+ROOT="${RB_ROOT:-/srv}"; RAW="${RB_RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.16.0}/deploy/server}"; BIN="${RB_BIN:-/usr/local/bin/robotik-db-watch}"; CRON="${RB_CRON:-/etc/cron.d/robotik-db-watch}"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }
 [ "$(id -u)" = "0" ] || fail "please run as root."
 [ -f "$ROOT/supabase-hq/.env" ] || fail "the HQ database was not found."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-for f in db-tune.sql db-health.sql db-watch.sh; do curl -fsSL "$RAW/$f" -o "$T/$f" || fail "could not download $f."; head -n 2 "$T/$f" | grep -q 'Robotik database' || fail "$f does not look right."; done
+cat > "$T/sums" <<'SUMS'
+0f16e05217ddcd6d8257016c8469cbee5c6a0f0856638694cea2cfcce88502cb  db-tune.sql
+5fdec4de8f3bcb78bde2733055e7ea96f0b6e56b68fe9967866c79897cf435e0  db-health.sql
+bdb69487bb328890f1818b3959c40c211b6b15d98eb73379c79be22a9ab51b4d  db-watch.sh
+SUMS
+for f in db-tune.sql db-health.sql db-watch.sh; do curl -fsSL "$RAW/$f" -o "$T/$f" < /dev/null || fail "could not download $f."; done
+(cd "$T" && sha256sum -c --quiet sums) || fail "a file is not the one this release was tested with. Nothing was run."
 
 say "Backing up all databases first"
 command -v robotik-backup >/dev/null || fail "robotik-backup is not installed."

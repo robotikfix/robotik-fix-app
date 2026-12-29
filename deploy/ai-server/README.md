@@ -49,3 +49,22 @@ Privacy, logging and retention rules: `PRIVACY_AND_RETENTION.md`. Test suite: `p
 - Busier than expected? Raise `LIMIT_PER_*` or `MAX_PARALLEL` in `.env` on a bigger server, then run `docker compose up -d`.
 
 Licences: Ollama (MIT), phi4-mini (MIT), Qwen2.5-VL 7B and nomic-embed-text (Apache 2.0), and Caddy (Apache 2.0). All allow commercial use.
+
+
+## MechSabi Technical Centre (gateway 1.3, ROBOTIK 11.16)
+`tech.py` adds one address, `POST /tech`. Without its settings the gateway works exactly as before.
+
+**Switch on** (as root, on the server): 1) `sh robotik-migrate.sh apply` puts database update 11 in HQ. 2) `bash setup-techcentre.sh` downloads the two gateway files, makes the keys, starts and tests them, and puts the old gateway back if a test fails. **Switch off:** `bash setup-techcentre.sh off`.
+
+| Setting in /srv/robotik-ai/.env | Meaning |
+|---|---|
+| TECH_HQ_URL, TECH_HQ_KEY | Address and public key of the HQ database |
+| TECH_JWT | The gateway's own database key. Its role can call 11 library functions and read no table. Valid 2 years: run the script again before it ends |
+| TECH_SEAL_KEY | Locks page pictures. It is in the encrypted backup. If it is lost, the pictures cannot be opened |
+| TECH_PER_MINUTE, TECH_PER_DAY | Requests for each person (40 and 2,500). Explanations and photos also count against the AI limit |
+
+**Who may ask:** active members of the workshop (HQ) or of a garage database on this server, and AikiBridge phones with a garage code that HQ has approved. Codes can search and send repairs, not manage documents.
+
+**Sources:** each source is a small adapter with a fixed address. Only two fetch anything: NHTSA vPIC and NHTSA recalls. A new licensed provider needs a signed contract, a row in `mechsabi.sources` with the contract written in it, and its own adapter in `tech.py`. LEMON is off and locked, and has no adapter.
+
+**After restoring HQ to a new server:** run `robotik-migrate.sh apply` first (it makes the gateway's database role), then `setup-techcentre.sh`.

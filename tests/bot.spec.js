@@ -5,7 +5,8 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
   const step = async (n, fn) => { try{ await fn(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.replace(/\s+/g, ' ').slice(0, 400)); errors.push(n); } };
-  const mk = async () => { const ctx = await browser.newContext({viewport:{width:390, height:844}});
+  const mk = async () => { const ctx = await browser.newContext({viewport:{width:390, height:844}}); await ctx.route('https://ai.robotikfix.com/**', r => r.fulfill({status:404, headers:{'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'*'}, contentType:'application/json', body:'{}'}));   // never the live server
+
     await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_start','tech'); });
     const p = await ctx.newPage(); p.on('pageerror', e => errors.push('pageerror: ' + e.message)); p.on('console', m => { if(m.type() === 'error' && !/html2pdf|Failed to load resource|ERR_|serviceWorker|sw\.js|version\.json/i.test(m.text())) errors.push('console: ' + m.text().slice(0, 200)); }); p.on('dialog', d => d.accept());
     await p.goto(APP); await p.waitForTimeout(800); return p; };
@@ -65,12 +66,10 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
   await step('AI not installed → free answer with a note', async () => {
     aiMode = 'missing'; const t = await ask(A, 'P0300 2012 Toyota Camry', 900); if(!/not set up|free answer/i.test(t) || !t.includes('misfire')) throw new Error(t);
   });
-  await step('free bot (AI off) reads fluids through the manual plug-in: pick model → table', async () => {
+  await step('free bot (AI off): no figures from LEMON, points to the Technical Centre', async () => {
     await A.uncheck('#botAi'); await A.waitForTimeout(300);
-    let t = await ask(A, 'coolant capacity 2015 Toyota Highlander', 900); if(!t.includes('Which exact model')) throw new Error(t);
-    await A.click('.bub.bot:last-child [data-bact$=":0"]'); await A.waitForTimeout(900);
-    t = (await A.$$eval('.bub.bot', x => x.map(e => e.textContent))).pop(); if(!t.includes('9.5 L') || t.includes('5.7 L')) throw new Error(t);
-    const saved = await A.evaluate(() => RF.Store.list('vehspec').some(s => s.model === 'Highlander' && s.fluids)); if(!saved) throw new Error('not saved');
+    const t = await ask(A, 'coolant capacity 2015 Toyota Highlander', 900); if(!/no saved figures/.test(t) || /9\.5 L|5\.7 L/.test(t)) throw new Error(t);
+    await A.click('.bub.bot:last-child [data-bact$=":0"]'); await A.waitForTimeout(500); if(await A.inputValue('#rfTC #tc_make') !== 'Toyota') throw new Error('Technical Centre not opened for the car'); await A.click('#rfTC [data-a="close"]');
   });
   await A.screenshot({path:__dirname + '/shots/bot-ai.png', fullPage:true});
   await step('plug-ins page: AI card ready', async () => { aiMode = 'ok'; await A.evaluate(() => showTab('plugins')); await A.waitForTimeout(900); const t = await A.textContent('#plAiCard'); if(!t.includes('ready')) throw new Error(t.slice(0, 200)); });

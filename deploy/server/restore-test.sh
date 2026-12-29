@@ -1,7 +1,9 @@
 #!/bin/sh
 # Backup restore test: proves the latest backup can really be restored.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/main/deploy/server/restore-test.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/restore-test.sh | sh
+#
+# To test the copy kept outside the server (Cloudflare R2) instead:  add the word offsite  (... | sh -s offsite)
 #
 # What it does:
 #   1. Unlocks the newest backup in /srv/backups (with the backup key on this server).
@@ -18,13 +20,19 @@ fail() { echo; echo "STOPPED: $1"; echo "Nothing live was changed. Send Claude a
 
 [ "$(id -u)" = "0" ] || fail "please run as root."
 [ -f "$KEY" ] || fail "the backup key $KEY was not found."
+OFF=""
+if [ "$1" = offsite ]; then   # sh restore-test.sh offsite = fetch the newest copy back from Cloudflare R2 and test that one
+  command -v rclone >/dev/null && [ -x /usr/local/bin/robotik-backup-offsite ] || fail "the off-server copy is not set up (setup-offsite.sh)."
+  OFF=$(mktemp -d); trap 'rm -rf "$OFF"' EXIT INT TERM; F=$(rclone lsf r2:robotik-backups/daily --include 'robotik_*.tar.enc' --s3-no-check-bucket | sort | tail -n1); [ -n "$F" ] || fail "no copy was found in R2."
+  echo "Fetching $F from Cloudflare R2"; rclone copy "r2:robotik-backups/daily/$F" "$OFF" --s3-no-check-bucket || fail "the copy could not be fetched from R2."; DEST="$OFF"
+fi
 LATEST=$(ls -t "$DEST"/robotik_*.tar.enc 2>/dev/null | head -n1)
 [ -n "$LATEST" ] || fail "no backup found in $DEST (run robotik-backup first)."
 docker ps --format '{{.Names}}' | grep -qx hq-db || fail "the HQ database (hq-db) is not running."
 
 umask 077
 TMP=$(mktemp -d)
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$TMP"; [ -n "$OFF" ] && rm -rf "$OFF"; return 0; }
 trap cleanup EXIT INT TERM
 docker rm -f "$NAME" >/dev/null 2>&1
 

@@ -37,7 +37,7 @@ for d in /srv/supabase-*; do
   SETTINGS="$SETTINGS ${d#/}/.env ${d#/}/docker-compose.robotik.yml"
 done
 
-tar -C / -czf "$TMP/settings.tgz" $SETTINGS srv/robotik/Caddyfile srv/robotik/mgconfig srv/robotik/site 2>/dev/null || true
+tar -C / -czf "$TMP/settings.tgz" $SETTINGS srv/robotik/Caddyfile srv/robotik/mgconfig srv/robotik/site srv/robotik-ai/.env 2>/dev/null || true
 date -Is > "$TMP/created.txt"
 
 tar -C "$TMP" -cf - $FILES settings.tgz created.txt \
@@ -52,6 +52,7 @@ if [ "$1" = "--check" ]; then
   echo "Backup: $(basename "$OUT") ($(du -h "$OUT" | cut -f1))"
   for f in "$TMP"/check/database*.dump; do
     n=$(docker exec -i supabase-db pg_restore -l < "$f" | grep -c ' TABLE ' || true)
+    docker exec -i supabase-db pg_restore -f /dev/null < "$f" 2>"$TMP/err" || { echo "DAMAGED: $(basename "$f") cannot be read to the end"; exit 1; }   # every byte, not only the list
     echo "Decrypted and read back OK: $(basename "$f"): $n tables"
   done
 fi

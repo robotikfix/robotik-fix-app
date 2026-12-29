@@ -3,7 +3,8 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
   for(const url of ['http://localhost:8080/index.html', 'http://localhost:8080/garage/index.html']){
-    const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2});
+    const ctx = await browser.newContext({viewport:{width:390, height:844}, deviceScaleFactor:2}); await ctx.route('https://ai.robotikfix.com/**', r => r.fulfill({status:404, headers:{'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'*'}, contentType:'application/json', body:'{}'}));   // never the live server
+
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if(m.type() === 'error' && !/html2pdf|Failed to load resource|ERR_|sw\.js/i.test(m.text())) errors.push('console: ' + m.text()); });
@@ -65,12 +66,12 @@ const { chromium } = require('playwright');
     });
     await step('home tiles', async () => {
       await page.evaluate(() => { const b = document.getElementById('rfTab_home'); if(b) b.click(); }); await page.waitForTimeout(300);
-      const txt = await page.textContent('body'); for(const t of ['AC Repair', 'Electrical Repairs', 'Bodywork (Panel Beating)', 'Spray Painting', 'Repair Manuals', 'Wiring Diagrams (Carmin)']) if(!txt.includes(t)) throw new Error('tile ' + t);
+      const txt = await page.textContent('body'); for(const t of ['AC Repair', 'Electrical Repairs', 'Bodywork (Panel Beating)', 'Spray Painting', 'Technical Centre', 'Wiring Diagrams (Carmin)']) if(!txt.includes(t)) throw new Error('tile ' + t);
       await page.click('[data-hg=svc]'); await page.waitForTimeout(300);
       const svc = await page.$$eval('.rf-tile .lb', b => b.map(x => x.textContent)); if(svc.length !== 8 || !svc.includes('Electrical Repairs')) throw new Error('services ' + svc.join('|'));
       await page.screenshot({path:`${__dirname}/shots/qj-${ed}-services.png`});
       const opened = []; await page.evaluate(() => { window.open = u => { window.__op = u; return {}; }; }); await page.click('[data-hg=work]'); await page.waitForTimeout(300);
-      await page.click('.rf-tile:has-text("Repair Manuals")'); await page.waitForTimeout(600); if(await page.evaluate(() => window.__op) !== 'https://lemon-manuals.la/') throw new Error('manual link');
+      await page.click('.rf-tile:has-text("Technical Centre")'); await page.waitForTimeout(400); if(!(await page.$('#rfTC'))) throw new Error('Technical Centre'); await page.click('#rfTC [data-a="close"]');
       await page.click('.rf-tile:has-text("Wiring Diagrams")'); await page.waitForTimeout(600); if(!/id=com\.min\.car/.test(await page.evaluate(() => window.__op))) throw new Error('carmin link');
     });
     await ctx.close();
