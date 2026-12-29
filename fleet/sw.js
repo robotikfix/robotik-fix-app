@@ -1,17 +1,17 @@
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
-const CACHE_NAME = 'robotik-fleet-v11-17-0';
+const CACHE_NAME = 'robotik-fleet-v11-18-0';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = '../app/rf-ops.be055a6bbd.js';
+const OPS_FILE = '../app/rf-ops.f7175d60b5.js';
 const urlsToCache = [
   './',
   './index.html',
   OPS_FILE,
-  '../app/rf-support.js?v=11.17.0',
-  '../app/rf-wire.js?v=11.17.0',
+  '../app/rf-support.js?v=11.18.0',
+  '../app/rf-wire.js?v=11.18.0',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -52,6 +52,15 @@ self.addEventListener('fetch', event => {
   if (url.pathname.endsWith('version.json')) return;
   // Pages opened from a private link or for a new password are never kept on the phone.
   if (/\/(approve|reset|track|shipment|request)\.html$/.test(url.pathname)) return;
+
+  // The photo reader (about 24 MB) is kept apart from the app version, so an app update does not download it again.
+  if (/\/app\/tyreeye\/|\/eye\.js$/.test(url.pathname)) {
+    event.respondWith(caches.open('robotik-tyreeye-1').then(c => c.match(event.request.url).then(r => r || fetch(event.request).then(x => {
+      if (x && x.ok && x.status === 200) c.put(event.request.url, x.clone()).catch(() => null);
+      return x;
+    }))));
+    return;
+  }
 
   const isPage = event.request.mode === 'navigate' ||
     url.pathname.endsWith('/index.html') ||
