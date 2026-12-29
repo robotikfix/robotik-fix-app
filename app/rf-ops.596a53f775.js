@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.18.0';
+const RF_VERSION = '11.18.1';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -50,7 +50,7 @@ function movedCfg(c){
 })();
 /* Robotik Fix's own database: partner garages send orders here (insert-only) and read the trade price list. */
 const HQ = movedCfg({url:'https://pispfmbqjxewonqswcmr.supabase.co', key:'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo', name:'Robotik Fix', wa:'2348032516258',
-  appUrl:(location.origin === 'https://app.robotikfix.com' ? 'https://app.robotikfix.com/' : 'https://robotikfix.github.io/robotik-fix-app/')});
+  appUrl:'https://app.robotikfix.com/'});
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
@@ -9752,7 +9752,7 @@ if(EDITION === 'robotik'){
 Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe, TC, fcRegister, fcHqCfg});
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER: 4-DAY TEST DRIVE (v8.2) =====================
-   The plain link robotikfix.github.io/robotik-fix-app/fleet/ (no code) starts a 4-day test drive on that phone:
+   The plain link app.robotikfix.com/fleet/ (no code) starts a 4-day test drive on that phone:
    full app, optional sample fleet to explore, and Robotik Fix receives the visitor's contact as a lead.
    After 4 days the app is locked (records kept) until a fleet code from Robotik Fix is entered — then everything continues. */
 /* v11.15: the app gets its own code. The person types the name and phone number once; the server makes the code and Robotik Fix sees it at once, "to check".
