@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.16.2';
+const RF_VERSION = '11.17.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -7435,7 +7435,13 @@ const FV_PAPERS = [['insExp', 'Insurance'], ['licExp', 'Vehicle licence'], ['rwE
 const FS_TYPES = ['Routine service', 'Repair', 'Tyres', 'Brakes', 'Battery', 'AC', 'Electrical', 'Body / paint', 'Inspection', 'Other'];
 const FS_VENDORS = ['In-house', 'Robotik Fix', 'Other garage'];
 const FC_CATS = ['Tolls & parking', 'Fines', 'Insurance premium', 'Licences & permits', 'Tracking / telematics', 'Washing', 'Driver allowance', 'Other'];
-const FCHECK_ITEMS = ['Tyres & wheel nuts', 'Lights & indicators', 'Brakes', 'Engine oil', 'Coolant', 'Horn', 'Wipers & washer', 'Mirrors', 'Seat belts', 'Fire extinguisher', 'First-aid kit', 'Warning triangle', 'Body damage', 'Leaks under vehicle'];
+/* v11.17: tyres and tools come first, in groups, so a driver sees them at once. Tools are answered Present / Missing. */
+const CHK_GROUPS = [['🛞 Tyres and tools', ['Tyres & wheel nuts', 'Spare tyre', 'Jack', 'Wheel spanner', 'Fire extinguisher', 'Warning triangle', 'Towing rope or rod', 'Emergency tools', 'First-aid kit']],
+  ['🚦 Brakes, steering and lights', ['Brakes', 'Steering', 'Lights & indicators', 'Horn', 'Seat belts', 'Mirrors', 'Wipers & washer']],
+  ['🔧 Engine and body', ['Engine oil', 'Coolant', 'Leaks under vehicle', 'Body damage']]];
+const CHK_TOOLS = ['Spare tyre', 'Jack', 'Wheel spanner', 'Fire extinguisher', 'Warning triangle', 'Towing rope or rod', 'Emergency tools', 'First-aid kit'], CHK_NEW = ['Spare tyre', 'Jack', 'Wheel spanner', 'Towing rope or rod', 'Emergency tools'];
+const CHK_HINT = {'Tyres & wheel nuts':'Every tyre: air, tread, cuts or bulges. Every nut tight.', 'Spare tyre':'Inside, with air and good tread.', 'Fire extinguisher':'Inside, needle in the green, date not passed.', 'Emergency tools':'Pliers, screwdrivers, jump cable, torch.'};
+const FCHECK_ITEMS = CHK_GROUPS.flatMap(g => g[1]);
 const COST_CATS = ['Fuel', 'Maintenance', 'Tyres', 'Other'];
 const COST_COL = {Fuel:'#2a78d6', Maintenance:'#eb6834', Tyres:'#1baf7a', Other:'#eda100'};   // validated categorical slots 1–4 (adjacent order)
 const SEQ_COL = '#2a78d6';
@@ -9470,7 +9476,8 @@ dailyCheck = function(vehicleId){
     <div class="field"><label for="dcK">Odometer now (km) *</label><input id="dcK" type="number" inputmode="numeric" placeholder="Read it from the dashboard"><div class="rf-note" id="dcKn"></div></div>
     <div class="fl-prog"><span id="dcCnt">0 of ${items.length} items completed</span><b id="dcPct">0%</b></div><div class="fl-bar sm"><i id="dcBar" style="width:0;background:#2a78d6"></i></div>
     <div class="rf-note">Answer every item. 🛑 = safety-critical: N/A is not allowed, and a Fail grounds the vehicle.</div>
-    <div id="dcItems">${items.map(i => { const s = SAFETY_ITEMS.includes(i); return `<div class="fl-ci" data-dci="${esc(i)}"><div class="n">${s ? '🛑 ' : ''}${esc(i)}</div><div class="b"><button type="button" data-dcv="Pass">Pass</button><button type="button" data-dcv="Fail">Fail</button>${s ? '' : '<button type="button" data-dcv="N/A">N/A</button>'}</div><input class="fl-cin" data-dcn="${esc(i)}" placeholder="What is wrong? (required)" style="display:none"></div>`; }).join('')}</div>
+    <div id="dcItems">${items.map((i, ix) => { const s = SAFETY_ITEMS.includes(i), tool = CHK_TOOLS.includes(i), gr = x => (CHK_GROUPS.find(g => g[1].includes(x)) || [''])[0], hd = gr(i) && (ix === 0 || gr(items[ix - 1]) !== gr(i)) ? `<h3 class="fl-h3" style="margin:14px 0 4px">${gr(i)}</h3>` : '';
+      return `${hd}<div class="fl-ci" data-dci="${esc(i)}"><div class="n">${s ? '🛑 ' : ''}${esc(i)}${CHK_HINT[i] ? `<div class="rf-note" style="font-weight:normal;margin:0">${CHK_HINT[i]}</div>` : ''}</div><div class="b"><button type="button" data-dcv="Pass">${tool ? 'Present' : 'Pass'}</button><button type="button" data-dcv="Fail">${tool ? 'Missing / bad' : 'Fail'}</button>${s ? '' : '<button type="button" data-dcv="N/A">N/A</button>'}</div><input class="fl-cin" data-dcn="${esc(i)}" aria-label="${esc(i)}: what is wrong" placeholder="What is wrong? (required)" style="display:none"></div>`; }).join('')}</div>
     <div class="field" style="margin-top:8px"><label for="dcN">Other remarks</label><textarea id="dcN" rows="2"></textarea></div>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="dcSafe" style="width:20px;height:20px"> Something else makes the vehicle unsafe to drive (explain above)</label>
     <div class="rf-tools"><button class="rf-btn green big" id="dcSave" disabled>Submit inspection</button><button class="rf-btn grey" id="dcX">Cancel</button></div>`);
@@ -9486,7 +9493,7 @@ dailyCheck = function(vehicleId){
   box.querySelectorAll('[data-dci]').forEach(row => row.querySelectorAll('[data-dcv]').forEach(b => b.onclick = () => {
     const i = row.dataset.dci; ans[i] = b.dataset.dcv;
     row.querySelectorAll('[data-dcv]').forEach(x => x.className = x === b ? 'on ' + (b.dataset.dcv === 'Pass' ? 'p' : b.dataset.dcv === 'Fail' ? 'f' : 'na') : '');
-    const inp = row.querySelector('[data-dcn]'); inp.style.display = ans[i] === 'Fail' ? '' : 'none'; if(ans[i] === 'Fail') inp.focus(); refresh(); }));
+    const inp = row.querySelector('[data-dcn]'); inp.style.display = ans[i] === 'Fail' ? '' : 'none'; if(ans[i] === 'Fail'){ if(CHK_TOOLS.includes(i) && !inp.value){ inp.value = 'Missing'; notes[i] = 'Missing'; inp.select(); } inp.focus(); } refresh(); }));
   box.querySelectorAll('[data-dcn]').forEach(inp => inp.oninput = () => { notes[inp.dataset.dcn] = inp.value; refresh(); });
   const odoNote = () => { const vid = q('#dcV').value, km = N(q('#dcK').value), last = vid ? curKm(vid) : 0; const r = vid && km ? validateOdo(vid, km, today()) : {};
     q('#dcKn').innerHTML = r.error ? '<b style="color:#b91c1c">' + esc(r.error) + '</b>' : r.warn ? '<b style="color:#b45309">⚠ ' + esc(r.warn) + '</b>' : last ? 'Last recorded: ' + nf(last) + ' km' : ''; };
@@ -11698,7 +11705,18 @@ if(FLEET){ let pmT = null; listeners.push(kinds => { if(!(kinds || []).some(k =>
 /* ---------- inspection checklist builder ---------- */
 const DEF_TPL = () => ({id:'default', name:'Standard daily inspection', types:[], items:FCHECK_ITEMS_DEFAULT.map(n => ({n, s:SAFETY_DEFAULT.includes(n)}))});
 const FCHECK_ITEMS_DEFAULT = FCHECK_ITEMS.slice(), SAFETY_DEFAULT = SAFETY_ITEMS.slice();
-function checkTemplates(){ const L = (FL_SET().checkTemplates || []).filter(x => x && x.items && x.items.length); return L.some(x => x.id === 'default') ? L : [DEF_TPL()].concat(L); }
+/* a standard list that was saved before v11.17 without any change is the standard list: it gets the new items by itself */
+const OLD_STD = ['Tyres & wheel nuts', 'Lights & indicators', 'Brakes', 'Steering', 'Engine oil', 'Coolant', 'Horn', 'Wipers & washer', 'Mirrors', 'Seat belts', 'Fire extinguisher', 'First-aid kit', 'Warning triangle', 'Body damage', 'Leaks under vehicle'];
+const oldStd = x => x.id === 'default' && x.items.length === OLD_STD.length && x.items.every(i => OLD_STD.includes(i.n) && !!i.s === SAFETY_DEFAULT.includes(i.n));
+const lacksTools = x => { const w = x.items.map(i => i.n.toLowerCase()).join(' | '); return CHK_NEW.filter(n => !w.includes({'Towing rope or rod':'tow', 'Emergency tools':'tool', 'Spare tyre':'spare', 'Wheel spanner':'spanner'}[n] || n.toLowerCase())); };
+function toolsNote(v){                                          // a company's own list is never changed without asking
+  const b = $('clEdit'), S = FL_SET(); if(!b || $('clTools') || S.checkToolsAsked) return;
+  const L = checkTemplates().filter(x => !((x.types || []).length && x.types.every(t => t === 'Motorcycle' || t === 'Trailer')) && lacksTools(x).length); if(!L.length) return;
+  b.closest('.card').insertAdjacentHTML('beforeend', `<div class="fl-duty brk" id="clTools">Your own checklist${L.length > 1 ? 's' : ''} (${L.map(x => esc(x.name)).join(', ')}) ${L.length > 1 ? 'do' : 'does'} not ask about: <b>${[...new Set(L.flatMap(lacksTools))].map(esc).join(', ')}</b>.<div class="rf-tools"><button class="rf-btn sm green" id="clToolsY">Add them</button><button class="rf-btn sm grey" id="clToolsN">No, leave my list</button></div></div>`);
+  $('clToolsN').onclick = () => { Store.saveSetting({checkToolsAsked:today()}); $('clTools').remove(); };
+  $('clToolsY').onclick = () => { const ids = L.map(x => x.id); Store.saveSetting({checkToolsAsked:today(), checkTemplates:checkTemplates().map(x => ids.includes(x.id) ? Object.assign({}, x, {items:x.items.concat(lacksTools(x).map(n => ({n, s:false})))}) : x)}); $('clTools').remove(); toast('Added to your checklist.'); };
+}
+function checkTemplates(){ const L = (FL_SET().checkTemplates || []).filter(x => x && x.items && x.items.length).map(x => oldStd(x) ? DEF_TPL() : x); return L.some(x => x.id === 'default') ? L : [DEF_TPL()].concat(L); }
 function tplFor(t){ const L = checkTemplates(); return (t && L.find(x => x.id !== 'default' && (x.types || []).includes(t.type))) || L.find(x => x.id === 'default') || DEF_TPL(); }
 function useTemplate(tpl){ FCHECK_ITEMS.splice(0, FCHECK_ITEMS.length, ...tpl.items.map(i => i.n)); const allSafe = new Set(SAFETY_DEFAULT); checkTemplates().forEach(x => x.items.forEach(i => { if(i.s) allSafe.add(i.n); })); SAFETY_ITEMS.splice(0, SAFETY_ITEMS.length, ...[...allSafe].filter(n => tpl.items.some(i => i.n === n && i.s) || !tpl.items.some(i => i.n === n))); }
 function checklistEditor(){
@@ -11722,7 +11740,7 @@ if(FLEET){
     if(box){ const h2 = box.querySelector('h2'); if(h2 && tpl.id !== 'default') h2.insertAdjacentHTML('beforeend', ` <span class="rf-note" style="font-weight:normal">· ${esc(tpl.name)}</span>`);
       const v = box.querySelector('#dcV'); if(v) v.addEventListener('change', () => { const nt = tplFor(fv(v.value)); if(nt.id !== tpl.id){ const d = (box.querySelector('#dcD') || {}).value; dailyCheck(v.value); const d2 = $('dcD'); if(d2 && d){ d2.value = d; d2.dispatchEvent(new Event('change')); } } }); }
     return r; })(dailyCheck);
-  renderFleetChecks = (orig => function(){ const r = orig.apply(this, arguments), b = $('esSet'); if(b && !$('clEdit') && can('cashier')){ b.insertAdjacentHTML('beforebegin', '<button class="rf-btn grey sm" id="clEdit">📝 Checklists</button>'); $('clEdit').onclick = checklistEditor; } return r; })(renderFleetChecks);
+  renderFleetChecks = (orig => function(){ const r = orig.apply(this, arguments), b = $('esSet'); if(b && !$('clEdit') && can('cashier')){ b.insertAdjacentHTML('beforebegin', '<button class="rf-btn grey sm" id="clEdit">📝 Checklists</button>'); $('clEdit').onclick = checklistEditor; toolsNote(); } return r; })(renderFleetChecks);
 }
 
 /* ---------- parts and procurement ---------- */
