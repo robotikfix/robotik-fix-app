@@ -138,6 +138,7 @@ cp /srv/robotik/Caddyfile /srv/robotik/Caddyfile.bak-ai
 # replace any earlier ai.robotikfix.com block (keeps the file's inode, which the web server reads)
 awk 'BEGIN{s=0} /^ai\.robotikfix\.com \{/{s=1} s==0{print} s==1 && /^\}/{s=0}' /srv/robotik/Caddyfile.bak-ai > /tmp/Caddyfile.noai
 cat /tmp/Caddyfile.noai /srv/robotik/Caddyfile.site-ai > /srv/robotik/Caddyfile
+[ -x /usr/local/bin/robotik-shield ] && /usr/local/bin/robotik-shield refit /srv/robotik/Caddyfile main || true
 docker network connect supabase_default caddy 2>/dev/null || true
 if ! docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-ai.log 2>&1; then
   [ -f /srv/robotik/Caddyfile.bak-ai ] && cp /srv/robotik/Caddyfile.bak-ai /srv/robotik/Caddyfile
