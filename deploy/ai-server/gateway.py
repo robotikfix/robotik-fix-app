@@ -28,6 +28,7 @@ PER_MIN = int(os.environ.get('LIMIT_PER_MINUTE', '20'))
 PER_DAY = int(os.environ.get('LIMIT_PER_DAY', '400'))
 MAX_TOKENS = int(os.environ.get('MAX_TOKENS', '900'))
 TIMEOUT = int(os.environ.get('UPSTREAM_TIMEOUT', '300'))
+SLOW_AFTER = float(os.environ.get('SLOW_AFTER', '80'))
 BUSY = threading.BoundedSemaphore(int(os.environ.get('MAX_PARALLEL', '2')))   # a CPU server answers a few at a time
 MAX_ANSWER = int(os.environ.get('MAX_ANSWER_CHARS', '6000'))
 AUTH_MODE = os.environ.get('AUTH_MODE', 'supabase').strip().lower()          # 'supabase' (default) or 'none' (testing only)
@@ -234,14 +235,33 @@ class H(BaseHTTPRequestHandler):
             if not allow('tech:' + me, TECH_MIN * 2 if b['a'].startswith('doc_p') else TECH_MIN, TECH_DAY): return self.refuse(429, 'Too many searches. Wait a minute and try again.', o)
             if b['a'] in TECH_AI and not allow('acct:' + (acct or me), USER_MIN, USER_DAY if acct else min(USER_DAY, 25)): return self.refuse(429, 'You have reached your AI limit for now. Search still works.', o)
             if b['a'] in TECH_AI and not allow('proj:' + (acct.rsplit(':', 1)[0] if acct else 'codes'), 100000, PROJECT_DAY): return self.refuse(429, 'The AI limit for today is reached. Search still works.', o)
-            out = TECH.run(w, b)
+            out = self.patient(w, b, o) if b['a'] in TECH_AI else TECH.run(w, b)
             with _lock: _stats['ok'] += 1
-            self.send(200, out, o)
+            if out is not None: self.send(200, out, o)
         except tech.Refuse as e:
             with _lock: _stats['refused' if e.code < 500 else 'errors'] += 1
             self.send(e.code, {'error': str(e)}, o)
         except (TypeError, ValueError, KeyError, AttributeError): self.refuse(400, 'bad request', o)
         except (BrokenPipeError, ConnectionResetError): pass
+
+    def patient(self, w, b, o):
+        """A slow AI answer. Networks in between (Cloudflare: about 2 minutes) hang up on a silent line, so after SLOW_AFTER seconds
+        the reply is started and blanks are sent while the AI works. Blanks before JSON mean nothing to the app."""
+        box = {}
+        def work():
+            try: box['out'] = TECH.run(w, b)
+            except BaseException as e: box['err'] = e
+        t = threading.Thread(target=work, daemon=True); t.start(); t.join(SLOW_AFTER)
+        if not t.is_alive():
+            if 'err' in box: raise box['err']
+            return box['out']
+        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('X-Accel-Buffering', 'no'); self.send_header('Connection', 'close')
+        if o: self.send_header('Access-Control-Allow-Origin', o); self.send_header('Vary', 'Origin')
+        self.end_headers(); self.close_connection = True
+        while t.is_alive(): self.wfile.write(b' '); self.wfile.flush(); t.join(10)
+        e = box.get('err'); self.wfile.write(json.dumps(box['out'] if 'out' in box else {'error': str(e) if isinstance(e, tech.Refuse) else 'the AI could not answer', 'hits': [], 'ai_off': True}).encode()); self.wfile.flush()
+        return None
 
     def stream_chat(self, body, o):
         """Pass Ollama's answer on word by word as NDJSON lines {"message":{"content":…},"done":…}.

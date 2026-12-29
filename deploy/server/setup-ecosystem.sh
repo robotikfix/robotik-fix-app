@@ -12,7 +12,7 @@ say() { printf '\n==> %s\n' "$1"; }
 
 say "Checking the web address"
 got=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')
-[ "$got" = "$IP" ] || { echo "$DOMAIN does not point to $IP yet (got: ${got:-nothing}). Add the Cloudflare A record, wait 2 minutes, run again."; exit 1; }
+[ "$got" = "$IP" ] || [ -x /usr/local/bin/robotik-shield ] || { echo "$DOMAIN does not point to $IP yet (got: ${got:-nothing}). Add the Cloudflare A record, wait 2 minutes, run again."; exit 1; }
 echo "$DOMAIN -> $IP"
 
 say "Getting the latest website files"
@@ -39,6 +39,7 @@ $DOMAIN {
 CADDY
 cp "$CADDYFILE" "$CADDYFILE.bak"
 grep -q "^$DOMAIN" "$CADDYFILE" || cat /srv/robotik/Caddyfile.site-ecosystem >> "$CADDYFILE"
+[ -x /usr/local/bin/robotik-shield ] && /usr/local/bin/robotik-shield refit "$CADDYFILE" main || true
 if ! docker exec caddy caddy reload --config /etc/caddy/Caddyfile >/tmp/caddy-reload.log 2>&1; then
   cp "$CADDYFILE.bak" "$CADDYFILE"; docker exec caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
   echo "The web server did not accept the new settings; the old ones were put back."; tail -n 5 /tmp/caddy-reload.log; exit 1

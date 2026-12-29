@@ -17,7 +17,7 @@ IP=194.5.152.145
 
 say "Checking the web address"
 got=$(getent ahostsv4 app.robotikfix.com | awk 'NR==1{print $1}')
-[ "$got" = "$IP" ] || { echo "app.robotikfix.com does not point to $IP yet (got: ${got:-nothing}). Add the Cloudflare A record, wait 2 minutes, run again."; exit 1; }
+[ "$got" = "$IP" ] || [ -x /usr/local/bin/robotik-shield ] || { echo "app.robotikfix.com does not point to $IP yet (got: ${got:-nothing}). Add the Cloudflare A record, wait 2 minutes, run again."; exit 1; }
 echo "app.robotikfix.com -> $IP"
 
 say "Getting the apps from GitHub"
@@ -46,6 +46,7 @@ app.robotikfix.com {
 CADDY
 cp /srv/robotik/Caddyfile /srv/robotik/Caddyfile.bak
 if ! grep -q "^app.robotikfix.com" /srv/robotik/Caddyfile; then cat /srv/robotik/Caddyfile.apps >> /srv/robotik/Caddyfile; fi
+[ -x /usr/local/bin/robotik-shield ] && /usr/local/bin/robotik-shield refit /srv/robotik/Caddyfile main || true
 if ! docker run --rm -v /srv/robotik/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
   cp /srv/robotik/Caddyfile.bak /srv/robotik/Caddyfile
   echo "The new web-server settings did not pass the check; the old ones were put back."
