@@ -5,7 +5,8 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
   const step = async (n, fn) => { try{ await fn(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.replace(/\s+/g, ' ').slice(0, 400)); errors.push(n); } };
-  const mk = async () => { const ctx = await browser.newContext({viewport:{width:390, height:844}});
+  const mk = async () => { const ctx = await browser.newContext({viewport:{width:390, height:844}}); await ctx.route('https://ai.robotikfix.com/**', r => r.fulfill({status:404, headers:{'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'*'}, contentType:'application/json', body:'{}'}));   // never the live server
+
     await ctx.addInitScript(() => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_start','tech'); });
     const p = await ctx.newPage(); p.on('pageerror', e => errors.push('pageerror: ' + e.message)); p.on('console', m => { if(m.type() === 'error' && !/html2pdf|Failed to load resource|ERR_|serviceWorker|sw\.js|version\.json/i.test(m.text())) errors.push('console: ' + m.text().slice(0, 200)); }); p.on('dialog', d => d.accept());
     await p.goto(APP); await p.waitForTimeout(800); return p; };

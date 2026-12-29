@@ -6,7 +6,8 @@ const IMG = __dirname + '/fixtures/aligner.jpg';
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});
   const errors = [];
   const step = async (n, fn) => { try{ await fn(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.replace(/\s+/g, ' ').slice(0, 300)); errors.push(n); } };
-  const mk = async (url, start) => { const ctx = await browser.newContext({viewport:{width:390, height:844}, acceptDownloads:true});
+  const mk = async (url, start) => { const ctx = await browser.newContext({viewport:{width:390, height:844}, acceptDownloads:true}); await ctx.route('https://ai.robotikfix.com/**', r => r.fulfill({status:404, headers:{'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'*'}, contentType:'application/json', body:'{}'}));   // never the live server
+
     await ctx.addInitScript(s => { sessionStorage.setItem('rf_co_robotik','0'); sessionStorage.setItem('rf_co_partner','0'); sessionStorage.setItem('rf_start', s); }, start || 'doc');
     const p = await ctx.newPage(); p.on('pageerror', e => errors.push('pageerror: ' + e.message)); p.on('console', m => { if(m.type() === 'error' && !/html2pdf|Failed to load resource|ERR_|serviceWorker|sw\.js|version\.json/i.test(m.text())) errors.push('console: ' + m.text()); }); p.on('dialog', d => d.accept());
     await p.goto(url); await p.waitForTimeout(800); await p.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return {document:{write(){}, close(){}}}; }; }); return p; };
