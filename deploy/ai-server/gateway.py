@@ -13,9 +13,12 @@ Ollama has no sign-in of its own, so it is never exposed directly. This small ga
     an ACTIVE member (an RPC such as rf_ai_allowed, which honours two-step sign-in), so a self-made sign-up gets nothing;
     each project has its own daily ceiling, so one company cannot use up the server; failed sign-ins are limited per
     address before the auth server is asked.
+  • v1.3 (ROBOTIK 11.16): /tech is the MechSabi Technical Information Centre (tech.py), with its own limits.
 Caddy in front of it provides HTTPS. Settings come from environment variables (see .env.example)."""
 import json, os, time, threading, queue, urllib.request, urllib.error, hashlib, base64
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+try: import tech
+except Exception as e: tech = None; print("Technical Centre not loaded: " + type(e).__name__, flush=True)   # the AI chat keeps working without it
 
 UPSTREAM = os.environ.get('OLLAMA_URL', 'http://ollama:11434').rstrip('/')
 ORIGINS = {o.strip().rstrip('/') for o in os.environ.get('ALLOWED_ORIGINS', 'https://robotikfix.github.io').split(',') if o.strip()}
@@ -41,7 +44,11 @@ PROJECT_DAY = int(os.environ.get('PROJECT_LIMIT_PER_DAY', '3000'))      # all ac
 BAD_PER_MIN = int(os.environ.get('UNAUTH_LIMIT_PER_MINUTE', '30'))      # failed sign-in checks per address
 USER_MIN = int(os.environ.get('USER_LIMIT_PER_MINUTE', '10'))
 USER_DAY = int(os.environ.get('USER_LIMIT_PER_DAY', '100'))
-PATHS = {'/api/chat', '/api/embed', '/api/tags'}
+PATHS = {'/api/chat', '/api/embed', '/api/tags'} | ({'/tech'} if tech and tech.ready() else set())
+TECH = tech.Tech(UPSTREAM, MODELS, BUSY) if tech and tech.ready() else None
+TECH_MIN, TECH_DAY = int(os.environ.get('TECH_PER_MINUTE', '40')), int(os.environ.get('TECH_PER_DAY', '2500'))
+TECH_AI = {'answer', 'photo'}                                   # these also count against the person's AI limit
+TECH_CODE = {'me', 'vin', 'recalls', 'search', 'answer', 'photo', 'specs', 'compare', 'doc_list', 'doc_view', 'doc_open', 'case_list', 'case_add', 'sources'}
 _tok = {}   # sha256(token) -> (account, valid_until); never the token itself
 _lock, _hits, _stats = threading.Lock(), {}, {'ok': 0, 'refused': 0, 'busy': 0, 'errors': 0, 'unauthorised': 0}
 
@@ -88,7 +95,7 @@ def account(auth_header):
     acct = proj.split('//', 1)[1].split('.', 1)[0] + ':' + uid
     with _lock:
         if len(_tok) > 20000: _tok.clear()
-        _tok[h] = (acct, min(float(pl['exp']), now + 300))
+        _tok[h] = (acct, min(float(pl['exp']), now + 300), proj)
     return acct
 
 def allow(ip, per_min=None, per_day=None, count=True):
@@ -133,9 +140,9 @@ def clean(path, body):
     return out
 
 class H(BaseHTTPRequestHandler):
-    server_version = 'RobotikAI/1.2'; sys_version = ''
+    server_version = 'RobotikAI/1.3'; sys_version = ''
     def log_message(self, *a): pass                              # no request lines, no content in logs
-    def ip(self): return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+    def ip(self): return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()   # the last one is written by our own web server; the others can be typed by anybody
     def origin(self):
         o = (self.headers.get('Origin') or '').rstrip('/')
         return o if o in ORIGINS else None
@@ -152,7 +159,7 @@ class H(BaseHTTPRequestHandler):
         o = self.origin()
         if not o or self.path not in PATHS: return self.refuse(403, 'not allowed')
         self.send_response(204); self.send_header('Access-Control-Allow-Origin', o); self.send_header('Vary', 'Origin')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST'); self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Robotik-App, Authorization')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST'); self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Robotik-App, X-Robotik-Code, Authorization')
         self.send_header('Access-Control-Max-Age', '600'); self.end_headers()
     def do_GET(self):
         if self.path == '/health':
@@ -166,6 +173,7 @@ class H(BaseHTTPRequestHandler):
         if not o: return self.refuse(403, 'this server only answers the Robotik apps')
         if (method == 'GET') != (self.path == '/api/tags'): return self.refuse(405, 'method not allowed', o)
         if not allow('bad:' + self.ip(), BAD_PER_MIN, 100000, count=False): return self.refuse(429, 'too many failed sign-ins from this network — try again in a minute', o)
+        if self.path == '/tech': return self.handle_tech(o)
         acct = account(self.headers.get('Authorization') or '')
         if not acct:
             allow('bad:' + self.ip(), BAD_PER_MIN, 100000)            # count the failure
@@ -202,6 +210,38 @@ class H(BaseHTTPRequestHandler):
             with _lock: _stats['errors'] += 1
             self.send(502, {'error': 'the AI could not answer'}, o)
         finally: BUSY.release()
+
+    def handle_tech(self, o):
+        auth, code = self.headers.get('Authorization') or '', (self.headers.get('X-Robotik-Code') or '').strip().upper()
+        try:
+            w = None; acct = account(auth) if auth else None
+            if acct:
+                uid = acct.rsplit(':', 1)[1]
+                with _lock: proj = _tok[hashlib.sha256(auth[7:].strip().encode()).hexdigest()][2]
+                w = tech.who_account(proj, PROJECTS[proj], uid, auth[7:].strip())
+            elif code: w = tech.who_code(code)
+            if not w:
+                allow('bad:' + self.ip(), BAD_PER_MIN, 100000)
+                with _lock: _stats['unauthorised'] += 1
+                return self.send(401, {'error': 'Sign in, or use a garage code that Robotik Fix has approved.'}, o)
+            n = int(self.headers.get('Content-Length') or 0)
+            if n <= 0 or n > MAX_BODY: return self.refuse(413, 'That is too large to send.', o)
+            try: b = json.loads(self.rfile.read(n))
+            except ValueError: return self.refuse(400, 'bad request', o)
+            if not isinstance(b, dict) or not isinstance(b.get('a'), str): return self.refuse(400, 'bad request', o)
+            me = w['org'] + ':' + w['user']
+            if w['role'] == 'code' and b['a'] not in TECH_CODE: return self.refuse(403, 'Sign in to a workshop account to do this.', o)
+            if not allow('tech:' + me, TECH_MIN * 2 if b['a'].startswith('doc_p') else TECH_MIN, TECH_DAY): return self.refuse(429, 'Too many searches. Wait a minute and try again.', o)
+            if b['a'] in TECH_AI and not allow('acct:' + (acct or me), USER_MIN, USER_DAY if acct else min(USER_DAY, 25)): return self.refuse(429, 'You have reached your AI limit for now. Search still works.', o)
+            if b['a'] in TECH_AI and not allow('proj:' + (acct.rsplit(':', 1)[0] if acct else 'codes'), 100000, PROJECT_DAY): return self.refuse(429, 'The AI limit for today is reached. Search still works.', o)
+            out = TECH.run(w, b)
+            with _lock: _stats['ok'] += 1
+            self.send(200, out, o)
+        except tech.Refuse as e:
+            with _lock: _stats['refused' if e.code < 500 else 'errors'] += 1
+            self.send(e.code, {'error': str(e)}, o)
+        except (TypeError, ValueError, KeyError, AttributeError): self.refuse(400, 'bad request', o)
+        except (BrokenPipeError, ConnectionResetError): pass
 
     def stream_chat(self, body, o):
         """Pass Ollama's answer on word by word as NDJSON lines {"message":{"content":…},"done":…}.
@@ -253,5 +293,6 @@ if __name__ == '__main__':
     if AUTH_MODE != 'none' and not PROJECTS: raise SystemExit('Set SUPABASE_PROJECTS (url=anon-key;…) or AUTH_MODE=none for testing.')
     if AUTH_MODE == 'none' and os.environ.get('ALLOW_INSECURE_TEST') != '1': raise SystemExit('AUTH_MODE=none is for local tests only: set ALLOW_INSECURE_TEST=1 as well (never in production).')
     if AUTH_MODE not in ('supabase', 'none'): raise SystemExit('AUTH_MODE must be supabase.')
-    print('Robotik AI gateway 1.2 on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
+    if TECH: threading.Thread(target=TECH.background, daemon=True).start()
+    print('Robotik AI gateway 1.3 (Technical Centre ' + ('on' if TECH else 'off') + ') on :%d → %s · origins %s · models %s · sign-in %s (%d project(s))' % (port, UPSTREAM, ','.join(sorted(ORIGINS)), ','.join(sorted(MODELS)), AUTH_MODE, len(PROJECTS)), flush=True)
     ThreadingHTTPServer((host, port), H).serve_forever()
