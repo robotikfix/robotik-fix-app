@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.16.0';
+const RF_VERSION = '11.16.2';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -2167,15 +2167,22 @@ window.applyCompany = function(idx){
   refreshDocExtras();
   try{ refreshCurrency(); }catch(e){}
 };
-/* Notes: the 7-day validity line belongs on quotations only */
+/* Notes: the 7-day validity line belongs on quotations only. v11.16.2: also when it stands among other lines
+   (the job card line, a trade's advice, the garage's own words). Every other line is kept as written. */
 const QUOTE_VALIDITY = 'This Quotation is valid for 7 days from the date of issue. Prices are subject to change if not converted to an Invoice within this period.';
 const TYPE_NOTES = {INVOICE:'Thank you for your business. Please use the invoice number as your payment reference.', 'JOB CARD':'Any additional work found during the job will be quoted and approved by the customer before it is carried out.'};
+function noteFor(type, text){
+  const std = [QUOTE_VALIDITY].concat(Object.values(TYPE_NOTES)), had = std.some(l => text.includes(l)); if(!had) return text;
+  const own = std.reduce((t, l) => t.split(l).join(''), text).split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{2,}/g, '\n').trim();
+  return [type === 'QUOTATION' ? QUOTE_VALIDITY : type === 'INVOICE' && own ? '' : TYPE_NOTES[type] || '', own].filter(Boolean).join('\n');
+}
 const prevModeUI = window.updateModeUI;
 window.updateModeUI = function(){
   prevModeUI.apply(this, arguments);
   const t = ($('docType') || {}).value, n = $('notes'); if(!n || !t || /REPORT/.test(t)) return;
   const v = n.value.trim(), unsaved = !$('docNo').dataset.savedId;
   if(v === QUOTE_VALIDITY || Object.values(TYPE_NOTES).includes(v) || (v === '' && unsaved)) n.value = t === 'QUOTATION' ? QUOTE_VALIDITY : (TYPE_NOTES[t] || '');
+  else if(unsaved) n.value = noteFor(t, n.value);   // a saved document is never changed just by opening it
   refreshDocExtras();
 };
 document.addEventListener('change', e => { if(e.target && e.target.id === 'companySelect') refreshDocExtras(); });
@@ -17541,7 +17548,6 @@ if(SME){
   const tx = k => TX[smeState().lang === 'en' ? 'en' : 'pcm'][k];
   const tName = k => SME_TRADES[k].ic + ' ' + SME_TRADES[k].name;
   const smeTrades = () => { const a = (smeState().trades || []).filter(k => SME_TRADES[k]); return a.length ? a : ['mech']; };
-  const Q_NOTE = 'This Quotation is valid for 7 days from the date of issue. Prices are subject to change if not converted to an Invoice within this period.';
   let trade = {k:'mech', pick:[], f:{}}, nextTrade = '';
   const tradeCss = document.createElement('style');
   tradeCss.textContent = `html.rf-sme .sme-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}html.rf-sme .sme-chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1.5px solid #9aa7bd;background:#fff;color:#1F3864;font-size:14px;font-weight:600;cursor:pointer;box-shadow:none}
@@ -17592,8 +17598,8 @@ if(SME){
     paintChips();
   }
   const T_NOTES = Object.values(SME_TRADES).map(t => t.note).filter(Boolean);
-  function tradeNotes(){ const n = $('notes'); if(!n) return; let own = n.value; [Q_NOTE].concat(T_NOTES).forEach(s => { own = own.split(s).join(''); }); own = own.replace(/\n{2,}/g, '\n').trim();
-    n.value = [$('docType').value === 'INVOICE' && trade.k !== 'mech' ? '' : Q_NOTE, SME_TRADES[trade.k].note || '', own].filter(Boolean).join('\n'); }
+  function tradeNotes(){ const n = $('notes'); if(!n) return; let own = n.value; [QUOTE_VALIDITY].concat(Object.values(TYPE_NOTES), T_NOTES).forEach(s => { own = own.split(s).join(''); }); own = own.replace(/\n{2,}/g, '\n').trim();
+    const t = $('docType').value, adv = SME_TRADES[trade.k].note || ''; n.value = [t === 'QUOTATION' ? QUOTE_VALIDITY : t === 'INVOICE' && adv ? '' : TYPE_NOTES[t] || '', adv, own].filter(Boolean).join('\n'); }
   /* fresh = a job that is not saved yet: the trade also decides the first document and the note under it */
   function setTrade(t, fresh){ const same = t.k === trade.k; trade = {k:SME_TRADES[t.k] ? t.k : 'mech', pick:(t.pick || (same ? trade.pick : [])).slice(), f:Object.assign({}, t.f || (same ? trade.f : {}))};
     if(fresh){ const w = SME_TRADES[trade.k].start || 'JOB CARD'; if($('docType').value !== w){ $('docType').value = w; window.onDocTypeChange(); } tradeNotes();
@@ -17632,7 +17638,6 @@ if(SME){
     const pl = window.loadDoc; window.loadDoc = async function(id){ const r = await pl.apply(this, arguments); if($('docNo').dataset.savedId === id){ const d = Store.get('doc', id); setTrade(Object.assign({k:'mech', pick:[], f:{}}, d && d.trade), false); } return r; };
     const pn = window.newDocument; window.newDocument = async function(){ const r = await pn.apply(this, arguments);
       if(!$('docNo').dataset.savedId && !$('custName').value && !$('vehReg').value && !$('jcComplaint').value) setTrade({k:nextTrade || smeTrades()[0], pick:[], f:{}}, true); return r; };
-    ['onDocTypeChange', 'convertTo'].forEach(fn => { const p = window[fn]; window[fn] = function(){ const r = p.apply(this, arguments); try{ if(trade.k !== 'mech' && $('docType').value === 'INVOICE') $('notes').value = $('notes').value.split(Q_NOTE).join('').replace(/^\s+/, ''); }catch(e){} return r; }; });
     const ps = window.saveRecord; window.saveRecord = async function(){ if(trade.k === 'vulc' && !$('custName').value.trim() && !$('vehReg').value.trim()) $('custName').value = tx('walk');
       const r = await ps.apply(this, arguments);
       try{ if(trade.k !== 'mech' && $('docNo').dataset.savedId){ const pr = Object.assign({}, smeState().prices); rowsOf('parts').concat(rowsOf('labour')).forEach(x => { const d = x.querySelector('.desc-input').value.trim(), p = N(x.querySelector('.price').value); if(d && p > 0) pr[lc(d)] = p; }); smeSave({prices:pr}); } }catch(e){} return r; };
