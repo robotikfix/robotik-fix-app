@@ -1,0 +1,4 @@
+Text reader used for tyre and chassis-number photos. It runs on the phone; photos are not sent anywhere to be read.
+det.onnx, rec.onnx, keys.txt : PaddleOCR PP-OCRv3 models (Copyright PaddlePaddle Authors), ONNX form from RapidOCR. Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+ort.wasm.min.js, ort-wasm-simd-threaded.* : ONNX Runtime Web 1.20.1 (Copyright Microsoft Corporation). MIT License, https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+worker.js : (c) 2026 Robotik Fix Automobile Services Ltd.

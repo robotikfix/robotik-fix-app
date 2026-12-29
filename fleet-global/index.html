@@ -6,7 +6,7 @@
 <script>(function(){var P='fleetg:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem;S.getItem=function(k){return g.call(this,P+k)};S.setItem=function(k,v){return s.call(this,P+k,v)};S.removeItem=function(k){return r.call(this,P+k)};var o=indexedDB.open.bind(indexedDB);indexedDB.open=function(n,v){return v===undefined?o(P+n):o(P+n,v)};})();</script>
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/1jvXaczn1wmaGW+dBnjdFIEUUoxLMgJa4vClcIJfSA=' 'sha256-96ow2DjwsuRmy5pzWztutoaicZbhJc3L3t8mcXgjZ3Y=' 'sha256-QtoiPyWMI3V29bokt9v7IEdgrjFgLbr6PmDG8zP72Ug=' 'sha256-Vy8jSVyoM6X7Q/oaICbKKUUrARt0mghEhMEB+iUfM1Y=' 'sha256-uH7jQHqOC4Ivv1cmZISXB1Ysl1n3AzwpC77jkobzk1k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.robotikfix.com; media-src 'self' data: blob: https://*.supabase.co https://*.robotikfix.com; font-src 'self' data:; connect-src 'self' data: blob: https://*.supabase.co https://*.robotikfix.com https://vpic.nhtsa.dot.gov https://api.nhtsa.gov https://script.google.com https://script.googleusercontent.com http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"/>
-<script src="../app/rf-wire.js?v=11.16.2"></script>
+<script src="../app/rf-wire.js?v=11.18.0"></script>
 <meta name="referrer" content="no-referrer"/>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
@@ -229,6 +229,7 @@ body.pdf-mode .photo-item{border:1px solid #ddd;}
 @media print{input::placeholder,textarea::placeholder{color:transparent !important;}}
 body.pdf-mode input::placeholder,body.pdf-mode textarea::placeholder{color:transparent !important;}
 </style>
+<style>.wf-over{position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:10050;overflow:auto;padding:12px}.wf-box{background:#fff;color:#111;max-width:560px;margin:0 auto;border-radius:14px;padding:16px}.wf-box h2{margin-top:0}.wf-row{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin:6px 0;min-height:48px;font-size:15px;font-weight:normal}.wf-row.big{min-height:58px;font-size:17px}.wf-row.on{border:3px solid #1F3864}.wf-row small{color:#475569}.wf-row .rf-badge{flex:none;white-space:normal;max-width:46%}.wf-steps{display:flex;gap:4px;margin:4px 0 10px}.wf-steps span{flex:1;text-align:center;font-size:11px;padding:4px 0;border-bottom:4px solid #cbd5e1;color:#475569}.wf-steps .on{border-color:#1F3864;color:#1F3864;font-weight:bold}.wf-steps .d{border-color:#15803d}.wf-ph{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wf-tile{position:relative;border:2px dashed #64748b;border-radius:10px;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;overflow:hidden;cursor:pointer;color:#111;background:#f8fafc}.wf-tile.ok{border:2px solid #15803d}.wf-tile img{width:100%;height:92px;object-fit:cover}.wf-tile .ic{font-size:28px}.wf-tile input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}.wf-tile:focus-within,label.rf-btn:focus-within{outline:3px solid #2563eb;outline-offset:2px}.wf-ph1 img{width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:#f1f5f9}.wf-th{height:64px;border-radius:6px;margin:4px 4px 0 0}.fl-ci .b button.wf-y{background:#15803d;color:#fff}.fl-ci .b button.wf-n{background:#b91c1c;color:#fff}.wf-les li{margin:10px 0;font-size:17px;line-height:1.45}</style>
 </head>
 <body>
 <div class="topbar no-print">
@@ -2762,8 +2763,8 @@ body.fl-tv-on .fl-tv .fl-cols{grid-template-columns:repeat(auto-fill,minmax(300p
 .ws-sheet td.ws-res{min-width:150px;}
 </style>
 <script>window.RF_BUILD={edition:'fleet',hq:false};</script>
-<script src="../app/rf-support.js?v=11.16.2"></script>
-<script src="../app/rf-ops.87378516fe.js"></script>
+<script src="../app/rf-support.js?v=11.18.0"></script>
+<script src="../app/rf-ops.f7175d60b5.js"></script>
 <script src="../app/ai-config.js?v=10.7.4"></script>
 <script src="../app/ai-core.js?v=10.7.4"></script>
 <script src="../app/rf-ai.js?v=10.7.4"></script>
