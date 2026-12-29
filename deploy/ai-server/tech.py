@@ -37,6 +37,7 @@ def rpc(fn, body):
         try: j = json.loads(e.read())
         except Exception: j = {}
         c, m = str(j.get('code', '')), str(j.get('message', ''))[:200]
+        if c not in ('42501', '22023'): print('library: %s failed, code %s' % (fn, re.sub(r'[^A-Z0-9]', '', c)[:8]), flush=True)   # never the question or the message
         if c == '42501' and 'permission denied' not in m: raise Refuse(404 if m == 'not found' else 403, 'This was not found, or you may not open it.' if m == 'not found' else m)
         if c in ('22023', '23514', '22P02', '23502'): raise Refuse(400, m if c == '22023' else 'Something in the form is not right. Check it and try again.')
         raise Refuse(503, 'The technical library is not ready on the server yet.' if c in ('PGRST202', '42883') or 'permission denied' in m else 'The technical library did not answer. Try again shortly.')

@@ -253,6 +253,9 @@ try:
     s, j = call('boss', 'source', p={'id': 'licensed', 'enabled': True}); chk(S, 'A provider without permission cannot be switched on', s in (400, 403), j); s, j = call('boss', 'source', p={'id': 'licensed', 'permission': 'granted'}); chk(S, '"Permission granted" needs the contract written down', s == 400, j)
     big = 'x' * 40000; s, j = call('boss', 'doc_pages', p={'id': did, 'pages': [{'page': 1, 'text': big}]}); chk(S, 'A page that is too large is refused', s == 400); s, j = call('tech', 'search', q="'; drop table mechsabi.docs; --", vehicle={'make': "x' or 1=1"}); chk(S, 'Database commands typed in a search do nothing', s == 200 and int(sql('select count(*) from mechsabi.docs')) > 30, j)
 
+    live = '\n'.join(sql("select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'mechsabi' or p.proname like 'ms\\_%'").split('\n')); nowhere = [' '.join(m[0].split())[:90] for m in re.finditer(r"\b(?:delete\s+from\s+[a-z_.]+|(?<!do )update\s+[a-z_.]+\s+set)\b[^;]*;", live, re.I) if not re.search(r'\bwhere\b', m[0], re.I)]
+    chk(S, 'No command changes a whole table without a condition (Supabase servers refuse those)', len(live) > 5000 and not nowhere, nowhere)
+
     # ---------- H. knowledge base
     S = 'Knowledge base'
     ca = {'vehicle': dict(car(A12), vehReg='KJA 1 AA', custName='Mr X'), 'codes': ['P0171', 'bad'], 'complaint': 'Rough idle and check engine light', 'tests': 'Smoke test found a leak at the intake hose', 'cause': 'Split intake hose after the air flow sensor', 'repair': 'Replaced the hose and cleared the code', 'proof': 'Road test 20 minutes, code did not come back'}
