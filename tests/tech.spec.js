@@ -65,20 +65,21 @@ const IMG = __dirname + '/fixtures/aligner.jpg';
     const o = await p.inputValue('#jcObservations'); if(!o.includes('P0420')) throw new Error(o); });
   // cloud: in-app manual lookup through the plug-in (plug-in faked)
   const A = await mk(APP);
+  let lemonCalls = 0;
   await A.route('**/functions/v1/tech-lookup', async route => { const b = JSON.parse(route.request().postData());
-    const r = b.action === 'models' ? {ok:true, models:[{name:'Camry LE', url:'https://lemon-manuals.la/Toyota/2012/Camry%20LE/'}]} : b.action === 'fluids' ? {ok:true, headers:['Fluid Type', 'Metric', 'Fluid Spec'], rows:[['Engine oil', '4.44 L', 'SAE 0W-20'], ['ATF', '6.52 L', 'Toyota WS']], url:'https://lemon-manuals.la/x'} : {ok:true, found:[{code:'P0420', desc:'Catalyst System Efficiency Below Threshold (Bank 1)', url:'https://lemon-manuals.la/P0420/'}], missing:[]};
+    lemonCalls++; const r = b.action === 'models' ? {ok:true, models:[{name:'Camry LE', url:'https://lemon-manuals.la/Toyota/2012/Camry%20LE/'}]} : b.action === 'fluids' ? {ok:true, headers:['Fluid Type', 'Metric', 'Fluid Spec'], rows:[['Engine oil', '4.44 L', 'SAE 0W-20'], ['ATF', '6.52 L', 'Toyota WS']], url:'https://lemon-manuals.la/x'} : {ok:true, found:[{code:'P0420', desc:'Catalyst System Efficiency Below Threshold (Bank 1)', url:'https://lemon-manuals.la/P0420/'}], missing:[]};
     route.fulfill({status:200, contentType:'application/json', body:JSON.stringify(r)}); });
-  await step('team database: models → fluid table → manual codes', async () => {
+  await step('team database: saved fluids are shown, LEMON is never read automatically', async () => {
     await c(A, '#tabSyncBtn'); await A.fill('#rfCfgUrl', DB); await A.fill('#rfCfgKey', 'x'.repeat(40)); await c(A, '#rfConnectTeam'); await A.waitForTimeout(500);
     await c(A, '#rfLoginToggle'); await A.fill('#rfLoginName', 'Boss'); await A.fill('#rfLoginEmail', 'b@x.com'); await A.fill('#rfLoginPw', 'secret123'); await c(A, '#rfLoginGo'); await A.waitForTimeout(1500);
     await A.evaluate(() => showTab('tech')); await A.waitForTimeout(300); await c(A, '[data-tseg=fluids]'); await A.fill('#flMake', 'Toyota'); await A.fill('#flYear', '2012'); await A.dispatchEvent('#flYear', 'change'); await A.waitForTimeout(200);
-    await c(A, '#flModels'); await A.waitForTimeout(500); await A.selectOption('#flModelSel', 'https://lemon-manuals.la/Toyota/2012/Camry%20LE/'); await A.waitForTimeout(300); await c(A, '#flGet'); await A.waitForTimeout(500);
-    let t = await A.textContent('#view-tech'); if(!t.includes('4.44 L') || !t.includes('SAE 0W-20')) throw new Error(t.slice(0, 500));
+    if(await A.$('#flModels') || await A.$('#flGet')) throw new Error('the automatic LEMON buttons are still there'); let t = await A.textContent('#view-tech'); if(!/not a Robotik partner/.test(t)) throw new Error('LEMON is not named as an outside website');
+    await A.evaluate(() => RF.Store.put('vehspec', {make:'Toyota', year:'2012', model:'Camry LE', lemonUrl:'https://lemon-manuals.la/Toyota/2012/Camry%20LE/', fluids:{headers:['Fluid Type', 'Metric'], rows:[['Engine oil', '4.44 L']]}})); await A.fill('#flModel', 'Camry LE'); await A.dispatchEvent('#flModel', 'change');
     await c(A, '#flSave'); await A.waitForTimeout(300);
     await A.evaluate(() => { RF.Store.put('diag', {id:'dz', date:'2026-11-08', make:'Toyota', year:'2012', model:'Camry LE', lemonUrl:'https://lemon-manuals.la/Toyota/2012/Camry%20LE/', codes:[{code:'P0420', status:'Stored'}], status:'Open'}); });
     await c(A, '[data-tseg=reports]'); await c(A, '[data-td="dz"]'); await A.waitForTimeout(700);
     t = await A.textContent('#view-tech'); if(!t.includes('Engine oil')) throw new Error('saved fluids not shown in report');
-    await c(A, '#dgManual'); await A.waitForTimeout(700); if(!(await A.$('a[href="https://lemon-manuals.la/P0420/"]'))) throw new Error('manual link');
+    await c(A, '#dgManual'); await A.waitForTimeout(500); if(!/P0420/.test(await A.textContent('#rfTC'))) throw new Error('the Technical Centre did not open with the code'); await A.click('#rfTC [data-a="close"]'); if(lemonCalls) throw new Error('LEMON was read ' + lemonCalls + ' times');
   });
   await A.screenshot({path:__dirname + '/shots/tech-cloud.png', fullPage:true});
   // partner

@@ -65,12 +65,10 @@ const APP = 'http://localhost:8080/index.html', DB = 'http://localhost:54321';
   await step('AI not installed → free answer with a note', async () => {
     aiMode = 'missing'; const t = await ask(A, 'P0300 2012 Toyota Camry', 900); if(!/not set up|free answer/i.test(t) || !t.includes('misfire')) throw new Error(t);
   });
-  await step('free bot (AI off) reads fluids through the manual plug-in: pick model → table', async () => {
+  await step('free bot (AI off): no figures from LEMON, points to the Technical Centre', async () => {
     await A.uncheck('#botAi'); await A.waitForTimeout(300);
-    let t = await ask(A, 'coolant capacity 2015 Toyota Highlander', 900); if(!t.includes('Which exact model')) throw new Error(t);
-    await A.click('.bub.bot:last-child [data-bact$=":0"]'); await A.waitForTimeout(900);
-    t = (await A.$$eval('.bub.bot', x => x.map(e => e.textContent))).pop(); if(!t.includes('9.5 L') || t.includes('5.7 L')) throw new Error(t);
-    const saved = await A.evaluate(() => RF.Store.list('vehspec').some(s => s.model === 'Highlander' && s.fluids)); if(!saved) throw new Error('not saved');
+    const t = await ask(A, 'coolant capacity 2015 Toyota Highlander', 900); if(!/no saved figures/.test(t) || /9\.5 L|5\.7 L/.test(t)) throw new Error(t);
+    await A.click('.bub.bot:last-child [data-bact$=":0"]'); await A.waitForTimeout(500); if(await A.inputValue('#rfTC #tc_make') !== 'Toyota') throw new Error('Technical Centre not opened for the car'); await A.click('#rfTC [data-a="close"]');
   });
   await A.screenshot({path:__dirname + '/shots/bot-ai.png', fullPage:true});
   await step('plug-ins page: AI card ready', async () => { aiMode = 'ok'; await A.evaluate(() => showTab('plugins')); await A.waitForTimeout(900); const t = await A.textContent('#plAiCard'); if(!t.includes('ready')) throw new Error(t.slice(0, 200)); });

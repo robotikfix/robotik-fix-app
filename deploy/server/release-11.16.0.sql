@@ -122,7 +122,7 @@ begin
   if x ~ '^(at|auto)' then x := 'auto'; elsif x ~ '^(mt|man)' then x := 'manual'; elsif x in ('4x4','4wd') then x := '4wd'; elsif x in ('4x2','2wd') then x := '2wd'; end if;
   if y ~ '^(at|auto)' then y := 'auto'; elsif y ~ '^(mt|man)' then y := 'manual'; elsif y in ('4x4','4wd') then y := '4wd'; elsif y in ('4x2','2wd') then y := '2wd'; end if;
   if x = y then return 2; end if;
-  if (x = '2wd' and y in ('fwd','rwd')) or (y = '2wd' and x in ('fwd','rwd')) then return 1; end if;
+  if (x = '2wd' and y in ('fwd','rwd')) or (y = '2wd' and x in ('fwd','rwd')) or (x in ('awd','4wd') and y in ('awd','4wd')) then return 1; end if;
   return 0;
 end $$;
 create or replace function mechsabi.months(t text) returns integer language sql immutable set search_path = '' as $$ select case when t ~ '^\d{4}-(0[1-9]|1[0-2])' then left(t, 4)::integer * 12 + substr(t, 6, 2)::integer end $$;

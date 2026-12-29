@@ -65,12 +65,12 @@ const { chromium } = require('playwright');
     });
     await step('home tiles', async () => {
       await page.evaluate(() => { const b = document.getElementById('rfTab_home'); if(b) b.click(); }); await page.waitForTimeout(300);
-      const txt = await page.textContent('body'); for(const t of ['AC Repair', 'Electrical Repairs', 'Bodywork (Panel Beating)', 'Spray Painting', 'Repair Manuals', 'Wiring Diagrams (Carmin)']) if(!txt.includes(t)) throw new Error('tile ' + t);
+      const txt = await page.textContent('body'); for(const t of ['AC Repair', 'Electrical Repairs', 'Bodywork (Panel Beating)', 'Spray Painting', 'Technical Centre', 'Wiring Diagrams (Carmin)']) if(!txt.includes(t)) throw new Error('tile ' + t);
       await page.click('[data-hg=svc]'); await page.waitForTimeout(300);
       const svc = await page.$$eval('.rf-tile .lb', b => b.map(x => x.textContent)); if(svc.length !== 8 || !svc.includes('Electrical Repairs')) throw new Error('services ' + svc.join('|'));
       await page.screenshot({path:`${__dirname}/shots/qj-${ed}-services.png`});
       const opened = []; await page.evaluate(() => { window.open = u => { window.__op = u; return {}; }; }); await page.click('[data-hg=work]'); await page.waitForTimeout(300);
-      await page.click('.rf-tile:has-text("Repair Manuals")'); await page.waitForTimeout(600); if(await page.evaluate(() => window.__op) !== 'https://lemon-manuals.la/') throw new Error('manual link');
+      await page.click('.rf-tile:has-text("Technical Centre")'); await page.waitForTimeout(400); if(!(await page.$('#rfTC'))) throw new Error('Technical Centre'); await page.click('#rfTC [data-a="close"]');
       await page.click('.rf-tile:has-text("Wiring Diagrams")'); await page.waitForTimeout(600); if(!/id=com\.min\.car/.test(await page.evaluate(() => window.__op))) throw new Error('carmin link');
     });
     await ctx.close();
