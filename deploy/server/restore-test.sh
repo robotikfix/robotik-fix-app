@@ -1,7 +1,7 @@
 #!/bin/sh
 # Backup restore test: proves the latest backup can really be restored.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/restore-test.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/restore-test.sh | sh
 #
 # To test the copy kept outside the server (Cloudflare R2) instead:  add the word offsite  (... | sh -s offsite)
 #

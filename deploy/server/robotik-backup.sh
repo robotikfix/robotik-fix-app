@@ -37,7 +37,7 @@ for d in /srv/supabase-*; do
   SETTINGS="$SETTINGS ${d#/}/.env ${d#/}/docker-compose.robotik.yml"
 done
 
-tar -C / -czf "$TMP/settings.tgz" $SETTINGS srv/robotik/Caddyfile srv/robotik/mgconfig srv/robotik/site 2>/dev/null || true
+tar -C / -czf "$TMP/settings.tgz" $SETTINGS srv/robotik/Caddyfile srv/robotik/mgconfig srv/robotik/site srv/robotik-ai/.env 2>/dev/null || true
 date -Is > "$TMP/created.txt"
 
 tar -C "$TMP" -cf - $FILES settings.tgz created.txt \

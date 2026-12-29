@@ -2,10 +2,10 @@
 # Robotik database check-up: back up, add the missing indexes, make the access rules cheaper, switch on the slow-search log
 # and start the report behind System > Database speed in the Workshop App.
 # Run on the server as root (Termius):
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/db-checkup.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/db-checkup.sh | sh
 # No record is changed or deleted. Safe to run again. It never prints a secret.
 set -e
-ROOT="${RB_ROOT:-/srv}"; RAW="${RB_RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.15.1}/deploy/server}"; BIN="${RB_BIN:-/usr/local/bin/robotik-db-watch}"; CRON="${RB_CRON:-/etc/cron.d/robotik-db-watch}"
+ROOT="${RB_ROOT:-/srv}"; RAW="${RB_RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.16.0}/deploy/server}"; BIN="${RB_BIN:-/usr/local/bin/robotik-db-watch}"; CRON="${RB_CRON:-/etc/cron.d/robotik-db-watch}"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }
 [ "$(id -u)" = "0" ] || fail "please run as root."

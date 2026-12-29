@@ -1,7 +1,7 @@
 #!/bin/sh
 # Robotik server: bring every website and app up to the version on GitHub, in one step.
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/update-all.sh -o /root/update-all.sh && sh /root/update-all.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/update-all.sh -o /root/update-all.sh && sh /root/update-all.sh
 # Updates program files only. No database, no settings, no secrets. The website's previous files are kept in /srv/robotik/site.bak.
 set -e
 [ "$(id -u)" = "0" ] || { echo "Please run as root."; exit 1; }
@@ -29,4 +29,4 @@ t "MotaMi (200):"            https://mygarage.robotikfix.com/
 t "MotaMi cookies (200):"    https://mygarage.robotikfix.com/cookies.html
 t "MotaMi password (200):"   https://mygarage.robotikfix.com/reset.html
 echo; echo "Done. Every line above should show 200."
-echo "Next, private photos and closed internal jobs:  curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/security-update-2.sh -o /root/security-update-2.sh && sh /root/security-update-2.sh"
+echo "Next, private photos and closed internal jobs:  curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/security-update-2.sh -o /root/security-update-2.sh && sh /root/security-update-2.sh"

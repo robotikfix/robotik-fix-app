@@ -6,7 +6,7 @@
 # Every file is checked against the fingerprint written below before it runs. A file that differs is refused.
 # The history is kept inside each database: rf_private.migrations. Never prints a secret.
 set -e
-REF="${ROBOTIK_REF:-v11.15.1}"
+REF="${ROBOTIK_REF:-v11.16.0}"
 ROOT="${RB_ROOT:-/srv}"; RAW="${RB_RAW:-https://raw.githubusercontent.com/robotikfix/robotik-fix-app/$REF/deploy/server}"
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }
@@ -26,6 +26,7 @@ cat > "$T/list" <<'LIST'
 08|hq fleet motami|db-tune.sql|0f16e05217ddcd6d8257016c8469cbee5c6a0f0856638694cea2cfcce88502cb|undo/08-undo-db-tune.sql|bf23313a16666e2d6609dcba23fa67c94e89b3d2b3afba5aa13b17f9af468def|11.14.0
 09|hq|db-health.sql|5fdec4de8f3bcb78bde2733055e7ea96f0b6e56b68fe9967866c79897cf435e0|undo/09-undo-db-health.sql|1e84a75590d70f31823e801c8e696f43b2c51dff57035d27ad2508929a05999e|11.14.0
 10|hq|release-11.15.1.sql|893ead1b7a73186914364b1501f451c731881a5d558e7e55d1cacde3dd05646e|undo/10-undo-release-11.15.1.sql|4f406e279d4a0dfeb5c2e91758545d8c732117f051bc5db2b6e75a6fa54a923d|11.15.1
+11|hq|release-11.16.0.sql|ff9d1fdf1d376ff548ae9cdfcde900a852d6e3e129857767abcf1fae2f051069|undo/11-undo-release-11.16.0.sql|4ff9534098f0a7f50531527ad3d71e235450246c686980cebfcc162af6920cd0|11.16.0
 LIST
 folder() { case "$1" in motami) echo "$ROOT/supabase" ;; *) echo "$ROOT/supabase-$1" ;; esac; }
 box() { case "$1" in motami) echo supabase-db ;; *) echo "$1-db" ;; esac; }
@@ -66,4 +67,4 @@ for N in hq fleet motami; do
     printf '%s  %-22s applied\n' "$i" "$f"
   done < "$T/list"
 done
-echo; if [ "$CMD" != apply ]; then echo "Nothing was changed."; elif [ -f "$T/miss" ]; then echo "DONE, but one security file is missing (see MISSING above)."; else echo "DONE: every database is up to date with release 11.15.1."; fi
+echo; if [ "$CMD" != apply ]; then echo "Nothing was changed."; elif [ -f "$T/miss" ]; then echo "DONE, but one security file is missing (see MISSING above)."; else echo "DONE: every database is up to date with release 11.16.0."; fi

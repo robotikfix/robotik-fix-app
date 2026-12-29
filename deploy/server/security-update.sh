@@ -1,11 +1,11 @@
 #!/bin/sh
 # Robotik server: apply the security fixes. Backs up first; safe to run again. Never prints a secret.
 # Run on the server as root (Termius), after update-all.sh:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/security-update.sh -o /root/security-update.sh && sh /root/security-update.sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/security-update.sh -o /root/security-update.sh && sh /root/security-update.sh
 # Later, at a quiet time (the apps pause for a few minutes while the server restarts):
 #   sh /root/security-update.sh system && reboot
 set -e
-RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.15.1}/deploy/server"
+RAW="https://raw.githubusercontent.com/robotikfix/robotik-fix-app/${ROBOTIK_REF:-v11.16.0}/deploy/server"
 CF=/srv/robotik/Caddyfile
 say() { printf '\n==> %s\n' "$1"; }
 fail() { echo; echo "STOPPED: $1"; echo "Send Claude a screenshot of this."; exit 1; }

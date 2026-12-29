@@ -2,7 +2,7 @@
 # Robotik server: send sign-in and password-reset emails through Brevo.
 #
 # Run on the server as root:
-#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.15.1/deploy/server/setup-email.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/robotikfix/robotik-fix-app/v11.16.0/deploy/server/setup-email.sh | sh
 #
 # Asks on the server for the Brevo SMTP login and SMTP key (the key is hidden
 # while you paste it) and stores them only in /srv/supabase/.env (root only).

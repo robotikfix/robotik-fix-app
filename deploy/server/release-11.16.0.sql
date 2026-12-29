@@ -228,6 +228,7 @@ begin
   if p_do = 'new' then
     perform mechsabi.need((p->>'declare')::boolean, 'Confirm that you have the right to use this document.');
     select count(*) into n from mechsabi.docs where org = w->>'org' and status <> 'retired'; perform mechsabi.need(n < 300, 'The library is full (300 documents). Remove one first.');
+    if p->>'rights' = 'own' and p->>'authority' <> 'workshop' then raise exception 'A document from a maker or company is not your own work. Choose the licence or permission you have.' using errcode = '22023'; end if;
     if p->>'rights' in ('licensed', 'permission') and length(btrim(coalesce(p->>'rights_note', ''))) < 4 then raise exception 'Write which licence or permission allows this.' using errcode = '22023'; end if;
     if coalesce(p->>'source', '') || coalesce(p->>'source_url', '') || coalesce(p->>'title', '') ~* 'lemon-?\s?manuals|charm\.li|operation charm' then raise exception 'Documents from this website cannot be added: it shows no permission from the makers.' using errcode = '22023'; end if;
     for h in select * from jsonb_array_elements(coalesce(p->'applies', '[]')) loop
