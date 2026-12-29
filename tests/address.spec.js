@@ -1,0 +1,9 @@
+// v11.18.1: app links use app.robotikfix.com; a page that cannot be reached never opens another app instead
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
+(async () => {
+  const b = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']}), errors = []; const step = async (n, f) => { try{ await f(); console.log('✓', n); }catch(e){ console.log('✗', n, e.message.slice(0, 300)); errors.push(n); } }, need = (x, m) => { if(!x) throw new Error(String(m)); };
+  await step('no Open button on the ecosystem pages goes to the old address', async () => { const d = path.join(__dirname, '../ecosystem'); for(const f of fs.readdirSync(d).filter(x => /html$/.test(x))){ const l = (fs.readFileSync(path.join(d, f), 'utf8').match(/<a[^>]*github\.io[^>]*>/g) || []).filter(x => !/licence/.test(x)); need(!l.length, f + ' ' + l); } });
+  await step('site unreachable: app still opens, other pages say No connection', async () => { const c = await b.newContext(); await c.route(/robotikfix\.com|supabase\.co/, r => r.abort()); const p = await c.newPage(), U = 'http://localhost:8080/'; await p.goto(U); await p.waitForTimeout(2500); await p.goto(U + 'fleet/'); await p.waitForTimeout(2500); await c.setOffline(true);
+    await p.goto(U + 'fleet/'); need(/WakaFleet/.test(await p.title()), await p.title()); await p.goto(U + 'fleet/index.html'); need(/WakaFleet/.test(await p.title()), 'index'); await p.goto(U + 'legal/privacy.html').catch(() => {}); need(/No connection/.test(await p.textContent('body')), (await p.title()) + ' shown'); await p.goto(U + '?v=1'); need(/AikiPro/.test(await p.title()), 'main ' + await p.title()); await c.close(); });
+  await b.close(); console.log(errors.length ? 'ERRORS: ' + errors.join(', ') : 'NO ERRORS'); process.exit(errors.length ? 1 : 0);
+})();

@@ -1,19 +1,19 @@
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary software - see https://robotikfix.github.io/robotik-fix-app/legal/licence.html */
-const CACHE_NAME = 'robotik-fix-v11-18-0';
+const CACHE_NAME = 'robotik-fix-v11-18-1';
 // Each app (main, partner, garage, fleet, ac) shares one web address, so each keeps its OWN caches:
 // a new version only deletes older caches with its own prefix, never another app's.
 const PREFIX = CACHE_NAME.replace(/v[\d-]+$/, '');
 const SUB_APPS = ['partner/', 'garage/', 'fleet/', 'fleet-global/', 'ac/', 'sme/'];
 // the shared app code (one file for every app; the build writes its name)
-const OPS_FILE = './app/rf-ops.f7175d60b5.js';
+const OPS_FILE = './app/rf-ops.596a53f775.js';
 const urlsToCache = [
   './',
   './index.html',
   OPS_FILE,
-  './app/rf-support.js?v=11.18.0',
-  './app/rf-tech.js?v=11.18.0',
-  './app/rf-techlib.js?v=11.18.0',
-  './app/rf-wire.js?v=11.18.0',
+  './app/rf-support.js?v=11.18.1',
+  './app/rf-tech.js?v=11.18.1',
+  './app/rf-techlib.js?v=11.18.1',
+  './app/rf-wire.js?v=11.18.1',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -75,7 +75,7 @@ self.addEventListener('fetch', event => {
         .catch(() => caches.open(CACHE_NAME)
           .then(cache => cache.match(event.request, {ignoreSearch: true})
             .then(r => r || cache.match(event.request.url.split('?')[0]))
-            .then(r => r || (event.request.mode === 'navigate' ? cache.match('./index.html').then(x => x || cache.match('./')) : null)))
+            .then(r => r || (event.request.mode === 'navigate' && /^(index\.html)?$/.test(rel.split(/[?#]/)[0]) ? cache.match('./index.html').then(x => x || cache.match('./')) : null)))
           .then(r => r || (event.request.mode === 'navigate' ? offlinePage() : Response.error()))
           .catch(() => event.request.mode === 'navigate' ? offlinePage() : Response.error()))
     );
