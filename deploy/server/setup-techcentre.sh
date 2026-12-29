@@ -51,7 +51,8 @@ G=$(docker exec robotik-ai-gateway python -c "
 import sys; sys.path.insert(0, '/app')
 import tech
 r = tech.rpc('ms_source', {'p_do': 'on', 'p_id': 'documents'}); w = tech.rpc('ms_source', {'p_do': 'on', 'p_id': 'lemon'})
-x = tech.seal(b'test', 'a:1'); print('ok' if r is True and w is False and tech.unseal(x, 'a:1') == b'test' else 'bad')" 2>/dev/null || echo "no answer")
-printf '%-46s %s\n' "Without a sign-in it is refused (401):" "$R1" "A wrong garage code is refused (401):" "$R2" "Library and picture lock (ok):" "$G"
+z = tech.rpc('ms_search', {'p_who': {'org': 'robotik', 'user': 'server-test', 'role': 'technician'}, 'p': {'q': 'engine oil capacity', 'vehicle': {}}, 'p_emb': None})
+x = tech.seal(b'test', 'a:1'); print('ok' if r is True and w is False and isinstance(z.get('hits'), list) and tech.unseal(x, 'a:1') == b'test' else 'bad')" 2>/dev/null || echo "no answer")
+printf '%-46s %s\n' "Without a sign-in it is refused (401):" "$R1" "A wrong garage code is refused (401):" "$R2" "Library, search and picture lock (ok):" "$G"
 [ "$R1" = 401 ] && [ "$R2" = 401 ] && [ "$G" = ok ] || { back; fail "a test failed, so the old gateway was put back."; }
 echo; echo "DONE: the MechSabi Technical Centre is on. In the app: open a job card, then MechSabi Technical Centre, then Library."

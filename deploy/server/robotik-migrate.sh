@@ -27,6 +27,7 @@ cat > "$T/list" <<'LIST'
 09|hq|db-health.sql|5fdec4de8f3bcb78bde2733055e7ea96f0b6e56b68fe9967866c79897cf435e0|undo/09-undo-db-health.sql|1e84a75590d70f31823e801c8e696f43b2c51dff57035d27ad2508929a05999e|11.14.0
 10|hq|release-11.15.1.sql|893ead1b7a73186914364b1501f451c731881a5d558e7e55d1cacde3dd05646e|undo/10-undo-release-11.15.1.sql|4f406e279d4a0dfeb5c2e91758545d8c732117f051bc5db2b6e75a6fa54a923d|11.15.1
 11|hq|release-11.16.0.sql|baf118a4cc0963c0fa4a3aedf360f7a2943068943025896699a55beddf589d58|undo/11-undo-release-11.16.0.sql|4ff9534098f0a7f50531527ad3d71e235450246c686980cebfcc162af6920cd0|11.16.0
+12|hq|release-11.16.1.sql|767fb2ffe6a5589c4f39ed3ce367f08688e9754ed35b04f165483cdde73a75fa|undo/12-undo-release-11.16.1.sql|d4c301a47641c08296697cbbb1ca7402e5da1ecaf51e8645339d31f7730cabe2|11.16.1
 LIST
 folder() { case "$1" in motami) echo "$ROOT/supabase" ;; *) echo "$ROOT/supabase-$1" ;; esac; }
 box() { case "$1" in motami) echo supabase-db ;; *) echo "$1-db" ;; esac; }
@@ -67,4 +68,4 @@ for N in hq fleet motami; do
     printf '%s  %-22s applied\n' "$i" "$f"
   done < "$T/list"
 done
-echo; if [ "$CMD" != apply ]; then echo "Nothing was changed."; elif [ -f "$T/miss" ]; then echo "DONE, but one security file is missing (see MISSING above)."; else echo "DONE: every database is up to date with release 11.16.0."; fi
+echo; if [ "$CMD" != apply ]; then echo "Nothing was changed."; elif [ -f "$T/miss" ]; then echo "DONE, but one security file is missing (see MISSING above)."; else echo "DONE: every database is up to date with release 11.16.1."; fi
