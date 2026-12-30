@@ -102,7 +102,8 @@ EOF
   # the admin panel and the connection pooler are left off on staging to save memory
   docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw
   if ! docker compose up -d --wait --wait-timeout 900 db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1; then
-    tail -n 6 "$T/up-$n.log"; echo "Last lines of the database's own log:"; docker logs --tail 25 "stg-$n-db" 2>&1 | grep -iv 'password' | tail -n 25
+    tail -n 4 "$T/up-$n.log"; echo "What the database refused (first lines):"; docker logs "stg-$n-db" 2>&1 | grep -E 'FATAL|ERROR|PANIC' | grep -v 'pg_hba' | sort | uniq -c | sort -rn | head -n 8
+    for c in rest auth; do echo "stg-$n-$c says:"; docker logs --tail 3 "stg-$n-$c" 2>&1 | cut -c1-200; done
     fail "the $n staging database did not start."; fi
   if docker ps --filter "name=^stg-$n-" --format '{{.Ports}}' | grep -q '0.0.0.0\|:::'; then docker compose down; fail "a $n staging container had an open port, so it was stopped."; fi
   echo "OK: running, no open ports."
