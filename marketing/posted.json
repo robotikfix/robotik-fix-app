@@ -321,5 +321,22 @@
         "band": "EVERY DRIVER, SCORED"
       }
     ]
+  },
+  {
+    "date": "2026-12-30",
+    "posts": [
+      {
+        "id": "2026-12-30-a-checklist",
+        "band": "PASS, FAIL OR N/A"
+      },
+      {
+        "id": "2026-12-30-b-shortrest",
+        "band": "SHORT REST? FLAGGED"
+      },
+      {
+        "id": "2026-12-30-c-story",
+        "band": "REPAIRS SIGNED OFF FIRST"
+      }
+    ]
   }
 ]
