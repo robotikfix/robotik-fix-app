@@ -75,7 +75,13 @@ install_db() {
     v=$(val "$LD" ENABLE_EMAIL_AUTOCONFIRM); setenv ENABLE_EMAIL_AUTOCONFIRM "${v:-false}"
     for k in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_ADMIN_EMAIL SMTP_SENDER_NAME; do v=$(val /srv/supabase "$k"); [ -n "$v" ] && setenv "$k" "$v"; done
     v=$(val /srv/supabase SMTP_SENDER_NAME); [ -n "$v" ] && setenv SMTP_SENDER_NAME "$v STAGING"
-    cat > docker-compose.robotik.yml <<EOF
+    cur=$(grep '^COMPOSE_FILE=' .env | head -n1 | cut -d= -f2- | tr -d "\"'"); [ -z "$cur" ] && cur=docker-compose.yml
+    case ":$cur:" in *:docker-compose.robotik.yml:*) ;; *) setenv COMPOSE_FILE "$cur:docker-compose.robotik.yml" ;; esac
+    # the live database's server functions (program code only, no secrets) so staging runs the same code
+    if [ -d "$LD/volumes/functions" ]; then rm -rf "$D/volumes/functions"; cp -a "$LD/volumes/functions" "$D/volumes/functions"; fi
+  fi
+  cd "$D"
+  cat > docker-compose.robotik.yml <<EOF
 # Robotik STAGING: own container names, no host ports. Caddy reaches the gateway as stg-$n-envoy:8000.
 services:
   studio:    { container_name: stg-$n-studio }
@@ -87,19 +93,17 @@ services:
   imgproxy:  { container_name: stg-$n-imgproxy }
   meta:      { container_name: stg-$n-meta }
   functions: { container_name: stg-$n-functions }
-  db:        { container_name: stg-$n-db }
+  # the first start of a new database can take longer than Supabase's 50 seconds: allow 10 minutes
+  db:        { container_name: stg-$n-db, healthcheck: { start_period: 600s, interval: 5s, retries: 120 } }
   supavisor: { container_name: stg-$n-pooler, ports: !reset [] }
 EOF
-    cur=$(grep '^COMPOSE_FILE=' .env | head -n1 | cut -d= -f2- | tr -d "\"'"); [ -z "$cur" ] && cur=docker-compose.yml
-    case ":$cur:" in *:docker-compose.robotik.yml:*) ;; *) setenv COMPOSE_FILE "$cur:docker-compose.robotik.yml" ;; esac
-    # the live database's server functions (program code only, no secrets) so staging runs the same code
-    if [ -d "$LD/volumes/functions" ]; then rm -rf "$D/volumes/functions"; cp -a "$LD/volumes/functions" "$D/volumes/functions"; fi
-  fi
   say "$n: starting its staging database (the first start takes a few minutes)"
   cd "$D"
   # the admin panel and the connection pooler are left off on staging to save memory
   docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw
-  docker compose up -d --wait db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1 || { tail -n 15 "$T/up-$n.log"; fail "the $n staging database did not start."; }
+  if ! docker compose up -d --wait --wait-timeout 900 db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1; then
+    tail -n 6 "$T/up-$n.log"; echo "Last lines of the database's own log:"; docker logs --tail 25 "stg-$n-db" 2>&1 | grep -iv 'password' | tail -n 25
+    fail "the $n staging database did not start."; fi
   if docker ps --filter "name=^stg-$n-" --format '{{.Ports}}' | grep -q '0.0.0.0\|:::'; then docker compose down; fail "a $n staging container had an open port, so it was stopped."; fi
   echo "OK: running, no open ports."
 }
