@@ -29,14 +29,15 @@ cat > "$T/list" <<'LIST'
 11|hq|release-11.16.0.sql|baf118a4cc0963c0fa4a3aedf360f7a2943068943025896699a55beddf589d58|undo/11-undo-release-11.16.0.sql|4ff9534098f0a7f50531527ad3d71e235450246c686980cebfcc162af6920cd0|11.16.0
 12|hq|release-11.16.1.sql|767fb2ffe6a5589c4f39ed3ce367f08688e9754ed35b04f165483cdde73a75fa|undo/12-undo-release-11.16.1.sql|d4c301a47641c08296697cbbb1ca7402e5da1ecaf51e8645339d31f7730cabe2|11.16.1
 LIST
-folder() { case "$1" in motami) echo "$ROOT/supabase" ;; *) echo "$ROOT/supabase-$1" ;; esac; }
-box() { case "$1" in motami) echo supabase-db ;; *) echo "$1-db" ;; esac; }
+# RB_BOX=stg- (set by robotik-staging migrate): the staging databases in RB_ROOT, named stg-hq-db, stg-fleet-db, stg-motami-db
+folder() { case "$1" in motami) if [ -n "${RB_BOX:-}" ]; then echo "$ROOT/supabase-motami"; else echo "$ROOT/supabase"; fi ;; *) echo "$ROOT/supabase-$1" ;; esac; }
+box() { case "$1" in motami) if [ -n "${RB_BOX:-}" ]; then echo "${RB_BOX}motami-db"; else echo supabase-db; fi ;; *) echo "${RB_BOX:-}$1-db" ;; esac; }
 here() { [ -f "$(folder "$1")/.env" ] && docker ps --format '{{.Names}}' | grep -qx "$(box "$1")"; }
 db() { n=$1; shift; pw=$(grep '^POSTGRES_PASSWORD=' "$(folder "$n")/.env" | head -n1 | cut -d= -f2- | tr -d "\"'"); docker exec -i -e PGPASSWORD="$pw" "$(box "$n")" psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 get() { curl -fsSL "$RAW/$1" -o "$T/f" < /dev/null || fail "could not download $1."; [ "$(sha256sum "$T/f" | cut -d' ' -f1)" = "$2" ] || fail "$1 is not the file this release was tested with (fingerprint differs). Nothing was run."; }
 hist() { db "$1" -c "set client_min_messages = warning; create schema if not exists rf_private; revoke all on schema rf_private from public; create table if not exists rf_private.migrations (id text primary key, file text not null, sha256 text not null, release text, applied_at timestamptz not null default now(), undone_at timestamptz); revoke all on rf_private.migrations from public" < /dev/null; }
 seen() { db "$1" -c "select case when to_regclass('rf_private.migrations') is null then '' else 'x' end" < /dev/null | grep -q x || return 0; db "$1" -c "select sha256 from rf_private.migrations where id = '$2' and undone_at is null" < /dev/null; }
-backup() { say "Backing up every database first"; command -v robotik-backup >/dev/null || fail "robotik-backup is not installed."; robotik-backup --check < /dev/null || fail "the backup did not finish or could not be read back, so nothing was changed."; }
+backup() { if [ -n "${RB_BOX:-}" ]; then say "Staging databases: test records only, no backup needed"; return 0; fi; say "Backing up every database first"; command -v robotik-backup >/dev/null || fail "robotik-backup is not installed."; robotik-backup --check < /dev/null || fail "the backup did not finish or could not be read back, so nothing was changed."; }
 
 if [ "$CMD" = undo ]; then
   N="$2"; I="$3"; here "$N" || fail "database '$N' was not found."
