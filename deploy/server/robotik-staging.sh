@@ -102,7 +102,8 @@ EOF
   # the database reads its start-up files as its own user, so they must be readable (never the .env with the secrets)
   find "$D/volumes" \( -path "$D/volumes/db/data" -o -path "$D/volumes/storage" \) -prune -o -type d -exec chmod a+rx {} + -o -type f -exec chmod a+r {} +
   # the admin panel and the connection pooler are left off on staging to save memory
-  docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw
+  ok=0; for _ in 1 2 3; do if docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw > "$T/pull-$n.log" 2>&1; then ok=1; break; fi; sleep 15; done
+  [ $ok = 1 ] || echo "Docker Hub did not answer; using the program copies already on this server."
   if ! docker compose up -d --wait --wait-timeout 900 db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1; then
     tail -n 4 "$T/up-$n.log"; echo "What the database refused (first lines):"; docker logs "stg-$n-db" 2>&1 | grep -E 'FATAL|ERROR|PANIC' | grep -v 'pg_hba' | sort | uniq -c | sort -rn | head -n 8
     for c in storage rest auth; do echo "stg-$n-$c says:"; docker logs --tail 3 "stg-$n-$c" 2>&1 | cut -c1-200; done
