@@ -59,7 +59,7 @@ install_db() {
     say "$n: installing its staging database"
     mkdir -p "$ROOT"; chmod 700 "$ROOT"; cd "$ROOT"
     curl -fsSL https://raw.githubusercontent.com/supabase/supabase/master/docker/setup.sh -o "$T/sb.sh" || fail "could not download the database setup."
-    sh "$T/sb.sh" -y --skip-deps --project-dir "supabase-$n" > "$T/sb-$n.log" 2>&1 || { tail -n 15 "$T/sb-$n.log"; fail "the $n staging database setup stopped."; }
+    (umask 022; sh "$T/sb.sh" -y --skip-deps --project-dir "supabase-$n") > "$T/sb-$n.log" 2>&1 || { tail -n 15 "$T/sb-$n.log"; fail "the $n staging database setup stopped."; }
     cd "$D"; chmod 600 .env
     setenv() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*$|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
     setenv COMPOSE_PROJECT_NAME "stg-$n"
@@ -99,6 +99,8 @@ services:
 EOF
   say "$n: starting its staging database (the first start takes a few minutes)"
   cd "$D"
+  # the database reads its start-up files as its own user, so they must be readable (never the .env with the secrets)
+  find "$D/volumes" \( -path "$D/volumes/db/data" -o -path "$D/volumes/storage" \) -prune -o -type d -exec chmod a+rx {} + -o -type f -exec chmod a+r {} +
   # the admin panel and the connection pooler are left off on staging to save memory
   docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw
   if ! docker compose up -d --wait --wait-timeout 900 db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1; then
