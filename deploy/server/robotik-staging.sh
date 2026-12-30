@@ -86,12 +86,12 @@ install_db() {
 services:
   studio:    { container_name: stg-$n-studio }
   api-gw:    { container_name: stg-$n-envoy, ports: !reset [] }
-  auth:      { container_name: stg-$n-auth }
-  rest:      { container_name: stg-$n-rest }
-  realtime:  { container_name: stg-$n-realtime }
-  storage:   { container_name: stg-$n-storage }
+  auth:      { container_name: stg-$n-auth, healthcheck: { start_period: 300s } }
+  rest:      { container_name: stg-$n-rest, healthcheck: { start_period: 300s } }
+  realtime:  { container_name: stg-$n-realtime, healthcheck: { start_period: 300s } }
+  storage:   { container_name: stg-$n-storage, healthcheck: { start_period: 300s } }
   imgproxy:  { container_name: stg-$n-imgproxy }
-  meta:      { container_name: stg-$n-meta }
+  meta:      { container_name: stg-$n-meta, healthcheck: { start_period: 300s } }
   functions: { container_name: stg-$n-functions }
   # the first start of a new database can take longer than Supabase's 50 seconds: allow 10 minutes
   db:        { container_name: stg-$n-db, healthcheck: { start_period: 600s, interval: 5s, retries: 120 } }
@@ -105,7 +105,7 @@ EOF
   docker compose pull -q db auth rest realtime storage imgproxy meta functions api-gw
   if ! docker compose up -d --wait --wait-timeout 900 db auth rest realtime storage imgproxy meta functions api-gw > "$T/up-$n.log" 2>&1; then
     tail -n 4 "$T/up-$n.log"; echo "What the database refused (first lines):"; docker logs "stg-$n-db" 2>&1 | grep -E 'FATAL|ERROR|PANIC' | grep -v 'pg_hba' | sort | uniq -c | sort -rn | head -n 8
-    for c in rest auth; do echo "stg-$n-$c says:"; docker logs --tail 3 "stg-$n-$c" 2>&1 | cut -c1-200; done
+    for c in storage rest auth; do echo "stg-$n-$c says:"; docker logs --tail 3 "stg-$n-$c" 2>&1 | cut -c1-200; done
     fail "the $n staging database did not start."; fi
   if docker ps --filter "name=^stg-$n-" --format '{{.Ports}}' | grep -q '0.0.0.0\|:::'; then docker compose down; fail "a $n staging container had an open port, so it was stopped."; fi
   echo "OK: running, no open ports."
