@@ -118,7 +118,16 @@ copy_structure() {
   n=$1; LD=$(livedir "$n"); LB=$(livebox "$n"); D=$(sdir "$n"); B=$(sbox "$n")
   running "$LB" || { echo "$n: the live database is not running here; skipped."; return 0; }
   say "$n: copying the structure (no records) from live to staging"
-  if [ "$(q "$D" "$B" -c "select count(*) from pg_tables where schemaname = 'public'")" != 0 ]; then echo "Staging already has tables; left as it is. To start again:  robotik-staging reset"; return 0; fi
+  # the live database's own extra roles (for example the MechSabi gateway), made on staging without any password or sign-in
+  q "$LD" "$LB" -c "select rolname from pg_roles where rolname !~ '^pg_' and rolname not in (select unnest(array['postgres','supabase_admin','supabase_auth_admin','supabase_storage_admin','supabase_realtime_admin','supabase_replication_admin','supabase_read_only_user','supabase_functions_admin','supabase_etl_admin','supabase_privileged_role','authenticator','authenticated','anon','service_role','dashboard_user','pgbouncer','pgsodium_keyholder','pgsodium_keyiduser','pgsodium_keymaker','supabase_superuser']))" < /dev/null > "$T/roles" || true
+  while read -r r; do [ -n "$r" ] || continue; echo "$r" | grep -Eq '^[a-z_][a-z0-9_]{0,62}$' || continue
+    q "$D" "$B" -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = '$r') then create role $r nologin; end if; end \$\$" < /dev/null >/dev/null && echo "Role $r made on staging (no sign-in)."; done < "$T/roles"
+  if [ "$(q "$D" "$B" -c "select count(*) from pg_tables where schemaname = 'public'")" != 0 ]; then
+    # already copied: only bring the permissions up to date (they may have failed before a role existed)
+    # shellcheck disable=SC2086
+    docker exec -e PGPASSWORD="$(val "$LD" POSTGRES_PASSWORD)" "$LB" pg_dump -h 127.0.0.1 -U supabase_admin -d postgres --schema-only $EXCL < /dev/null 2>/dev/null | grep -E '^(GRANT|REVOKE|ALTER DEFAULT PRIVILEGES) ' > "$T/g.sql" || true
+    q "$D" "$B" < "$T/g.sql" > "$T/g.log" 2>&1 || true
+    echo "$n staging: structure already copied; permissions brought up to date ($(grep -c ERROR "$T/g.log" || true) lines not accepted). To start again:  robotik-staging reset"; return 0; fi
   # shellcheck disable=SC2086
   docker exec -e PGPASSWORD="$(val "$LD" POSTGRES_PASSWORD)" "$LB" pg_dump -h 127.0.0.1 -U supabase_admin -d postgres --schema-only $EXCL > "$T/s.sql" < /dev/null || fail "$n: the live structure could not be read. Nothing was changed."
   grep -Eq '^COPY .* FROM stdin|^INSERT INTO ' "$T/s.sql" && fail "$n: unexpected records in the structure. Nothing was changed."
@@ -344,12 +353,13 @@ check_dns() {
 
 tests() {
   say "Testing staging"
-  t() { printf '%-40s %s\n' "$1" "$(code "$2")"; }
+  t() { l=$1; shift; printf '%-40s %s\n' "$l" "$(code "$@")"; }
   for _ in 1 2 3 4 5 6; do [ "$(code "https://$APPS_HOST/fleet/")" = 200 ] && break; sleep 10; done
   t "Staging workshop app (200):"          "https://$APPS_HOST/"
   t "Staging WakaFleet (200):"             "https://$APPS_HOST/fleet/"
   t "Staging AikiBridge (200):"            "https://$APPS_HOST/partner/"
   t "Staging AikiBridge SME (200):"        "https://$APPS_HOST/sme/"
+  for _ in 1 2 3 4 5 6; do [ "$(code "https://$MG_HOST/")" = 200 ] && break; sleep 10; done
   t "Staging MotaMi (200):"                "https://$MG_HOST/"
   t "Staging hidden folders (404):"        "https://$APPS_HOST/deploy/server/robotik-staging.sh"
   for n in hq fleet motami; do t "Staging $n database (200):" "https://$(host "$n")/auth/v1/health" -H "apikey: $(val "$(sdir "$n")" ANON_KEY)"; done
