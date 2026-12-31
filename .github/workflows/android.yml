@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', '.github/workflows/android.yml', 'tests/android/**', '.well-known/**', '*/manifest.webmanifest']
 permissions:
   contents: write
 jobs:
@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: SIMLAB Android check (IDs, target API, versions, links file, web manifests, icons)
+        run: |
+          git clone -q --depth 1 https://github.com/robotikfix/mygarage.git ../mygarage
+          python3 tests/android/validate.py --mygarage ../mygarage
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - name: Android SDK (preinstalled on the runner)
@@ -22,10 +26,15 @@ jobs:
           set -e
           mkdir -p out
           for a in motami wakafleet aikibridge aikipro aikibridgesme wakafleetglobal coolkampe; do
-            (cd android/$a && ./gradlew --no-daemon -q bundleRelease)
+            (cd android/$a && ./gradlew --no-daemon -q bundleRelease assembleRelease)
             cp android/$a/app/build/outputs/bundle/release/app-release.aab out/$a-unsigned.aab
+            cp android/$a/app/build/outputs/apk/release/app-release-unsigned.apk out/$a-unsigned.apk
           done
-          ls -la out
+          # the official APK signing tool, so test APKs can be signed off GitHub with the Robotik key
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          cp tests/android/REPORT.md out/SIMLAB-android-report.md
+          mkdir -p out/tools && cp "$BT/lib/apksigner.jar" out/tools/ && basename "$BT" > out/tools/BUILD_TOOLS_VERSION.txt
+          ls -la out out/tools
       - name: Put the bundles on the android-builds branch
         run: |
           set -e

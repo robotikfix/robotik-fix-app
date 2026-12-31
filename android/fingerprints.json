@@ -1,0 +1,6 @@
+{
+  "note": "SHA-256 of every key that signs the Robotik Android apps. Add Google's app signing key from Play Console (Test and release > App integrity) here AND in both assetlinks.json files.",
+  "sha256": [
+    "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
+  ]
+}

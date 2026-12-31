@@ -62,9 +62,9 @@ var T = [
    motami:['Act now. Do not wait to be sure.', 'From another phone or computer, change your email password and your MotaMi cloud password.', 'If the lost phone had no PIN on MotaMi, treat the papers on it as seen by someone else.', 'Press “Report it now” below and tell us what was lost and when.'],
    link:['Cyber liability and security', 'cyber.html']}, 'P1', 'hacked stolen phone breach leak lost security',
    ['Phone loss, person steal login, or details leak', ['Do am now, no wait.', 'Use another phone change your password.', 'Press “Report am now”. Tell us wetin loss, when, and who get the details.', 'No delete anything.']]],
- ['delete', '*', 'See, correct or delete my information', {
-   def:['If a company or garage uses this app and holds your details, ask them first. They decide.', 'For what Robotik Fix holds, press the button below and say: see, correct or delete.', 'It is free and we answer within 30 days.', 'To erase what is on this phone, save a backup first.'],
-   link:['Privacy policy', 'privacy.html']}, 'P4', 'privacy delete account data rights copy']
+ ['delete', '*', 'Delete my account, or see or correct my information', {
+   def:['To delete your account, open “Delete my account or my information” below and follow the steps. You do not need to reinstall anything.', 'If a company or garage uses this app and holds your details, ask them first. They decide.', 'For what Robotik Fix holds, press the button below and say: see, correct or delete.', 'It is free and we answer within 30 days.', 'To erase what is on this phone, save a backup first.'],
+   link:['Delete my account or my information', 'delete-account.html']}, 'P4', 'privacy delete account data rights copy close remove']
 ];
 /* Robotik staff only (workshop app): how to run the support desk */
 var STAFF = [

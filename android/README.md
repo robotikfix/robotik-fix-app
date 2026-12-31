@@ -19,3 +19,8 @@ the web app itself is not copied into it, so web updates reach Android users wit
   Play Console account exists, add Google's **app signing key** SHA-256 (Play Console > Test and release > App
   integrity) to each file next to the upload key, or the apps show a browser bar.
 - New release: raise `versionCode` and `versionName` in `app/build.gradle` and `twa-manifest.json`.
+- CI also builds an unsigned test APK per app and copies Google's `apksigner.jar` to the `android-builds` branch, so the
+  APKs can be signed off GitHub with the Robotik key. A test APK is for sideloading on test phones only: uninstall it
+  before installing the same app from Google Play (Play signs with Google's key).
+- `tests/android/validate.py` (SIMLAB Android check) runs first in CI and fails the build on a wrong ID, target API,
+  version or links file. Its report is `SIMLAB-android-report.md` on the `android-builds` branch.
