@@ -1,0 +1,42 @@
+{
+  "packageId": "com.robotikfix.fleetglobal",
+  "host": "app.robotikfix.com",
+  "name": "WakaFleet Global by Robotik",
+  "launcherName": "WakaFleet Global",
+  "display": "standalone",
+  "themeColor": "#1F3864",
+  "themeColorDark": "#1F3864",
+  "navigationColor": "#1F3864",
+  "navigationColorDark": "#1F3864",
+  "navigationDividerColor": "#1F3864",
+  "navigationDividerColorDark": "#1F3864",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": false,
+  "startUrl": "/fleet-global/index.html",
+  "iconUrl": "http://localhost:8123/wakafleetglobal/icon.png",
+  "maskableIconUrl": "http://localhost:8123/wakafleetglobal/maskable.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./robotik-upload.keystore",
+    "alias": "robotik-upload"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://app.robotikfix.com/fleet-global/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "displayOverride": []
+}

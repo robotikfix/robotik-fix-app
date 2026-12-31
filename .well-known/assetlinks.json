@@ -22,5 +22,53 @@
         "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
       ]
     }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.robotikfix.garage",
+      "sha256_cert_fingerprints": [
+        "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.robotikfix.sme",
+      "sha256_cert_fingerprints": [
+        "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.robotikfix.fleetglobal",
+      "sha256_cert_fingerprints": [
+        "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.robotikfix.ac",
+      "sha256_cert_fingerprints": [
+        "AB:10:E9:2E:FF:00:1C:E3:4D:EC:E6:BE:F1:8A:ED:FD:C0:51:2F:F5:ED:D8:F1:FD:29:09:2C:A3:4E:68:97:79"
+      ]
+    }
   }
 ]

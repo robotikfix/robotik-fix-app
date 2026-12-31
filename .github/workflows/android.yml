@@ -21,7 +21,7 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          for a in motami wakafleet aikibridge; do
+          for a in motami wakafleet aikibridge aikipro aikibridgesme wakafleetglobal coolkampe; do
             (cd android/$a && ./gradlew --no-daemon -q bundleRelease)
             cp android/$a/app/build/outputs/bundle/release/app-release.aab out/$a-unsigned.aab
           done

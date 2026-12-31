@@ -1,0 +1,42 @@
+{
+  "packageId": "com.robotikfix.ac",
+  "host": "app.robotikfix.com",
+  "name": "CoolKampe by Robotik",
+  "launcherName": "CoolKampe",
+  "display": "standalone",
+  "themeColor": "#1F6FE0",
+  "themeColorDark": "#1F6FE0",
+  "navigationColor": "#1F6FE0",
+  "navigationColorDark": "#1F6FE0",
+  "navigationDividerColor": "#1F6FE0",
+  "navigationDividerColorDark": "#1F6FE0",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": false,
+  "startUrl": "/ac/",
+  "iconUrl": "http://localhost:8123/coolkampe/icon.png",
+  "maskableIconUrl": "http://localhost:8123/coolkampe/maskable.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./robotik-upload.keystore",
+    "alias": "robotik-upload"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://app.robotikfix.com/ac/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "displayOverride": []
+}
