@@ -1,0 +1,35 @@
+name: Android bundles
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - name: Build unsigned bundles
+        run: |
+          set -e
+          mkdir -p out
+          for a in motami wakafleet aikibridge; do
+            (cd android/$a && ./gradlew --no-daemon -q bundleRelease)
+            cp android/$a/app/build/outputs/bundle/release/app-release.aab out/$a-unsigned.aab
+          done
+          ls -la out
+      - name: Put the bundles on the android-builds branch
+        run: |
+          set -e
+          cd out
+          git init -q
+          git checkout -q -b android-builds
+          echo "Built from ${GITHUB_SHA} at $(date -u +%FT%TZ)" > BUILD.txt
+          git add -A
+          git -c user.name="Robotik bot" -c user.email="robotik-bot@users.noreply.github.com" commit -qm "Unsigned Android bundles from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" android-builds

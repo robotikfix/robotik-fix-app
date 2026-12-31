@@ -1,0 +1,42 @@
+{
+  "packageId": "com.robotikfix.mygarage",
+  "host": "mygarage.robotikfix.com",
+  "name": "MotaMi by Robotik",
+  "launcherName": "MotaMi",
+  "display": "standalone",
+  "themeColor": "#2A2F8F",
+  "themeColorDark": "#2A2F8F",
+  "navigationColor": "#2A2F8F",
+  "navigationColorDark": "#2A2F8F",
+  "navigationDividerColor": "#2A2F8F",
+  "navigationDividerColorDark": "#2A2F8F",
+  "backgroundColor": "#F2F5F9",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "http://localhost:8123/motami/icon.png",
+  "maskableIconUrl": "http://localhost:8123/motami/maskable.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./robotik-upload.keystore",
+    "alias": "robotik-upload"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://mygarage.robotikfix.com/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "displayOverride": []
+}
