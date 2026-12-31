@@ -25,7 +25,7 @@ const fs = require('fs');
     });
     await step(ed + ': opens with no internet', async () => {
       await ctx.setOffline(true); await p.reload(); await p.waitForTimeout(1200);
-      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== '11.19.2') throw new Error(t + ' ' + v);
+      const t = await p.title(); const v = await p.evaluate(() => window.RF && RF.version); if(!t || v !== '11.19.3') throw new Error(t + ' ' + v);
       await ctx.setOffline(false);
     });
     await step(ed + ': a new release replaces the old cache', async () => {

@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.19.2';
+const RF_VERSION = '11.19.3';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -126,6 +126,35 @@ function emit(kinds){ clearTimeout(emitTimer); emitTimer = setTimeout(() => list
    picture to fill its box. Before a PDF is made, every picture that should "fit inside" its box is given padding so
    its inner box has the picture's real proportions, centred in the same space; the page layout does not move.
    Returns a function that puts the original styles back. */
+/* PDF images: html2canvas can only paint pictures it is allowed to read. Photos kept in the cloud (another address)
+   show on screen but can come out blank in the PDF, for example when the phone reuses a copy saved without the
+   permission header. Before a PDF is made, each such picture is fetched fresh and put in the page as data; if the
+   public link is refused, the signed-in user's own storage access is used. Everything goes back afterwards. */
+window.rfInlineImages = async function(root){
+  const imgs = [...(root || document).querySelectorAll('img')], undo = [];
+  const toData = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
+  await Promise.all(imgs.map(async img => {
+    const src = img.getAttribute('src') || ''; if(!src || /^(data|blob):/i.test(src)) return;
+    let u; try{ u = new URL(src, location.href); }catch(e){ return; }
+    if(u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
+    const tries = [() => fetch(u.href, {mode:'cors', cache:'reload', credentials:'omit'})];
+    const m = u.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^?]+)$/);
+    try{ if(m && typeof Cloud !== 'undefined' && Cloud.cfg && Cloud.cfg.url && u.origin === new URL(Cloud.cfg.url).origin && Cloud.token)
+      tries.push(async () => fetch(Cloud.cfg.url + '/storage/v1/object/authenticated/' + m[1], {cache:'no-store', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token()}})); }catch(e){}
+    for(const t of tries){
+      try{
+        const r = await t(); if(!r.ok) continue;
+        const b = await r.blob(); if(!/^image\//i.test(b.type) && !/\.(png|jpe?g|webp|gif)$/i.test(u.pathname)) continue;
+        const du = await toData(b), old = img.getAttribute('src'), oc = img.getAttribute('crossorigin');
+        img.removeAttribute('crossorigin'); img.setAttribute('src', du);
+        try{ if(img.decode) await img.decode(); }catch(e){}
+        undo.push(() => { img.setAttribute('src', old); if(oc != null) img.setAttribute('crossorigin', oc); });
+        return;
+      }catch(e){}
+    }
+  }));
+  return () => undo.forEach(f => { try{ f(); }catch(e){} });
+};
 window.rfFitImages = async function(root){
   const imgs = [...(root || document).querySelectorAll('img')], undo = [];
   await Promise.all(imgs.map(i => (i.complete && i.naturalWidth) ? null : new Promise(ok => { i.addEventListener('load', ok, {once:true}); i.addEventListener('error', ok, {once:true}); setTimeout(ok, 5000); })));
@@ -2051,6 +2080,7 @@ async function shareQuick(doc){
   const filename = String(doc.docNo).replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf';
   try{
     await Promise.all([...holder.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : null));
+    await window.rfInlineImages(holder);
     await window.rfFitImages(holder);
     const y = window.scrollY; window.scrollTo(0, 0);
     let blob;
@@ -5875,6 +5905,7 @@ async function shareHtmlPdf(inner, filename, text, onNoTool){
   document.body.appendChild(holder);
   try{
     await Promise.all([...holder.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : null));
+    await window.rfInlineImages(holder);
     await window.rfFitImages(holder);
     const y = window.scrollY; window.scrollTo(0, 0);
     let blob;
