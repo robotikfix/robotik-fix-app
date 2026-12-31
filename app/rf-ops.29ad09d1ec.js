@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.19.3';
+const RF_VERSION = '11.19.4';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -137,7 +137,8 @@ window.rfInlineImages = async function(root){
     const src = img.getAttribute('src') || ''; if(!src || /^(data|blob):/i.test(src)) return;
     let u; try{ u = new URL(src, location.href); }catch(e){ return; }
     if(u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
-    const tries = [() => fetch(u.href, {mode:'cors', cache:'reload', credentials:'omit'})];
+    const bust = u.href + (u.search ? '&' : '?') + 'rfpdf=' + Date.now().toString(36);
+    const tries = [() => fetch(u.href, {mode:'cors', cache:'reload', credentials:'omit'}), () => fetch(bust, {mode:'cors', cache:'no-store', credentials:'omit'})];
     const m = u.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^?]+)$/);
     try{ if(m && typeof Cloud !== 'undefined' && Cloud.cfg && Cloud.cfg.url && u.origin === new URL(Cloud.cfg.url).origin && Cloud.token)
       tries.push(async () => fetch(Cloud.cfg.url + '/storage/v1/object/authenticated/' + m[1], {cache:'no-store', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token()}})); }catch(e){}
@@ -7067,7 +7068,7 @@ function saleHtml(s){
     try{ if(curCode(N(s.companyIdx)) === 'NGN' && typeof nairaWords === 'function') h += `<div class="sl-notes" style="text-align:right;font-style:italic">${esc(nairaWords(t.grand))}</div>`; }catch(e){}
   }
   const ph = s.type === 'QUOTATION' ? (s.photos || []).filter(p => p && p.src) : [];
-  if(ph.length) h += `<div class="sl-sec">PRODUCT PHOTOS</div><div class="sl-ph">${ph.map((p, k) => `<figure><img src="${esc(p.src)}" alt="" crossorigin="anonymous"><figcaption>${esc(p.cap || 'Photo ' + (k + 1))}</figcaption></figure>`).join('')}</div>`;
+  if(ph.length) h += `<div class="sl-sec">PRODUCT PHOTOS</div><div class="sl-ph">${ph.map((p, k) => `<figure><img src="${esc(p.src)}" alt=""><figcaption>${esc(p.cap || 'Photo ' + (k + 1))}</figcaption></figure>`).join('')}</div>`;
   const terms = dn ? [] : [[s.type === 'QUOTATION' && due ? 'Validity' : '', due ? N(s.validDays) + ' days (until ' + fmtDate(due) + ')' : ''], ['Delivery', s.delivery], ['Warranty', s.warranty], ['Payment terms', s.payTerms]].filter(x => x[0] && x[1]);
   if(terms.length || s.notes || (!dn && co.bankAcctNo)){
     h += `<div class="sl-sec">${dn ? 'NOTES' : 'TERMS & PAYMENT'}</div><div class="sl-terms">${terms.map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(v)}</div>`).join('')}
