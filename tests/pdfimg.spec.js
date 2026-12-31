@@ -35,6 +35,6 @@ const { chromium } = require('playwright'); const { spawn } = require('child_pro
     if(!(r.withFix > r.without + 5000)) errors.push('PDF does not carry the photos');
     await browser.close();
   }finally{ stub.kill(); }
-  if(errors.length){ console.log('FAIL\n' + errors.join('\n')); process.exit(1); }
-  console.log('PASS pdfimg');
+  if(errors.length){ console.log('ERRORS: ' + errors.join(' | ')); process.exit(1); }
+  console.log('NO ERRORS');
 })();
