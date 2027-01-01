@@ -355,5 +355,22 @@
         "band": "START 2027 ON RECORD"
       }
     ]
+  },
+  {
+    "date": "2027-01-01",
+    "posts": [
+      {
+        "id": "2027-01-01-a-repairreplace",
+        "band": "FIX IT OR REPLACE IT?"
+      },
+      {
+        "id": "2027-01-01-b-timeclock",
+        "band": "CLOCK IN, CLOCK OUT"
+      },
+      {
+        "id": "2027-01-01-c-story",
+        "band": "NEW YEAR, FULL CONTROL"
+      }
+    ]
   }
 ]
