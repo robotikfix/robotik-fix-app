@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.19.4';
+const RF_VERSION = '11.20.0';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -15122,6 +15122,8 @@ const hrR2 = v => Math.round(N(v) * 100) / 100;
 function payLine(p, ym, x){
   const c = hrCfg(), h = p.hr, wd = monthDays(ym).filter(d => isWorkDay(d, c.workDays)), x0 = x || {};
   let absent = 0, present = 0; wd.forEach(d => { const m = attMark(p.key, d), l = m === 'L' ? leaveOn(p.key, d) : null; if(m === 'A' || (l && l.type === 'unpaid')) absent++; else if(m === 'H') { absent += 0.5; present += 0.5; } else if(m === 'P' || m === 'L') present++; });
+  // daily rate: a rest day (Sunday, or Saturday too in a five-day week) counts when the person is marked as having worked it; leave on a rest day does not
+  if(h.basis === 'daily') monthDays(ym).filter(d => !isWorkDay(d, c.workDays)).forEach(d => { const m = attMark(p.key, d); if(m === 'P') present++; else if(m === 'H') present += 0.5; });
   const daily = h.basis === 'daily', monthly = hrMonthly(h);
   const base = daily ? N(h.dayRate) * (x0.days != null ? N(x0.days) : present) : monthly, absDed = daily ? 0 : hrR2(wd.length ? monthly / wd.length * absent : 0);
   const gross = hrR2(base - absDed + N(x0.overtime) + N(x0.bonus));
@@ -15171,7 +15173,7 @@ function hrPeopleHtml(){
 let hrAttDay = null;
 function hrAttHtml(){
   const d = hrAttDay || today(), P = hrPeople(), wd = isWorkDay(d, hrCfg().workDays);
-  return `<div class="rf-tools"><button class="rf-btn grey sm" id="hrAttPrev">◀</button><input type="date" id="hrAttD" value="${esc(d)}"><button class="rf-btn grey sm" id="hrAttNext">▶</button>${wd ? '<button class="rf-btn sm" id="hrAttAll">Mark everyone present</button>' : '<span class="rf-note">Rest day</span>'}</div>
+  return `<div class="rf-tools"><button class="rf-btn grey sm" id="hrAttPrev">◀</button><input type="date" id="hrAttD" value="${esc(d)}"><button class="rf-btn grey sm" id="hrAttNext">▶</button>${wd ? '<button class="rf-btn sm" id="hrAttAll">Mark everyone present</button>' : '<span class="rf-note">Rest day. Mark only the people who worked: daily-rate staff are paid for it, monthly pay does not change.</span>'}</div>
     ${P.map(p => { const m = attMark(p.key, d); return `<div class="rf-row"><div class="t"><span>${esc(p.name)}</span><span class="rf-badge ${(ATT[m] || [])[1] || ''}">${esc((ATT[m] || ['—'])[0])}</span></div>
       <div class="rf-seg">${Object.entries(ATT).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" data-att="${esc(p.key)}" data-m="${k}">${k === 'L' ? 'Leave' : l.split(' ')[0]}</button>`).join('')}</div></div>`; }).join('') || '<p class="rf-note">Nobody yet.</p>'}
     <p class="rf-note">Drivers who started a duty that day show as present. Approved leave shows as leave. Absent and unpaid-leave days reduce monthly pay.</p>`;
@@ -18444,5 +18446,118 @@ Object.assign(window.RF = window.RF || {}, {parseTyre, parseVin, tyreReader, eye
 
 if(AUTO_CODE) window.addEventListener('online', async () => { if(!partnerCode() && askState()){ const x = await askCode(); if(x.ok){ toast('✅ Your code is ' + partnerCode() + '.'); if(FLEET) trialBanner(); else if(curTab === 'home') renderHome(); } } });
 Object.assign(window.RF = window.RF || {}, {askCode, codeWaiting, checkApproved});
+
+/* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
+/* ===================== FLEET MANAGER v11.20: LIVE MAP, TRIP REPLAY AND ZONES (geofences) =====================
+   Licensed feature "tracking_map". Needs Full tracking (positions). Reads only what the tracker service already stores:
+   the last position in each day's ftrack record and the day's trail (fc_track_trail). No database change.
+   Zones are kept in the business settings (geo.zones): circles with a name, a kind and the alerts wanted.
+   Alerts are worked out in the app from the last position, so they show when a manager opens the app. */
+const GEO_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', GEO_LIVE_MIN = 10, GEO_MARGIN = 30, GEO_MAX = 100;
+const ZONE_KINDS = [['yard', 'Our yard / office'], ['site', 'Client site'], ['station', 'Filling station'], ['workshop', 'Workshop'], ['nogo', 'No-go area']];
+const ZONE_COL = {yard:'#15803d', site:'#1d4ed8', station:'#b45309', workshop:'#6d28d9', nogo:'#b91c1c'};
+const geoS = {map:null, L:null, layers:null, el:null, pick:false, fitted:false, last:{}, moving:{}, seg:'', timer:null};
+function geoCfg(){ const g = (Store.setting() || {}).geo || {}; return {zones:Array.isArray(g.zones) ? g.zones : [], after:!!g.after, from:g.from || '06:00', to:g.to || '20:00'}; }
+function geoSave(x){ return Store.saveSetting({geo:Object.assign(geoCfg(), x)}); }
+function geoHas(){ return trkOn() && typeof rfHas === 'function' && rfHas('tracking_map'); }
+function geoDist(a, b){ const r = Math.PI / 180, dy = (b.lat - a.lat) * r, dx = (b.lon - a.lon) * r, h = Math.sin(dy / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dx / 2) ** 2; return 12742000 * Math.asin(Math.min(1, Math.sqrt(h))); }
+function geoOk(lat, lon){ return lat !== '' && lon !== '' && lat != null && lon != null && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(Number(lat) === 0 && Number(lon) === 0); }
+function geoIn(z, p){ return geoDist({lat:+z.lat, lon:+z.lon}, p) <= N(z.radius); }
+// where each tracked vehicle was last seen
+function geoPos(){ return trkSeen(today()).map(t => { const l = Store.list('ftrack').filter(x => x.vehicleId === t.id && geoOk(x.lastLat, x.lastLon)).sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')))[0];
+  if(!l) return {t, none:true}; const p = {lat:+l.lastLat, lon:+l.lastLon}, min = (Date.now() - new Date(l.lastAt).getTime()) / 60000;
+  return {t, p, at:l.lastAt, min, state:min <= GEO_LIVE_MIN ? 'live' : min < 1440 ? 'old' : 'lost', zones:geoCfg().zones.filter(z => geoIn(z, p))}; }); }
+// enter / leave list for a trail. Leaving needs 30 m beyond the edge, so a parked vehicle whose signal wanders is not "in and out".
+function geoEvents(pts, zones){ const out = [], inside = {};
+  (pts || []).filter(p => geoOk(p.lat, p.lon)).forEach((p, i) => zones.forEach(z => { const d = geoDist({lat:+z.lat, lon:+z.lon}, {lat:+p.lat, lon:+p.lon}), was = !!inside[z.id], now = was ? d <= N(z.radius) + GEO_MARGIN : d <= N(z.radius);
+    if(now !== was){ inside[z.id] = now; out.push({at:p.at, zone:z, type:now ? (i ? 'enter' : 'start') : 'leave'}); } }));
+  return out; }
+function geoAfterHours(d){ const c = geoCfg(); if(!c.after || c.from === c.to) return false; const t = (d || new Date()).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:trkCfg().tz || 'Africa/Lagos'}); return c.from < c.to ? (t < c.from || t >= c.to) : (t >= c.to && t < c.from); }
+function geoAlerts(){ const out = [], zs = geoCfg().zones, yards = zs.filter(z => z.kind === 'yard'); if(!geoHas() || !trkFull()) return out;
+  geoPos().filter(x => x.p && x.min < 120).forEach(x => {
+    x.zones.filter(z => z.kind === 'nogo').forEach(z => out.push({sev:3, icon:'🚫', text:`${fvShort(x.t)} is inside the no-go area “${z.name}” (${trkAgo(x.at)})`, act:['trk', '']}));
+    if(yards.length && geoAfterHours(new Date(x.at)) && geoAfterHours() && !x.zones.some(z => z.kind === 'yard')) out.push({sev:2, icon:'🌙', text:`${fvShort(x.t)} is outside the yard after hours (${trkAgo(x.at)})`, act:['trk', '']}); });
+  return out; }
+function geoLoad(){ if(geoS.L) return Promise.resolve(geoS.L); if(geoS.p) return geoS.p;
+  return geoS.p = new Promise((ok, no) => { const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = '../app/leaflet/leaflet.css'; document.head.appendChild(c);
+    const s = document.createElement('script'); s.src = '../app/leaflet/leaflet.js'; s.onload = () => { geoS.L = window.L; ok(window.L); }; s.onerror = () => { geoS.p = null; s.remove(); no(new Error('The map needs the internet the first time.')); }; document.head.appendChild(s); }); }
+function geoMap(el, opts){ const L = geoS.L, m = L.map(el, Object.assign({center:[6.45, 3.47], zoom:11, zoomAnimation:false, markerZoomAnimation:false}, opts || {}));
+  // the map service refuses requests that do not say which site they come from; only the site address is sent, never the page
+  L.tileLayer(GEO_TILES, {maxZoom:19, referrerPolicy:'strict-origin-when-cross-origin', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(m); return m; }
+function geoZoneLayer(z){ return geoS.L.circle([+z.lat, +z.lon], {radius:N(z.radius), color:ZONE_COL[z.kind] || '#334155', weight:2, fillOpacity:.12}).bindTooltip(esc(z.name)); }
+const GEO_ST = {live:['#15803d', 'Live'], old:['#b45309', 'Last seen'], lost:['#b91c1c', 'No signal']};
+function geoDraw(){ const L = geoS.L, m = geoS.map; if(!m) return; geoS.layers.clearLayers(); const P = geoPos().filter(x => x.p), b = [];
+  geoCfg().zones.forEach(z => { geoZoneLayer(z).addTo(geoS.layers); b.push([+z.lat, +z.lon]); });
+  P.forEach(x => { const o = geoS.last[x.t.id]; if(o && o.at !== x.at) geoS.moving[x.t.id] = geoDist(o.p, x.p) > 50; geoS.last[x.t.id] = {p:x.p, at:x.at};
+    b.push([x.p.lat, x.p.lon]);
+    L.marker([x.p.lat, x.p.lon], {title:fvShort(x.t), icon:L.divIcon({className:'', iconSize:null, iconAnchor:[8, 8], html:`<div style="display:flex;align-items:center;gap:4px;white-space:nowrap"><span style="width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:3px solid #fff;background:${GEO_ST[x.state][0]};box-shadow:0 0 3px #000"></span><b style="background:#fff;color:#111;border-radius:4px;padding:1px 5px;font-size:11px;box-shadow:0 0 2px #000">${esc(x.t.plate || x.t.fleetNo || '')}</b></div>`})})
+      .addTo(geoS.layers).on('click', () => geoCard(x.t.id)); });
+  if(!geoS.fitted && b.length){ geoS.fitted = true; m.fitBounds(b, {padding:[40, 40], maxZoom:15}); } }
+function geoCard(id){ const x = geoPos().find(y => y.t.id === id), c = $('geoCard'); if(!x || !x.p || !c) return; const mv = geoS.moving[id] && x.state === 'live';
+  geoS.sel = id; c.innerHTML = `<div class="rf-row"><div class="t"><span>${esc(fvShort(x.t))}</span><span class="rf-badge ${x.state === 'live' ? 'green' : x.state === 'old' ? 'amber' : 'red'}">${mv ? 'Moving' : GEO_ST[x.state][1]} · ${esc(trkAgo(x.at))}</span></div><div class="m">${x.zones.length ? 'In ' + x.zones.map(z => esc(z.name)).join(', ') : 'Not in any zone'}</div>
+    <div class="rf-tools"><button class="rf-btn sm" id="geoRep">▶ Replay a day</button><a class="rf-btn grey sm" target="_blank" rel="noopener" href="${esc(trkMap(x.p.lat, x.p.lon))}">Open in full map</a></div></div>`;
+  $('geoRep').onclick = () => geoReplay(id, localDay(x.at) || today()); }
+async function geoRenderMap(v, bar){
+  const head = `<div class="card"><h2 class="red">📡 GPS TRACKING</h2>${bar}`;
+  const P = geoPos(), on = P.filter(x => x.p), miss = P.filter(x => x.none);
+  let host = $('geoMapBox');
+  if(!host || !geoS.map){ if(geoS.map){ geoS.map.remove(); geoS.map = null; }
+    v.innerHTML = head + `<div id="geoKpi"></div><div id="geoMapBox" role="region" aria-label="Live map of vehicles" style="height:min(60vh,460px);border-radius:10px;overflow:hidden;background:#e5e7eb;position:relative;z-index:0"></div><div id="geoCard" aria-live="polite"></div><div id="geoList"></div></div>`;
+    try{ await geoLoad(); }catch(e){ if($('geoMapBox')) $('geoMapBox').innerHTML = '<p class="rf-note" style="padding:16px">' + esc(e.message) + '</p>'; return; }
+    host = $('geoMapBox'); if(!host || trkSeg !== 'map' || geoS.map) return;
+    geoS.map = geoMap(host); geoS.layers = geoS.L.layerGroup().addTo(geoS.map); geoS.fitted = false; }
+  geoDraw(); if(geoS.sel) geoCard(geoS.sel);
+  $('geoKpi').innerHTML = fleetKpis([['Live now', on.filter(x => x.state === 'live').length], ['Last seen in 24 h', on.filter(x => x.state === 'old').length], ['No signal 24 h', on.filter(x => x.state === 'lost').length + miss.length], ['Zones', geoCfg().zones.length]]);
+  $('geoList').innerHTML = on.map(x => `<button class="rf-btn grey sm" style="margin:3px" data-geo="${esc(x.t.id)}">${esc(fvShort(x.t))} · ${esc(trkAgo(x.at))}</button>`).join('') + (on.length ? '' : '<p class="rf-note">No positions yet. Fit a tracker, add it under Trackers, and the vehicle appears here at its first signal.</p>') + (miss.length ? `<p class="rf-note">No position yet: ${miss.map(x => esc(fvShort(x.t))).join(', ')}</p>` : '');
+  bind(v, '[data-geo]', 'click', el => { const x = geoPos().find(y => y.t.id === el.dataset.geo); if(x && x.p){ geoS.map.setView([x.p.lat, x.p.lon], 16); geoCard(x.t.id); } });
+}
+function geoZoneForm(z, at){ if(!can('admin')) return toast('Only a fleet admin can change zones.', true); const c = geoCfg(); z = z || null; if(!z && c.zones.length >= GEO_MAX) return toast('You can have up to ' + GEO_MAX + ' zones.', true);
+  formModal(z ? 'Edit zone' : 'New zone', [{k:'name', label:'Zone name', req:true, ph:'e.g. Ikate yard'}, {k:'kind', label:'Kind of place', type:'select', opts:ZONE_KINDS}, {k:'radius', label:'Size: metres from the centre to the edge', type:'number'}, {k:'lat', label:'Latitude', half:true, ph:'6.4378'}, {k:'lon', label:'Longitude', half:true, ph:'3.4833'}],
+    z || Object.assign({kind:'yard', radius:150}, at || {}), v => { const name = String(v.name || '').trim().slice(0, 60), lat = parseFloat(v.lat), lon = parseFloat(v.lon), radius = Math.round(N(v.radius));
+      if(!name) throw new Error('Give the zone a name.'); if(!geoOk(lat, lon)) throw new Error('Tap the place on the map, or type a correct latitude and longitude.'); if(radius < 50 || radius > 20000) throw new Error('The size must be from 50 to 20,000 metres. GPS is not exact enough for less.');
+      const n = {id:z ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, kind:ZONE_KINDS.some(k => k[0] === v.kind) ? v.kind : 'site', lat:+lat.toFixed(6), lon:+lon.toFixed(6), radius}, L = geoCfg().zones;
+      geoSave({zones:z ? L.map(q => q.id === z.id ? n : q) : L.concat([n])}); toast('Zone saved.'); renderView(curTab); },
+    z ? {label:'Delete', fn:async () => { if(!(await askConfirm('Delete the zone ' + z.name + '?'))) return false; geoSave({zones:geoCfg().zones.filter(q => q.id !== z.id)}); renderView(curTab); }} : null); }
+async function geoRenderZones(v, bar){ const c = geoCfg(), adm = can('admin'); if(geoS.map){ geoS.map.remove(); geoS.map = null; }
+  v.innerHTML = `<div class="card"><h2 class="red">📡 GPS TRACKING</h2>${bar}<p class="rf-note">${adm ? 'Tap the map where the place is, then name it.' : 'Only a fleet admin can change zones.'}</p><div id="geoZoneMap" role="region" aria-label="Map of zones" style="height:min(50vh,380px);border-radius:10px;overflow:hidden;background:#e5e7eb;position:relative;z-index:0"></div>
+    ${adm ? '<div class="rf-tools"><button class="rf-btn green sm" id="geoAdd">＋ Add by coordinates</button></div>' : ''}
+    ${c.zones.map(z => `<div class="rf-row"${adm ? ` data-zone="${esc(z.id)}" role="button" tabindex="0" style="cursor:pointer"` : ''}><div class="t"><span><span style="color:${ZONE_COL[z.kind] || '#334155'}">●</span> ${esc(z.name)}</span><span class="rf-badge">${nf(z.radius)} m</span></div><div class="m">${esc((ZONE_KINDS.find(k => k[0] === z.kind) || ['', ''])[1])} · ${geoPos().filter(x => x.p && geoIn(z, x.p)).length} vehicle(s) last seen here</div></div>`).join('') || '<p class="rf-note">No zones yet. Start with your own yard.</p>'}
+    ${adm ? `<h3 class="fl-h3">After-hours alert</h3><label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="geoAf"${c.after ? ' checked' : ''} style="width:20px;height:20px"> Warn when a vehicle is outside the yard after hours</label><div class="grid2"><div class="field"><label for="geoFr">Work starts</label><input type="time" id="geoFr" value="${esc(c.from)}"></div><div class="field"><label for="geoTo">Work ends</label><input type="time" id="geoTo" value="${esc(c.to)}"></div></div><div class="rf-tools"><button class="rf-btn green sm" id="geoAfS">Save hours</button></div>` : ''}
+    <p class="rf-note">No-go and after-hours warnings show in the app's alerts when a manager opens it. They are not sent by WhatsApp or email yet.</p></div>`;
+  if(adm){ $('geoAdd').onclick = () => geoZoneForm(null, {}); $('geoAfS').onclick = () => { const on = $('geoAf').checked; if(on && !geoCfg().zones.some(z => z.kind === 'yard')) return toast('Add your yard as a zone first.', true); if(!$('geoFr').value || !$('geoTo').value) return toast('Enter both times.', true); geoSave({after:on, from:$('geoFr').value, to:$('geoTo').value}); toast(on ? 'After-hours alert is on.' : 'After-hours alert is off.'); };
+    const ed = el => geoZoneForm(geoCfg().zones.find(z => z.id === el.dataset.zone)); bind(v, '[data-zone]', 'click', ed); v.querySelectorAll('[data-zone]').forEach(el => el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); ed(el); } }); }
+  try{ await geoLoad(); }catch(e){ if($('geoZoneMap')) $('geoZoneMap').innerHTML = '<p class="rf-note" style="padding:16px">' + esc(e.message) + '</p>'; return; }
+  const el = $('geoZoneMap'); if(!el || trkSeg !== 'zones' || el._leaflet_id) return; const m = geoS.map = geoMap(el), b = c.zones.map(z => { geoZoneLayer(z).addTo(m); return [+z.lat, +z.lon]; });
+  geoPos().filter(x => x.p).forEach(x => { b.push([x.p.lat, x.p.lon]); geoS.L.circleMarker([x.p.lat, x.p.lon], {radius:6, color:'#111', weight:1, fillColor:'#fff', fillOpacity:1, interactive:false}).addTo(m); });
+  if(b.length) m.fitBounds(b, {padding:[40, 40], maxZoom:15}); if(adm) m.on('click', e => geoZoneForm(null, {lat:e.latlng.lat.toFixed(6), lon:e.latlng.lng.toFixed(6)})); }
+async function geoReplay(vid, day){ if(!fcOn()) return toast('Trips need the Fleet Cloud.', true); let pts;
+  try{ pts = (await Cloud.rest('POST', 'rpc/fc_track_trail', {p_vehicle:vid, p_day:day}) || []).filter(p => geoOk(p.lat, p.lon)).sort((a, b) => String(a.at).localeCompare(String(b.at))); await geoLoad(); }catch(e){ return toast('Could not load the trip: ' + (e.message || e), true); }
+  const hm = t => new Date(t).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:trkCfg().tz || 'Africa/Lagos'}), zs = geoCfg().zones, ev = geoEvents(pts, zs), L = geoS.L; let m = null, tm = null, i = 0;
+  const box = modal(`<h2 style="margin-top:0">▶ ${esc(fvShort(fv(vid)))}</h2><div class="field"><label for="geoDay">Day</label><input type="date" id="geoDay" value="${esc(day)}" max="${esc(today())}"></div>${pts.length ? `<div id="geoRepMap" role="region" aria-label="Trip on the map" style="height:min(45vh,340px);border-radius:10px;overflow:hidden;background:#e5e7eb;position:relative;z-index:0"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><button class="rf-btn sm" id="geoPlay" aria-label="Play or pause">▶</button><input type="range" id="geoSl" aria-label="Time of day" min="0" max="${pts.length - 1}" value="0" style="flex:1"><b id="geoNow" style="min-width:110px;font-size:12px"></b></div>` : '<p class="rf-note">No positions were kept for this day.</p>'}
+    <h3 class="fl-h3">Zones visited</h3>${ev.map(e => `<div class="m">${esc(hm(e.at))} · ${e.type === 'enter' ? 'Arrived at' : e.type === 'leave' ? 'Left' : 'Started in'} <b>${esc(e.zone.name)}</b></div>`).join('') || '<p class="rf-note">None.</p>'}<div class="rf-tools"><button class="rf-btn grey" id="geoX">Close</button></div>`);
+  const stop = () => { clearInterval(tm); tm = null; if($('geoPlay')) $('geoPlay').textContent = '▶'; }, end = () => { stop(); if(m){ m.remove(); m = null; } };
+  box.querySelector('#geoX').onclick = () => { end(); closeModal(); }; box.querySelector('#geoDay').onchange = e => { const d = e.target.value; if(d){ end(); geoReplay(vid, d); } }; if(!pts.length) return;
+  m = geoMap(box.querySelector('#geoRepMap')); zs.forEach(z => geoZoneLayer(z).addTo(m));
+  // a gap of 15 minutes or more is drawn as a break, not as a straight road the vehicle may never have used
+  const parts = [[]]; pts.forEach((p, k) => { if(k && (new Date(p.at) - new Date(pts[k - 1].at)) / 60000 >= 15) parts.push([]); parts[parts.length - 1].push([+p.lat, +p.lon]); });
+  const line = L.polyline(parts, {color:'#1d4ed8', weight:4}).addTo(m); m.fitBounds(line.getBounds(), {padding:[25, 25], maxZoom:16}); const dot = L.circleMarker([+pts[0].lat, +pts[0].lon], {radius:8, color:'#fff', weight:3, fillColor:'#b91c1c', fillOpacity:1}).addTo(m);
+  const go = k => { i = k; const p = pts[i]; dot.setLatLng([+p.lat, +p.lon]); box.querySelector('#geoSl').value = i; box.querySelector('#geoNow').textContent = hm(p.at) + ' · ' + nf(N(p.speed)) + ' km/h'; }; go(0);
+  box.querySelector('#geoSl').oninput = e => { stop(); go(+e.target.value); };
+  box.querySelector('#geoPlay').onclick = () => { if(tm) return stop(); if(i >= pts.length - 1) go(0); $('geoPlay').textContent = '⏸'; const step = Math.max(1, Math.round(pts.length / 300)); tm = setInterval(() => { if(!m || !$('geoRepMap') || !$('rfModal').classList.contains('on')) return end(); if(i >= pts.length - 1) return stop(); go(Math.min(pts.length - 1, i + step)); }, 120); }; }
+if(FLEET){
+  renderTracking = (orig => function(){
+    const v = $('view-ftracking'), mine = ['map', 'zones'].includes(trkSeg);
+    if(!v || !trkOn()) return orig.apply(this, arguments);
+    const c = trkCfg(), bar = seg('ftracking', [['today', 'Today'], ['map', '🗺 Live map'], ['zones', 'Zones'], ['trackers', 'Trackers']].concat(c.phones ? [['phones', 'Driver phones']] : []).concat([['about', 'About']]), trkSeg);
+    if(!mine){ if(geoS.map){ geoS.map.remove(); geoS.map = null; } const r = orig.apply(this, arguments), b = v.querySelector('.rf-seg'); if(b) b.outerHTML = bar;
+      if(trkSeg === 'about' && trkFull() && geoHas()) v.querySelector('.card').insertAdjacentHTML('beforeend', '<p class="rf-note">Map pictures come from OpenStreetMap. It sees the area you are looking at and your internet address, but no vehicle, driver or company details.</p>'); return r; }
+    if(!geoHas() || !trkFull()){ if(geoS.map){ geoS.map.remove(); geoS.map = null; }
+      v.innerHTML = `<div class="card"><h2 class="red">📡 GPS TRACKING</h2>${bar}<p class="rf-note">${!geoHas() ? 'The live map and zones are a paid add-on. Ask for it in Setup → Subscriptions & licences.' : 'The live map needs Full tracking. A fleet admin can choose it in Setup → GPS tracking.'}</p></div>`; return; }
+    return trkSeg === 'map' ? geoRenderMap(v, bar) : geoRenderZones(v, bar); })(renderTracking);
+  fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ if(can('admin') || can('cashier')) out.push(...geoAlerts()); }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+  setInterval(() => { if(curTab === 'ftracking' && trkSeg === 'map' && geoS.map && !document.hidden) renderTracking(); }, 30000);
+}
+Object.assign(window.RF = window.RF || {}, {geoCfg, geoSave, geoDist, geoEvents, geoAlerts, geoAfterHours, geoPos, geoReplay, geoZoneForm, fleetAlerts});
 
 })();
