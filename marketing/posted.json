@@ -372,5 +372,22 @@
         "band": "NEW YEAR, FULL CONTROL"
       }
     ]
+  },
+  {
+    "date": "2027-01-02",
+    "posts": [
+      {
+        "id": "2027-01-02-a-licences",
+        "band": "LICENCE ALERTS, EVERY DRIVER"
+      },
+      {
+        "id": "2027-01-02-b-fuellog",
+        "band": "EVERY FILL-UP ON RECORD"
+      },
+      {
+        "id": "2027-01-02-c-story",
+        "band": "WHAT DOES EACH VEHICLE COST?"
+      }
+    ]
   }
 ]
