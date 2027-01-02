@@ -31,7 +31,7 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
   });
   await step('minimum wage: no PAYE; daily rate paid on days present', async () => {
     await A.evaluate(id => RF.Store.put('hrfile', {id:'hr_worker_' + id, pk:'worker:' + id, hr:{basis:'daily', dayRate:5000, pension:false}}), W.b);
-    const days = await A.evaluate(([id, m]) => { const d = [m + '-02', m + '-03', m + '-04']; d.forEach(x => RF.hrSetAtt('worker:' + id, x, 'P')); return RF.payLine(RF.hrPerson('worker:' + id), m); }, [W.b, ym]);
+    const days = await A.evaluate(([id, m]) => { const d = []; for(let i = 1; d.length < 3; i++){ const x = m + '-' + String(i).padStart(2, '0'); if(new Date(x + 'T12:00').getDay() !== 0) d.push(x); } d.forEach(x => RF.hrSetAtt('worker:' + id, x, 'P')); return RF.payLine(RF.hrPerson('worker:' + id), m); }, [W.b, ym]);
     if(days.days !== 3 || days.gross !== 15000 || days.paye !== 0) throw new Error(JSON.stringify(days));
   });
   await step('absence reduces monthly pay; approved leave counts as present and reduces the balance', async () => {

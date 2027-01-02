@@ -1,3 +1,4 @@
+require('./fixed-date.js')('2026-12-16T09:00:00Z');
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome', args:['--no-sandbox']});

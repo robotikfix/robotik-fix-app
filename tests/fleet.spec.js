@@ -1,3 +1,4 @@
+require('./fixed-date.js')('2026-12-16T09:00:00Z');
 const { chromium } = require('playwright');
 const mock = require('./mock-supabase.js');
 const HQ = 'https://api-hq.robotikfix.com';
