@@ -34,6 +34,12 @@ const BASE = process.env.RF_BASE || 'http://localhost:8080';
     const days = await A.evaluate(([id, m]) => { const d = []; for(let i = 1; d.length < 3; i++){ const x = m + '-' + String(i).padStart(2, '0'); if(new Date(x + 'T12:00').getDay() !== 0) d.push(x); } d.forEach(x => RF.hrSetAtt('worker:' + id, x, 'P')); return RF.payLine(RF.hrPerson('worker:' + id), m); }, [W.b, ym]);
     if(days.days !== 3 || days.gross !== 15000 || days.paye !== 0) throw new Error(JSON.stringify(days));
   });
+  await step('daily rate: a Sunday worked is paid, a half Sunday is half, leave or no mark on a Sunday is not; monthly pay does not change', async () => {
+    const r = await A.evaluate(([b, a]) => { const sun = ['2027-01-03', '2027-01-10', '2027-01-17'], k = 'worker:' + b, ka = 'worker:' + a, m = '2027-01', L = () => RF.payLine(RF.hrPerson(k), m), mon = () => RF.payLine(RF.hrPerson(ka), m).gross, d0 = L().days, g0 = mon(), out = [];
+      RF.hrSetAtt(k, sun[0], 'P'); RF.hrSetAtt(ka, sun[0], 'P'); out.push(L().days - d0); RF.hrSetAtt(k, sun[1], 'H'); out.push(L().days - d0); RF.hrSetAtt(k, sun[2], 'L'); out.push(L().days - d0); RF.hrSetAtt(k, sun[2], 'A'); out.push(L().days - d0); out.push(L().gross === L().days * 5000, mon() === g0);
+      const typed = RF.payLine(RF.hrPerson(k), m, {days:4}).gross; sun.forEach(d => RF.hrSetAtt(k, d, '')); RF.hrSetAtt(ka, sun[0], ''); return out.concat(typed, L().days === d0); }, [W.b, W.a]);
+    if(JSON.stringify(r) !== '[1,1.5,1.5,1.5,true,true,20000,true]') throw new Error(JSON.stringify(r));
+  });
   await step('absence reduces monthly pay; approved leave counts as present and reduces the balance', async () => {
     const r = await A.evaluate(([id, m]) => { const k = 'worker:' + id, before = RF.payLine(RF.hrPerson(k), m);
       const wd = []; for(let i = 1; i <= 28 && wd.length < 6; i++){ const d = m + '-' + String(i).padStart(2, '0'); if(new Date(d + 'T12:00').getDay() !== 0) wd.push(d); }

@@ -9,7 +9,7 @@
    database (Supabase) with staff logins and roles (admin / cashier / technician).
    Without the team database everything still works on this device alone, as before.
 =========================================================================================== */
-const RF_VERSION = '11.15.0';
+const RF_VERSION = '11.19.5';
 /* Multi-user team database: built, but switched OFF for now. Set to true to turn it back on. */
 const EDITION = (window.RF_BUILD || {}).edition || 'robotik';   // v10.6: set by each app page (one shared code file for every app)
 const TEAM_ENABLED = true; // every edition: each business connects its own team database (partners keep their separate link to Robotik HQ)
@@ -50,7 +50,7 @@ function movedCfg(c){
 })();
 /* Robotik Fix's own database: partner garages send orders here (insert-only) and read the trade price list. */
 const HQ = movedCfg({url:'https://pispfmbqjxewonqswcmr.supabase.co', key:'sb_publishable_20-hdWEag4Y2LjGDO7dwyw_UNXAoODo', name:'Robotik Fix', wa:'2348032516258',
-  appUrl:(location.origin === 'https://app.robotikfix.com' ? 'https://app.robotikfix.com/' : 'https://robotikfix.github.io/robotik-fix-app/')});
+  appUrl:'https://app.robotikfix.com/'});
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
@@ -126,6 +126,36 @@ function emit(kinds){ clearTimeout(emitTimer); emitTimer = setTimeout(() => list
    picture to fill its box. Before a PDF is made, every picture that should "fit inside" its box is given padding so
    its inner box has the picture's real proportions, centred in the same space; the page layout does not move.
    Returns a function that puts the original styles back. */
+/* PDF images: html2canvas can only paint pictures it is allowed to read. Photos kept in the cloud (another address)
+   show on screen but can come out blank in the PDF, for example when the phone reuses a copy saved without the
+   permission header. Before a PDF is made, each such picture is fetched fresh and put in the page as data; if the
+   public link is refused, the signed-in user's own storage access is used. Everything goes back afterwards. */
+window.rfInlineImages = async function(root){
+  const imgs = [...(root || document).querySelectorAll('img')], undo = [];
+  const toData = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
+  await Promise.all(imgs.map(async img => {
+    const src = img.getAttribute('src') || ''; if(!src || /^(data|blob):/i.test(src)) return;
+    let u; try{ u = new URL(src, location.href); }catch(e){ return; }
+    if(u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
+    const bust = u.href + (u.search ? '&' : '?') + 'rfpdf=' + Date.now().toString(36);
+    const tries = [() => fetch(u.href, {mode:'cors', cache:'reload', credentials:'omit'}), () => fetch(bust, {mode:'cors', cache:'no-store', credentials:'omit'})];
+    const m = u.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^?]+)$/);
+    try{ if(m && typeof Cloud !== 'undefined' && Cloud.cfg && Cloud.cfg.url && u.origin === new URL(Cloud.cfg.url).origin && Cloud.token)
+      tries.push(async () => fetch(Cloud.cfg.url + '/storage/v1/object/authenticated/' + m[1], {cache:'no-store', headers:{apikey:Cloud.cfg.key, Authorization:'Bearer ' + await Cloud.token()}})); }catch(e){}
+    for(const t of tries){
+      try{
+        const r = await t(); if(!r.ok) continue;
+        const b = await r.blob(); if(!/^image\//i.test(b.type) && !/\.(png|jpe?g|webp|gif)$/i.test(u.pathname)) continue;
+        const du = await toData(b), old = img.getAttribute('src'), oc = img.getAttribute('crossorigin');
+        img.removeAttribute('crossorigin'); img.setAttribute('src', du);
+        try{ if(img.decode) await img.decode(); }catch(e){}
+        undo.push(() => { img.setAttribute('src', old); if(oc != null) img.setAttribute('crossorigin', oc); });
+        return;
+      }catch(e){}
+    }
+  }));
+  return () => undo.forEach(f => { try{ f(); }catch(e){} });
+};
 window.rfFitImages = async function(root){
   const imgs = [...(root || document).querySelectorAll('img')], undo = [];
   await Promise.all(imgs.map(i => (i.complete && i.naturalWidth) ? null : new Promise(ok => { i.addEventListener('load', ok, {once:true}); i.addEventListener('error', ok, {once:true}); setTimeout(ok, 5000); })));
@@ -2051,6 +2081,7 @@ async function shareQuick(doc){
   const filename = String(doc.docNo).replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf';
   try{
     await Promise.all([...holder.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : null));
+    await window.rfInlineImages(holder);
     await window.rfFitImages(holder);
     const y = window.scrollY; window.scrollTo(0, 0);
     let blob;
@@ -2167,15 +2198,22 @@ window.applyCompany = function(idx){
   refreshDocExtras();
   try{ refreshCurrency(); }catch(e){}
 };
-/* Notes: the 7-day validity line belongs on quotations only */
+/* Notes: the 7-day validity line belongs on quotations only. v11.16.2: also when it stands among other lines
+   (the job card line, a trade's advice, the garage's own words). Every other line is kept as written. */
 const QUOTE_VALIDITY = 'This Quotation is valid for 7 days from the date of issue. Prices are subject to change if not converted to an Invoice within this period.';
 const TYPE_NOTES = {INVOICE:'Thank you for your business. Please use the invoice number as your payment reference.', 'JOB CARD':'Any additional work found during the job will be quoted and approved by the customer before it is carried out.'};
+function noteFor(type, text){
+  const std = [QUOTE_VALIDITY].concat(Object.values(TYPE_NOTES)), had = std.some(l => text.includes(l)); if(!had) return text;
+  const own = std.reduce((t, l) => t.split(l).join(''), text).split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{2,}/g, '\n').trim();
+  return [type === 'QUOTATION' ? QUOTE_VALIDITY : type === 'INVOICE' && own ? '' : TYPE_NOTES[type] || '', own].filter(Boolean).join('\n');
+}
 const prevModeUI = window.updateModeUI;
 window.updateModeUI = function(){
   prevModeUI.apply(this, arguments);
   const t = ($('docType') || {}).value, n = $('notes'); if(!n || !t || /REPORT/.test(t)) return;
   const v = n.value.trim(), unsaved = !$('docNo').dataset.savedId;
   if(v === QUOTE_VALIDITY || Object.values(TYPE_NOTES).includes(v) || (v === '' && unsaved)) n.value = t === 'QUOTATION' ? QUOTE_VALIDITY : (TYPE_NOTES[t] || '');
+  else if(unsaved) n.value = noteFor(t, n.value);   // a saved document is never changed just by opening it
   refreshDocExtras();
 };
 document.addEventListener('change', e => { if(e.target && e.target.id === 'companySelect') refreshDocExtras(); });
@@ -3517,7 +3555,7 @@ function homeTiles(){
     t('work', 'Diagnostic Report', 'diag', 'pink', 'doc', () => newDocType('DIAGNOSTIC REPORT')),
     t('work', 'CoolKampe', 'diag', 'cyan', 'acdoc', () => { showTab('acdoc'); window.scrollTo({top:0}); }),
     t('work', 'Technical Support', 'support', 'red', 'tech', () => { showTab('tech'); window.scrollTo({top:0}); }, '', Store.list('diag').filter(d => d.status !== 'Resolved').length),
-    t('work', 'Repair Manuals', 'manual', 'green', 'home', () => openLink('https://lemon-manuals.la/', 'Opening LEMON Manuals: free repair & workshop manuals (about 10,000 models, 1960–2025).')),
+    t('work', 'Technical Centre', 'manual', 'green', 'tech', () => openTechCentre()),
     t('work', 'Wiring Diagrams (Carmin)', 'wiring', 'orange', 'home', () => openLink(/iphone|ipad|ipod/i.test(navigator.userAgent) ? 'https://apps.apple.com/app/id1527982107' : 'https://play.google.com/store/apps/details?id=com.min.car', 'Opening Carmin (wiring diagrams app). Install it once, then open it from your phone.')),
     t('work', 'Letters & Letterhead', 'letter', 'navy', 'letters', () => { segState.letters = 'list'; showTab('letters'); window.scrollTo({top:0}); }, 'need-cashier'),
     t('work', 'Sales & Supplies', 'sales', 'green', 'sales', () => { segState.sales = 'list'; showTab('sales'); window.scrollTo({top:0}); }, 'need-cashier'),
@@ -3934,13 +3972,24 @@ var joinNew = {garage:0, fleet:0};
 const joinWaits = k => !!k.joined_self && !k.verified_at && k.active !== false;
 const joinFirst = rows => rows.filter(joinWaits).concat(rows.filter(k => !joinWaits(k)));
 const joinPhone = k => k.phone ? '0' + String(k.phone).replace(/^234/, '') : '';
-const joinLine = k => k.joined_self || k.phone ? `<div class="m">${joinWaits(k) ? '<span class="rf-badge amber">to check</span> ' : ''}${esc([k.contact, joinPhone(k), k.area, k.fleet_size ? k.fleet_size + ' vehicles' : ''].filter(Boolean).join(' · '))}${k.joined_self ? ' · joined by the app' : ''}</div>` : '';
-const joinActs = k => (joinWaits(k) ? `<button class="rf-btn green need-admin" data-jok="${esc(k.code)}">✓ Approve</button>` : '') + (k.phone ? `<a class="rf-btn ghost" href="tel:${esc(joinPhone(k))}" style="text-decoration:none">📞 Call</a><button class="rf-btn ghost" data-jwa="${esc(k.code)}">💬 WhatsApp</button>` : '');
+const joinLine = k => k.joined_self || k.phone || k.revoked_at ? `<div class="m">${joinWaits(k) ? '<span class="rf-badge amber">to check</span> ' : ''}${esc([k.contact, joinPhone(k), k.area, k.fleet_size ? k.fleet_size + ' vehicles' : ''].filter(Boolean).join(' · '))}${k.joined_self ? ' · joined by the app' : ''}${joinWaits(k) && k.phone_word ? '<br>Phone check: WhatsApp from this number should say <b>' + esc(k.phone_word) + '</b>' : ''}${k.revoked_at ? ' · <b>cancelled for good</b>' : ''}</div>` : '';
+const joinActs = k => (joinWaits(k) ? `<button class="rf-btn green need-admin" data-jok="${esc(k.code)}">✓ Approve</button>` : '') + (k.phone && !k.revoked_at ? `<a class="rf-btn ghost" href="tel:${esc(joinPhone(k))}" style="text-decoration:none">📞 Call</a><button class="rf-btn ghost" data-jwa="${esc(k.code)}">💬 WhatsApp</button>` : '') + (k.active === false && !k.revoked_at ? `<button class="rf-btn red need-admin" data-jrv="${esc(k.code)}">Cancel for good</button>` : '');
+// approving needs a confirmed phone; the database refuses it otherwise
+const joinAsk = k => 'Is ' + joinPhone(k) + ' really their phone? Press yes only if a WhatsApp from that same number says ' + (k.phone_word || 'their code') + ', or you called it and they answered.';
+function joinRevoke(box, rows, again){
+  bind(box, '[data-jrv]', 'click', async el => { const k = rows.find(x => x.code === el.dataset.jrv); if(!(await askConfirm('Cancel the code of ' + k.garage + ' for good? It can never be switched on again. Its orders and bills stay.'))) return;
+    try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code), {revoked_at:nowIso(), revoked_by:myName(), active:false}, 'return=minimal'); toast('Cancelled.'); again(); }catch(e){ toast(/revoked/.test(e.message) ? 'Run the 11.15.1 database update on the server first.' : e.message, true); } });
+}
+async function joinApprove(k){ const now = nowIso(), o = {verified_at:now, verified_by:myName()}, url = 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code);
+  try{ await Cloud.rest('PATCH', url, k.joined_self && !k.phone_verified_at ? Object.assign({phone_verified_at:now, phone_verified_by:myName()}, o) : o, 'return=minimal'); }
+  catch(e){ if(!/phone_verified/.test(e.message)) throw e; await Cloud.rest('PATCH', url, o, 'return=minimal'); } }   // the server has not had the 11.15.1 update yet
 function joinBind(box, rows, again){
   bind(box, '[data-jwa]', 'click', el => { const k = rows.find(x => x.code === el.dataset.jwa); openWhatsApp(joinPhone(k), 'Hello ' + (k.contact || k.garage) + ', this is Robotik Fix. ' + (joinWaits(k) ? 'We received your code ' + k.code + ' for ' + k.garage + '. ' : 'Your code ' + k.code + ' is approved. Open the app again to use it. ')); });
+  joinRevoke(box, rows, again);
   bind(box, '[data-jok]', 'click', async el => { const k = rows.find(x => x.code === el.dataset.jok), fleet = k.kind === 'fleet';
     if(!(await askConfirm('Approve ' + k.garage + '? ' + (fleet ? 'The app unlocks for good and the company can open its team account.' : 'Its orders arrive as verified and it can open its team account.')))) return;
-    try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code), {verified_at:nowIso(), verified_by:myName()}, 'return=minimal');
+    if(k.phone && !k.phone_verified_at && !(await askConfirm(joinAsk(k)))) return;
+    try{ await joinApprove(k);
       joinNew[fleet ? 'fleet' : 'garage'] = Math.max(0, joinNew[fleet ? 'fleet' : 'garage'] - 1);
       const which = fleet ? 'fleet' : 'partner'; let shared = false; try{ shared = !!fcHqCfg(which).reg && (await fcRegister(k.code, k.garage, true, which)) != null; }catch(e){ console.warn('register', e.message); }
       toast(shared ? 'Approved. The team account is open too.' : 'Approved. The team account is not open yet: save the ' + TC_ALL[which].short + ' again on this screen (it needs the registration key).', !shared); again();
@@ -3957,10 +4006,10 @@ if(EDITION === 'robotik'){
     const c = document.createElement('div'); c.id = 'pkCard'; c.className = 'card';
     c.innerHTML = '<h2 class="red">PARTNER CODES</h2><p class="rf-note">Give each garage its own code. Orders with a valid code are marked ✓ verified and allowed up to 30 an hour; orders without a code are marked unverified and limited (5 an hour per phone), which stops strangers flooding your order list. Switch a code off if a garage stops working with you.</p><div class="rf-tools"><input id="pkG" placeholder="Garage name"><button class="rf-btn big" id="pkNew">＋ Create code</button></div><div id="pkList" class="rf-empty">Loading…</div>';
     v.appendChild(c);
-    const load = async () => { try{ let rows; const base = '&order=created_at.desc'; try{ rows = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind,sme,phone,area,contact,joined_self,verified_at' + base) || []; }catch(e){ if(e.status === 0) throw e; rows = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind' + base) || []; }
+    const load = async () => { try{ let rows; const base = '&order=created_at.desc'; try{ rows = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind,sme,phone,area,contact,joined_self,verified_at,phone_word,phone_verified_at,revoked_at' + base) || []; }catch(e){ if(e.status === 0) throw e; rows = await Cloud.rest('GET', 'rf_partner_keys?select=code,garage,active,kind' + base) || []; }
         rows = joinFirst(rows.filter(k => k.kind !== 'fleet' && !k.sme));
         if(!c.isConnected) return;
-        $('pkList').className = ''; $('pkList').innerHTML = rows.map(k => { const link = partnerAppLink() + '?k=' + encodeURIComponent(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div>${joinLine(k)}<div class="m" style="word-break:break-all">${esc(link)}</div><div class="acts">${joinActs(k)}<button class="rf-btn wa" data-pkw="${esc(link)}" data-g="${esc(k.garage)}">💬 Send</button><button class="rf-btn grey" data-pka="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button></div></div>`; }).join('') || '<div class="rf-empty">No codes yet.</div>';
+        $('pkList').className = ''; $('pkList').innerHTML = rows.map(k => { const link = partnerAppLink() + '?k=' + encodeURIComponent(k.code); return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div>${joinLine(k)}<div class="m" style="word-break:break-all">${esc(link)}</div><div class="acts">${joinActs(k)}<button class="rf-btn wa" data-pkw="${esc(link)}" data-g="${esc(k.garage)}">💬 Send</button>${k.revoked_at ? '' : `<button class="rf-btn grey" data-pka="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button>`}</div></div>`; }).join('') || '<div class="rf-empty">No codes yet.</div>';
         joinBind(c, rows, load);
         bind(c, '[data-pkw]', 'click', el => openWhatsApp('', `Hello ${el.dataset.g}! Here is your Robotik Fix partner app with your own partner code built in:\n${el.dataset.pkw}\n\nOpen it on your phone, tap Setup → My Business, then you can send us brake discs, rims and customers in one tap.`));
         bind(c, '[data-pka]', 'click', async el => { try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.pka), {active:el.dataset.on === '1'}, 'return=minimal'); load(); }catch(e){ toast(e.message, true); } });
@@ -4686,11 +4735,11 @@ function dtcLinks(code, v){
   const veh = [v && v.year, v && v.make, v && v.model].filter(Boolean).join(' '), q = s => encodeURIComponent(s.trim());
   const L = [['▶ YouTube', 'https://www.youtube.com/results?search_query=' + q(code + ' ' + veh + ' fix')], ['🔎 Google', 'https://www.google.com/search?q=' + q(code + ' ' + veh + ' causes fix')]];
   const info = dtcInfo(code); if(info && info.generic && code[0] === 'P') L.push(['OBD-Codes', 'https://www.obd-codes.com/' + code.toLowerCase()]);
-  const lm = lemonFor(v); L.push(['📘 LEMON manual', lm.dtcIndex || lm.year || 'https://lemon-manuals.la/']);
+  const lm = lemonFor(v); L.push(['LEMON (outside website)', lm.dtcIndex || lm.year || 'https://lemon-manuals.la/']);
   return L;
 }
 
-/* ---------- 3. LEMON workshop manuals (free US-market manuals; many Nigerian cars are US imports) ---------- */
+/* ---------- 3. links to LEMON, an outside website ---------- */
 const LEMON = 'https://lemon-manuals.la/';
 const MAKES = ['Acura', 'Audi', 'BMW', 'Chevrolet', 'Chrysler', 'Dodge', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Infiniti', 'Jeep', 'Kia', 'Land Rover', 'Lexus', 'Mazda', 'Mercedes Benz', 'Mitsubishi', 'Nissan', 'Peugeot', 'Porsche', 'Subaru', 'Suzuki', 'Toyota', 'Volkswagen', 'Volvo'];
 function lemonFor(v){
@@ -4699,7 +4748,8 @@ function lemonFor(v){
   return {model:base, year, fluids:base ? base + 'Repair%20and%20Diagnosis/Quick%20Lookups/Fluids/' : '', dtcIndex:base ? base + 'Repair%20and%20Diagnosis/Quick%20Lookups/' : '', repair:base ? base + 'Repair%20and%20Diagnosis/' : ''};
 }
 let lookupOk = null;
-async function techFn(body){ if(mode !== 'cloud') throw new Error('In-app manual lookup needs the team database and the tech-lookup plug-in. Use the LEMON links instead.'); const j = await callFn('tech-lookup', body); lookupOk = true; return j; }
+/* 11.16: the automatic reading of LEMON pages was removed. That website shows no permission from the vehicle makers. */
+const LEMON_NOTE = 'LEMON is an outside website. It is not a Robotik partner and shows no permission from the vehicle makers.';
 function vehKey(v){ return [v.make, v.year, v.model].map(x => lc(String(x || '').trim())).join('|'); }
 function specFor(v){ const k = vehKey(v); return Store.list('vehspec').find(s => vehKey(s) === k) || (v.lemonUrl ? Store.list('vehspec').find(s => s.lemonUrl === v.lemonUrl) : null); }
 
@@ -4786,16 +4836,34 @@ async function codesFromFile(f){
 }
 
 /* ---------- 6. TECHNICAL SUPPORT screen ---------- */
+/* ---------- MechSabi Technical Centre (app/rf-tech.js): on every job card, and in Technical Support ---------- */
+const techCentreOn = () => !FLEET && !!window.RFTech;
+function openTechCentre(card){
+  if(!techCentreOn()){ toast('The Technical Centre could not load. Refresh the app.', true); return; }
+  if($('rfLogin') && $('rfLogin').classList.contains('on')) return;
+  const onJob = !card || card.job, val = id => ($(id) || {}).value || '';
+  card = card && !card.job ? card : curTab === 'doc' || (card && card.job) ? {makeModel:val('vehMakeModel'), vin:val('vehVin'), complaint:val('jcComplaint'), findings:val('jcObservations')} : {};
+  if(SME) try{ card.lang = (JSON.parse(localStorage.getItem('rf3_sme') || '{}').lang || 'pcm') === 'pcm' ? 'pcm' : 'en'; }catch(e){}
+  const save = card.save || (t => { if((onJob || curTab === 'doc') && $('jcObservations')){ const o = $('jcObservations'); o.value = (o.value ? o.value + '\n' : '') + t; o.dispatchEvent(new Event('input', {bubbles:true})); } else { openDiag(null, {findings:t, vin:card.vin || '', symptoms:card.complaint || ''}); } });
+  window.RFTech.open({decodeVin, dtcInfo, codesIn, toast, confirm:askConfirm, save, name:() => myName() || '', partner:EDITION === 'partner', cool:() => SME ? window.open('../ac/index.html', '_blank', 'noopener') : showTab('acdoc'),
+    token:async () => { try{ return mode === 'cloud' && Cloud.sess ? await Cloud.token() : null; }catch(e){ return null; } }, code:() => EDITION === 'partner' ? partnerCode() : '',
+    staff:async () => mode === 'cloud' ? await Cloud.rest('GET', 'rf_staff?select=user_id,name,email,role,active&order=name') || [] : []}, card);
+}
+function techCentreButton(){
+  if(!techCentreOn()) return; const c = $('jcComplaint'); if(!c || $('tcJob')) return; const f = c.closest('.field') || c.parentNode;
+  f.insertAdjacentHTML('afterend', `<div class="rf-tools no-print" id="tcJobRow"><button type="button" class="rf-btn" id="tcJob" style="min-height:44px">🔎 MechSabi Technical Centre</button></div>`); $('tcJob').onclick = () => openTechCentre({job:true});
+}
+window.addEventListener('load', () => { try{ techCentreButton(); }catch(e){} });
 let techSeg = 'bot', techOpen = null, techQ = '', techDraft = null, fluidVeh = {make:'Toyota', year:'', model:'', lemonUrl:''}, fluidRes = null, lookupCodes = '', lookupVeh = null;
 const DIAG_STATUS = ['Stored', 'Pending', 'Permanent', 'History / cleared'];
 function renderTech(){
   const v = $('view-tech'); if(!v) return;
   if(techOpen && techDraft && $('dgSave')) readDiagForm(v);
   if(techOpen){ renderDiagEditor(v); return; }
-  let h = `<div class="rf-seg">${[['bot', '🤖 Assistant'], ['reports', 'Diagnosis reports'], ['scan', 'Scan tool (OBD-II)'], ['codes', 'Trouble code lookup'], ['fluids', 'Fluid requirements']].map(([k, l]) => `<button class="${k === techSeg ? 'on' : ''}" data-tseg="${k}">${l}</button>`).join('')}</div>`;
+  let h = `<div class="rf-seg">${[['bot', '🤖 Assistant'], ['centre', '🔎 Technical Centre'], ['reports', 'Diagnosis reports'], ['scan', 'Scan tool (OBD-II)'], ['codes', 'Trouble code lookup'], ['fluids', 'Fluid requirements']].map(([k, l]) => `<button class="${k === techSeg ? 'on' : ''}" data-tseg="${k}">${l}</button>`).join('')}</div>`;
   if(techSeg === 'bot') h += botHtml(); else if(techSeg === 'reports') h += diagListHtml(); else if(techSeg === 'scan') h += scanHtml(); else if(techSeg === 'codes') h += codesHtml(); else h += fluidsHtml();
   v.innerHTML = h;
-  v.querySelectorAll('[data-tseg]').forEach(b => b.onclick = () => { techSeg = b.dataset.tseg; renderTech(); });
+  v.querySelectorAll('[data-tseg]').forEach(b => b.onclick = () => { if(b.dataset.tseg === 'centre'){ openTechCentre({}); return; } techSeg = b.dataset.tseg; renderTech(); });
   if(techSeg === 'bot') bindBot(v); else if(techSeg === 'reports') bindDiagList(v); else if(techSeg === 'scan') bindScan(v); else if(techSeg === 'codes') bindCodes(v); else bindFluids(v);
 }
 /* reports list */
@@ -4844,9 +4912,9 @@ async function renderDiagEditor(v){
         ${c.manualUrl ? `<div class="m">📘 Manual: <a href="${esc(c.manualUrl)}" target="_blank" rel="noopener">${esc(c.manualDesc || 'open the procedure')}</a></div>` : ''}${inf.sub ? `<div class="m">Area: ${esc(inf.sub)}</div>` : ''}
         <div class="acts">${dtcLinks(c.code, d).map(([l, u]) => `<a class="rf-btn grey" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>
         ${past.length ? `<div class="m" style="background:#e8f8f1;border-radius:8px;padding:6px;margin-top:4px">✅ Fixed before in your workshop: ${past.map(p => `<b>${esc([p.year, p.make, p.model].filter(Boolean).join(' '))}</b> — ${esc(p.resolution)}`).join('<br>')}</div>` : ''}</div>`; }).join('')}
-    ${(d.codes || []).length ? `<div class="rf-tools"><button class="rf-btn" id="dgManual">📘 Look up all codes in this vehicle's workshop manual</button></div>` : ''}`, true);
+    <div class="rf-tools"><button class="rf-btn" id="dgManual">🔎 MechSabi Technical Centre</button></div>`, true);
   // manual + fluids
-  h += wrap('📘 WORKSHOP MANUAL &amp; FLUIDS', `<p class="rf-note">${lm.model ? 'Manual: <a href="' + esc(lm.model) + '" target="_blank" rel="noopener">' + esc(decodeURIComponent(lm.model.replace(LEMON, ''))) + '</a>' : 'Pick the exact model in Technical Support → Fluid requirements (or paste the LEMON model page link below) to link the manual, DTC index and fluid capacities.'}</p>
+  h += wrap('📘 WORKSHOP MANUAL &amp; FLUIDS', `<p class="rf-note">${esc(LEMON_NOTE)} ${lm.model ? 'Page saved: <a href="' + esc(lm.model) + '" target="_blank" rel="noopener">' + esc(decodeURIComponent(lm.model.replace(LEMON, ''))) + '</a>' : 'Use the MechSabi Technical Centre for documents your workshop has the right to use.'}</p>
     <div class="field"><label>LEMON model page link</label><input data-df="lemonUrl" value="${esc(d.lemonUrl || (spec && spec.lemonUrl) || '')}" placeholder="https://lemon-manuals.la/Toyota/2012/Camry%20LE/"></div>
     <div class="acts">${lm.year ? `<a class="rf-btn grey" href="${esc(lm.year)}" target="_blank" rel="noopener">Find model (${esc(d.make)} ${esc(d.year)})</a>` : ''}${lm.dtcIndex ? `<a class="rf-btn grey" href="${esc(lm.dtcIndex)}" target="_blank" rel="noopener">DTC index</a>` : ''}${lm.fluids ? `<a class="rf-btn grey" href="${esc(lm.fluids)}" target="_blank" rel="noopener">Fluids page</a>` : ''}<button class="rf-btn" id="dgFluids">🛢 Fluid requirements</button></div>
     ${spec && spec.fluids && spec.fluids.rows && spec.fluids.rows.length ? fluidTable(spec.fluids, 6) : ''}`, true);
@@ -4890,12 +4958,7 @@ function bindDiagEditor(v){
   v.querySelectorAll('[data-dcs]').forEach(el => el.onchange = () => { techDraft.codes[N(el.dataset.dcs)].status = el.value; });
   v.querySelectorAll('[data-dcx]').forEach(el => el.onclick = () => { readDiagForm(v); techDraft.codes.splice(N(el.dataset.dcx), 1); renderDiagEditor(v); });
   $('dgObd').onclick = () => { readDiagForm(v); obdDialog(res => { techDraft.scan = res; techDraft.source = 'obd'; if(res.vin && !techDraft.vin) techDraft.vin = res.vin; addCodes(res.stored, 'Stored'); addCodes(res.pending, 'Pending'); addCodes(res.permanent, 'Permanent'); renderDiagEditor(v); }); };
-  if($('dgManual')) $('dgManual').onclick = async () => { readDiagForm(v); const lm = lemonFor(techDraft);
-    if(!lm.model){ toast('Choose the exact model first (Fluid requirements → Find model, or paste the LEMON model link).', true); return; }
-    toast('Searching the workshop manual…');
-    try{ const r = await techFn({action:'dtc', modelUrl:lm.model, codes:techDraft.codes.map(c => c.code)}); r.found.forEach(f => { const c = techDraft.codes.find(x => x.code === f.code); if(c){ c.manualUrl = f.url; c.manualDesc = f.desc; if(!c.desc || (dtcInfo(c.code) || {}).maker) c.desc = f.desc; } });
-      toast(r.found.length + ' found in the manual' + (r.missing.length ? '; not listed: ' + r.missing.join(', ') : '') + '.'); renderDiagEditor(v); }
-    catch(e){ toast(e.message, true); if(lm.dtcIndex) window.open(lm.dtcIndex, '_blank'); } };
+  $('dgManual').onclick = () => { readDiagForm(v); const d = techDraft; openTechCentre({makeModel:[d.year, d.make, d.model].filter(Boolean).join(' '), vin:d.vin, engine:d.engine, complaint:d.symptoms, findings:(d.codes || []).map(c => c.code).join(' '), save:t => { readDiagForm(v); techDraft.findings = (techDraft.findings ? techDraft.findings + '\n' : '') + t; renderDiagEditor(v); }}); };
   $('dgFluids').onclick = () => { readDiagForm(v); fluidVeh = {make:techDraft.make || fluidVeh.make, year:techDraft.year || '', model:techDraft.model || '', lemonUrl:techDraft.lemonUrl || ''}; fluidRes = null; techOpen = null; techSeg = 'fluids'; renderTech(); };
   $('dgSave').onclick = async () => { readDiagForm(v); await saveDiag(); renderDiagEditor(v); };
   $('dgPrint').onclick = () => { readDiagForm(v); printDiag(techDraft); };
@@ -4953,14 +5016,14 @@ function bindCodes(v){ const go = () => { lookupCodes = $('lkIn').value; renderT
 /* fluids tab */
 function fluidTable(f, max){ const rows = (f.rows || []).slice(0, max || 200); return `<div style="overflow-x:auto"><table class="rf-table">${(f.headers || []).length ? '<tr>' + f.headers.map(x => `<th>${esc(x)}</th>`).join('') + '</tr>' : ''}${rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('')}</table></div>${max && (f.rows || []).length > max ? '<p class="rf-note">…more in Technical Support → Fluid requirements.</p>' : ''}`; }
 function fluidsHtml(){
-  const v = fluidVeh, lm = lemonFor(v), saved = specFor(v), cloud = mode === 'cloud';
+  const v = fluidVeh, lm = lemonFor(v), saved = specFor(v);
   let h = `<div class="grid2"><div class="field"><label for="flMake">Make</label><input id="flMake" list="rfMakeList" value="${esc(v.make || '')}"></div><div class="field"><label for="flYear">Year</label><input id="flYear" type="number" value="${esc(v.year || '')}" placeholder="e.g. 2012"></div></div>
     <div class="field"><label>Model / trim${fluidRes && fluidRes.models ? ' — choose' : ''}</label>${fluidRes && fluidRes.models ? `<select id="flModelSel"><option value="">— choose the model —</option>${fluidRes.models.map(m => `<option value="${esc(m.url)}"${m.url === v.lemonUrl ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : `<input id="flModel" value="${esc(v.model || '')}" placeholder="e.g. Camry LE">`}</div>
     <div class="field"><label for="flUrl">LEMON model page link</label><input id="flUrl" value="${esc(v.lemonUrl || '')}" placeholder="Filled in when you choose the model, or paste it from the website"></div>
-    <div class="rf-tools">${cloud ? '<button class="rf-btn" id="flModels">1. List models</button><button class="rf-btn green" id="flGet">2. Get fluid capacities</button>' : ''}${lm.year ? `<a class="rf-btn grey" href="${esc(lm.year)}" target="_blank" rel="noopener">Open ${esc(v.make)} ${esc(v.year)} on LEMON</a>` : ''}${lm.fluids ? `<a class="rf-btn grey" href="${esc(lm.fluids)}" target="_blank" rel="noopener">Fluids page</a>` : ''}</div>
-    ${cloud ? '' : '<p class="rf-note">Open the make &amp; year on LEMON, tap your model, copy the page link from the browser and paste it above — the Fluids and DTC pages then open in one tap. (In-app tables need the team database and the tech-lookup plug-in.)</p>'}`;
+    <div class="rf-tools"><button class="rf-btn" id="flCentre">🔎 Technical Centre</button>${lm.year ? `<a class="rf-btn grey" href="${esc(lm.year)}" target="_blank" rel="noopener">Open ${esc(v.make)} ${esc(v.year)} on LEMON</a>` : ''}${lm.fluids ? `<a class="rf-btn grey" href="${esc(lm.fluids)}" target="_blank" rel="noopener">Fluids page</a>` : ''}</div>
+    <p class="rf-note">${esc(LEMON_NOTE)}</p>`;
   const show = fluidRes && fluidRes.fluids ? fluidRes.fluids : saved && saved.fluids;
-  if(show && (show.rows || []).length) h += `<h3 style="font-size:12.5px;color:#1F3864">Fluid capacities — ${esc([v.year, v.make, v.model].filter(Boolean).join(' '))}${saved && !(fluidRes && fluidRes.fluids) ? ' (saved ' + esc(fmtDate(saved._at)) + ')' : ''}</h3>` + fluidTable(show) + `<p class="rf-note">From the manufacturer's service information via LEMON. Always confirm with the dipstick / level marks. ${show.url ? '<a href="' + esc(show.url) + '" target="_blank" rel="noopener">Source page</a>' : ''}</p>`;
+  if(show && (show.rows || []).length) h += `<h3 style="font-size:12.5px;color:#1F3864">Fluid capacities — ${esc([v.year, v.make, v.model].filter(Boolean).join(' '))}${saved && !(fluidRes && fluidRes.fluids) ? ' (saved ' + esc(fmtDate(saved._at)) + ')' : ''}</h3>` + fluidTable(show) + `<p class="rf-note">Copied earlier from LEMON, an outside website, and not checked by Robotik. Confirm with the owner manual and the level marks. ${show.url ? '<a href="' + esc(show.url) + '" target="_blank" rel="noopener">Source page</a>' : ''}</p>`;
   h += `<div class="field"><label for="flNotes">Workshop notes for this vehicle (your own oil grade, filter part numbers…)</label><textarea id="flNotes" rows="2">${esc((saved && saved.notes) || '')}</textarea></div><div class="rf-tools"><button class="rf-btn" id="flSave">💾 Save to vehicle library</button></div>`;
   const lib = Store.list('vehspec').sort((a, b) => String(a.make + a.model).localeCompare(String(b.make + b.model)));
   h += `<h3 style="font-size:12.5px;color:#1F3864;margin-top:12px">Vehicle library (${lib.length})</h3>` + (lib.map(s => `<div class="rf-row" data-vs="${esc(s.id)}" style="cursor:pointer"><div class="t"><span>${esc([s.year, s.make, s.model].join(' '))}</span><span class="rf-note">${s.fluids && s.fluids.rows ? s.fluids.rows.length + ' fluids' : ''}</span></div>${s.notes ? `<div class="m">${esc(s.notes)}</div>` : ''}</div>`).join('') || '<div class="rf-empty">Saved vehicles appear here so the next job on the same model is instant.</div>');
@@ -4971,13 +5034,12 @@ function bindFluids(v){
   ['flMake', 'flYear', 'flUrl'].forEach(id => $(id).onchange = () => { read(); renderTech(); });
   if($('flModel')) $('flModel').onchange = () => { read(); };
   if($('flModelSel')) $('flModelSel').onchange = e => { read(); fluidVeh.lemonUrl = e.target.value; const m = fluidRes.models.find(x => x.url === e.target.value); if(m) fluidVeh.model = m.name; renderTech(); };
-  if($('flModels')) $('flModels').onclick = async () => { read(); if(!fluidVeh.make || !fluidVeh.year){ toast('Enter make and year.', true); return; } toast('Getting models…'); try{ const r = await techFn({action:'models', make:fluidVeh.make, year:fluidVeh.year}); fluidRes = {models:r.models}; if(!r.models.length) toast('No models found — check the make spelling (e.g. Mercedes Benz, Land Rover).', true); renderTech(); }catch(e){ toast(e.message, true); } };
-  if($('flGet')) $('flGet').onclick = async () => { read(); if(!lemonFor(fluidVeh).model){ toast('Choose the model first (step 1).', true); return; } toast('Reading fluid capacities…'); try{ const r = await techFn({action:'fluids', modelUrl:fluidVeh.lemonUrl}); fluidRes = Object.assign({}, fluidRes || {}, {fluids:{headers:r.headers, rows:r.rows, url:r.url}}); renderTech(); }catch(e){ toast(e.message, true); } };
+  $('flCentre').onclick = () => { read(); openTechCentre({makeModel:[fluidVeh.year, fluidVeh.make, fluidVeh.model].filter(Boolean).join(' '), engine:fluidVeh.engine, vin:fluidVeh.vin, complaint:'fluid capacity', save:t => { const n = $('flNotes'); if(n) n.value = (n.value ? n.value + '\n' : '') + t; }}); };
   $('flSave').onclick = () => { read(); if(!fluidVeh.make || !fluidVeh.model){ toast('Enter make and model.', true); return; } const cur = specFor(fluidVeh) || {}; Store.put('vehspec', Object.assign({}, cur, {make:fluidVeh.make, year:fluidVeh.year, model:fluidVeh.model, lemonUrl:fluidVeh.lemonUrl, notes:$('flNotes').value.trim()}, fluidRes && fluidRes.fluids ? {fluids:fluidRes.fluids} : {})); toast('Saved to the vehicle library.'); renderTech(); };
   bind(v, '[data-vs]', 'click', el => { const s = Store.get('vehspec', el.dataset.vs); fluidVeh = {make:s.make, year:s.year, model:s.model, lemonUrl:s.lemonUrl || ''}; fluidRes = null; renderTech(); window.scrollTo({top:0}); });
 }
 window.addEventListener('load', () => { if(!$('rfMakeList')){ const d = document.createElement('datalist'); d.id = 'rfMakeList'; d.innerHTML = MAKES.map(m => `<option value="${m}">`).join(''); document.body.appendChild(d); } });
-window.RF.parseDtcResponse = parseDtcResponse; window.RF.parseVin = parseVin; window.RF.dtcInfo = dtcInfo; window.RF.codesIn = codesIn; window.RF.pdfText = pdfText;
+window.RF.openTechCentre = openTechCentre; window.RF.parseDtcResponse = parseDtcResponse; window.RF.parseVin = parseVin; window.RF.dtcInfo = dtcInfo; window.RF.codesIn = codesIn; window.RF.pdfText = pdfText;
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 
 /* ===================== v5.0: TECHNICAL SUPPORT ASSISTANT — free built-in bot + AI (Claude) ===================== */
@@ -5017,28 +5079,7 @@ async function fluidAnswer(t, v){
   if(spec && spec.fluids && (spec.fluids.rows || []).length) return {html:`<b>Fluids — ${esc(vehName(spec))}</b> (vehicle library)${fluidTable({headers:spec.fluids.headers, rows:filterFluids(spec.fluids.rows, t)})}${spec.notes ? '<div class="rf-note">Workshop notes: ' + esc(spec.notes) + '</div>' : ''}<div class="rf-note">Confirm with the dipstick / level marks.</div>`};
   if(!v.make || !v.year) return {html:'Which vehicle? Tell me the <b>year, make and model</b>, e.g. <i>oil capacity 2012 Toyota Camry LE</i>.'};
   const lm = lemonFor(v);
-  if(mode === 'cloud'){
-    try{
-      let url = lm.model;
-      if(!url){
-        const r = await techFn({action:'models', make:v.make, year:v.year}), ms = r.models || [];
-        if(!ms.length) return {html:`I couldn't find ${esc(v.make)} ${esc(v.year)} in the LEMON manuals. Check the spelling (e.g. <i>Mercedes Benz</i>, <i>Land Rover</i>).`};
-        const words = lc(v.model || '').split(/\s+/).filter(Boolean), score = m => words.reduce((s, w) => s + (lc(m.name).includes(w) ? 1 : 0), 0);
-        const ranked = ms.map(m => [score(m), m]).sort((a, b) => b[0] - a[0]), best = ranked[0];
-        if(!words.length || !best[0] || (ranked[1] && ranked[1][0] === best[0] && ranked.filter(x => x[0] === best[0]).length > 1)){
-          const opts = (words.length ? ranked.filter(x => x[0] === best[0]) : ranked).slice(0, 8).map(x => x[1]);
-          return {html:`Which exact model is it? (${esc(v.make)} ${esc(v.year)})`, actions:opts.map(m => ({label:m.name, act:'pickmodel', arg:{url:m.url, name:m.name, q:t}}))};
-        }
-        url = best[1].url; v.lemonUrl = url; v.model = best[1].name; botVeh = Object.assign({}, botVeh, {lemonUrl:url, model:best[1].name, make:v.make, year:v.year});
-      }
-      const f = await techFn({action:'fluids', modelUrl:url});
-      if(f.rows && f.rows.length){
-        if(can('cashier') || myRole() === 'technician'){ const cur = specFor(v) || {}; Store.put('vehspec', Object.assign({}, cur, {make:v.make, year:v.year, model:v.model, lemonUrl:url, fluids:{headers:f.headers, rows:f.rows, url:f.url}})); }
-        return {html:`<b>Fluids — ${esc(vehName(v))}</b> (from the manufacturer's manual via LEMON; saved to your vehicle library)${fluidTable({headers:f.headers, rows:filterFluids(f.rows, t)})}<div class="rf-note"><a href="${esc(f.url)}" target="_blank" rel="noopener">Source page</a> · confirm with the dipstick / level marks.</div>`};
-      }
-    }catch(e){ /* fall through to links */ }
-  }
-  return {html:`I can't read the manual from here${mode === 'cloud' ? ' right now' : ' (needs the team database + tech-lookup plug-in)'}. Open it in one tap:`, actions:[lm.fluids ? {label:'🛢 Fluids page — ' + q, act:'link', arg:lm.fluids} : {label:'📘 LEMON — ' + v.make + ' ' + v.year, act:'link', arg:lm.year}, {label:'🔎 Google', act:'link', arg:'https://www.google.com/search?q=' + encodeURIComponent(q + ' ' + t.replace(/\b(19|20)\d\d\b/, ''))}]};
+  return {html:`I have no saved figures for this car. Look in the Technical Centre first. The other links are outside websites. `, actions:[{label:'🔎 Technical Centre', act:'centre', arg:v}, {label:'LEMON (outside website)', act:'link', arg:lm.fluids || lm.year}, {label:'🔎 Google', act:'link', arg:'https://www.google.com/search?q=' + encodeURIComponent(q + ' ' + t.replace(/\b(19|20)\d\d\b/, ''))}]};
 }
 function historyAnswer(reg){
   const k = regKey(reg), ds = Store.list('diag').filter(d => regKey(d.vehReg) === k), jobs = Store.list('doc').filter(d => regKey(d.vehReg) === k).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
@@ -5053,7 +5094,7 @@ async function answerFree(text){
   if(/\bnew (diagnosis )?report\b|\bcreate (a )?report\b/i.test(t)) return {html:'Starting a new diagnosis report' + (vehName(v) ? ' for ' + esc(vehName(v)) : '') + '.', actions:[{label:'＋ Open new report', act:'newreport', arg:{vehicle:v, codes}}]};
   if(codes.length){
     const out = {html:(vehName(v) ? `<div class="rf-note">Vehicle: ${esc(vehName(v))}</div>` : '') + codes.map(c => codeCard(c, v)).join(''), actions:[{label:'＋ Diagnosis report with ' + (codes.length > 1 ? 'these codes' : codes[0]), act:'newreport', arg:{vehicle:v, codes}}]};
-    if(lemonFor(v).model) out.actions.unshift({label:'📘 Find in this vehicle\'s manual', act:'manual', arg:{codes, vehicle:v}});
+    out.actions.unshift({label:'🔎 Technical Centre', act:'centre', arg:Object.assign({codes}, v)});
     return out;
   }
   if(FLUID_WORDS.test(t)) return await fluidAnswer(t, v);
@@ -5107,10 +5148,7 @@ function runAction(a){
   if(a.act === 'newreport'){ const v = (a.arg && a.arg.vehicle) || {}; openDiag(null, Object.assign({make:v.make || '', year:v.year || '', model:v.model || '', lemonUrl:v.lemonUrl || '', vehReg:v.vehReg || '', vin:v.vin || ''}, a.arg && a.arg.scan ? {scan:a.arg.scan, source:'obd'} : {})); addCodes((a.arg && a.arg.codes) || []); renderTech(); }
   if(a.act === 'pickmodel'){ botVeh = Object.assign({}, botVeh, {lemonUrl:a.arg.url, model:a.arg.name}); chat.push({role:'user', text:a.arg.name, at:nowIso()}); chatBusy = true; renderTech();
     fluidAnswer(a.arg.q || 'fluids', Object.assign({}, botVehicle(), {lemonUrl:a.arg.url, model:a.arg.name})).then(r => { chat.push(Object.assign({role:'assistant', at:nowIso(), via:'free'}, r)); chatBusy = false; saveChat(); renderTech(); }); }
-  if(a.act === 'manual'){ const v = a.arg.vehicle, lm = lemonFor(v); chatBusy = true; renderTech();
-    techFn({action:'dtc', modelUrl:lm.model, codes:a.arg.codes}).then(r => { chat.push({role:'assistant', at:nowIso(), via:'free', html:'<b>From the ' + esc(vehName(v)) + ' manual</b>' + (r.found.map(f => `<div class="bot-card"><b>${esc(f.code)}</b> — ${esc(f.desc)}<div class="acts"><a class="rf-btn" href="${esc(f.url)}" target="_blank" rel="noopener">📘 Diagnostic procedure</a></div></div>`).join('') || '<div class="rf-note">Not listed in this manual\'s DTC index.</div>') + (r.missing.length ? '<div class="rf-note">Not found: ' + esc(r.missing.join(', ')) + '</div>' : '')}); })
-      .catch(e => chat.push({role:'assistant', at:nowIso(), via:'free', html:esc(e.message), actions:lm.dtcIndex ? [{label:'📘 Open DTC index', act:'link', arg:lm.dtcIndex}] : []}))
-      .then(() => { chatBusy = false; saveChat(); renderTech(); }); }
+  if(a.act === 'centre'){ const v = a.arg; openTechCentre({makeModel:vehName(v), vin:v.vin, engine:v.engine, complaint:(v.codes || []).join(' ')}); return; }
   if(a.act === 'addtoreport'){
     if(techDraft && techOpen){ techDraft.findings = (techDraft.findings ? techDraft.findings + '\n\n' : '') + 'Assistant: ' + a.arg; toast('Added to the report findings.'); renderTech(); return; }
     const v = botVehicle(); openDiag(null, {make:v.make || '', year:v.year || '', model:v.model || '', lemonUrl:v.lemonUrl || '', vehReg:v.vehReg || '', findings:'Assistant: ' + a.arg}); addCodes(codesIn(chat.filter(m => m.role === 'user').slice(-3).map(m => m.text).join(' '))); renderTech();
@@ -5160,7 +5198,7 @@ renderPlugins = function(){
     <details><summary class="rf-note" style="cursor:pointer"><b>Setup (once)</b></summary><ol class="rf-note">
       <li>Go to <b>platform.claude.com</b> (Anthropic), create an account, add a payment card and set a <b>monthly spend limit</b> (Settings → Limits), then create an <b>API key</b>.</li>
       <li>Supabase → Edge Functions → Secrets: add <b>ANTHROPIC_API_KEY</b>. Optional: <b>AI_MODEL</b> = claude-haiku-5-5 for the lowest cost (default claude-sonnet-5-5 gives better diagnosis), <b>AI_DAILY_LIMIT</b> = questions per staff per day (default 40).</li>
-      <li>Deploy the <b>tech-assistant</b> function (Via editor, paste tech-assistant/index.ts) and switch <b>off</b> “Enforce JWT verification”. Also deploy <b>tech-lookup</b> if not done yet.</li>
+      <li>Deploy the <b>tech-assistant</b> function (Via editor, paste tech-assistant/index.ts) and switch <b>off</b> “Enforce JWT verification”.</li>
       <li>Tap “Test” below, then ask a question in Technical Support → Assistant.</li></ol>
       <p class="rf-note">Typical cost is a few US cents per question (a little more when it searches the web — $0.01 per search). Answers are guidance: always confirm with tests before replacing parts.</p></details>
     <div class="rf-tools">${mode === 'cloud' ? '<button class="rf-btn" id="plAiTest">Test</button>' : ''}<button class="rf-btn grey" id="plAiOpen">Open the assistant</button></div>`, true);
@@ -5514,7 +5552,7 @@ if(typeof fluidsHtml === 'function'){
     const extra = `<div class="grid2"><div class="field"><label for="flVin">VIN (optional — fills make &amp; year)</label><input id="flVin" value="${esc(v.vin || '')}" placeholder="17 characters" maxlength="17" style="text-transform:uppercase"></div><div class="field"><label for="flEngine">Engine code</label><input id="flEngine" value="${esc(v.engine || saved.engine || '')}" placeholder="e.g. 2AR-FE, 1GR-FE, G4KE"></div></div>
       ${v.vinInfo ? `<p class="rf-note">VIN: ${esc(v.vinInfo.make || 'make not recognised')} · model year ${esc(v.vinInfo.year || '?')} · engine character (8th) <b>${esc(v.vinInfo.engineChar)}</b> — confirm the engine code on the engine plate or under-bonnet label.</p>` : ''}
       ${!(v.engine || saved.engine) && (v.make || v.model) ? '<div class="banner">⚠ Capacities often differ by engine. Enter the engine code (from the VIN or the engine plate) before using these figures.</div>' : ''}
-      <div class="field"><label for="flSource">Source of these figures (manual, page, link)</label><input id="flSource" value="${esc(saved.source || (saved.fluids && saved.fluids.url) || '')}" placeholder="e.g. Toyota repair manual RM1234 p.12, or the LEMON link"></div>`;
+      <div class="field"><label for="flSource">Source of these figures (manual, page, link)</label><input id="flSource" value="${esc(saved.source || (saved.fluids && saved.fluids.url) || '')}" placeholder="e.g. Toyota repair manual RM1234 p.12"></div>`;
     return h.replace('<div class="field"><label>Workshop notes', extra + '<div class="field"><label>Workshop notes'); };
   const prevBindFluids51 = bindFluids;
   bindFluids = function(v){ prevBindFluids51.apply(this, arguments);
@@ -5868,6 +5906,7 @@ async function shareHtmlPdf(inner, filename, text, onNoTool){
   document.body.appendChild(holder);
   try{
     await Promise.all([...holder.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : null));
+    await window.rfInlineImages(holder);
     await window.rfFitImages(holder);
     const y = window.scrollY; window.scrollTo(0, 0);
     let blob;
@@ -7029,7 +7068,7 @@ function saleHtml(s){
     try{ if(curCode(N(s.companyIdx)) === 'NGN' && typeof nairaWords === 'function') h += `<div class="sl-notes" style="text-align:right;font-style:italic">${esc(nairaWords(t.grand))}</div>`; }catch(e){}
   }
   const ph = s.type === 'QUOTATION' ? (s.photos || []).filter(p => p && p.src) : [];
-  if(ph.length) h += `<div class="sl-sec">PRODUCT PHOTOS</div><div class="sl-ph">${ph.map((p, k) => `<figure><img src="${esc(p.src)}" alt="" crossorigin="anonymous"><figcaption>${esc(p.cap || 'Photo ' + (k + 1))}</figcaption></figure>`).join('')}</div>`;
+  if(ph.length) h += `<div class="sl-sec">PRODUCT PHOTOS</div><div class="sl-ph">${ph.map((p, k) => `<figure><img src="${esc(p.src)}" alt=""><figcaption>${esc(p.cap || 'Photo ' + (k + 1))}</figcaption></figure>`).join('')}</div>`;
   const terms = dn ? [] : [[s.type === 'QUOTATION' && due ? 'Validity' : '', due ? N(s.validDays) + ' days (until ' + fmtDate(due) + ')' : ''], ['Delivery', s.delivery], ['Warranty', s.warranty], ['Payment terms', s.payTerms]].filter(x => x[0] && x[1]);
   if(terms.length || s.notes || (!dn && co.bankAcctNo)){
     h += `<div class="sl-sec">${dn ? 'NOTES' : 'TERMS & PAYMENT'}</div><div class="sl-terms">${terms.map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(v)}</div>`).join('')}
@@ -7428,7 +7467,13 @@ const FV_PAPERS = [['insExp', 'Insurance'], ['licExp', 'Vehicle licence'], ['rwE
 const FS_TYPES = ['Routine service', 'Repair', 'Tyres', 'Brakes', 'Battery', 'AC', 'Electrical', 'Body / paint', 'Inspection', 'Other'];
 const FS_VENDORS = ['In-house', 'Robotik Fix', 'Other garage'];
 const FC_CATS = ['Tolls & parking', 'Fines', 'Insurance premium', 'Licences & permits', 'Tracking / telematics', 'Washing', 'Driver allowance', 'Other'];
-const FCHECK_ITEMS = ['Tyres & wheel nuts', 'Lights & indicators', 'Brakes', 'Engine oil', 'Coolant', 'Horn', 'Wipers & washer', 'Mirrors', 'Seat belts', 'Fire extinguisher', 'First-aid kit', 'Warning triangle', 'Body damage', 'Leaks under vehicle'];
+/* v11.17: tyres and tools come first, in groups, so a driver sees them at once. Tools are answered Present / Missing. */
+const CHK_GROUPS = [['🛞 Tyres and tools', ['Tyres & wheel nuts', 'Spare tyre', 'Jack', 'Wheel spanner', 'Fire extinguisher', 'Warning triangle', 'Towing rope or rod', 'Emergency tools', 'First-aid kit']],
+  ['🚦 Brakes, steering and lights', ['Brakes', 'Steering', 'Lights & indicators', 'Horn', 'Seat belts', 'Mirrors', 'Wipers & washer']],
+  ['🔧 Engine and body', ['Engine oil', 'Coolant', 'Leaks under vehicle', 'Body damage']]];
+const CHK_TOOLS = ['Spare tyre', 'Jack', 'Wheel spanner', 'Fire extinguisher', 'Warning triangle', 'Towing rope or rod', 'Emergency tools', 'First-aid kit'], CHK_NEW = ['Spare tyre', 'Jack', 'Wheel spanner', 'Towing rope or rod', 'Emergency tools'];
+const CHK_HINT = {'Tyres & wheel nuts':'Every tyre: air, tread, cuts or bulges. Every nut tight.', 'Spare tyre':'Inside, with air and good tread.', 'Fire extinguisher':'Inside, needle in the green, date not passed.', 'Emergency tools':'Pliers, screwdrivers, jump cable, torch.'};
+const FCHECK_ITEMS = CHK_GROUPS.flatMap(g => g[1]);
 const COST_CATS = ['Fuel', 'Maintenance', 'Tyres', 'Other'];
 const COST_COL = {Fuel:'#2a78d6', Maintenance:'#eb6834', Tyres:'#1baf7a', Other:'#eda100'};   // validated categorical slots 1–4 (adjacent order)
 const SEQ_COL = '#2a78d6';
@@ -8012,7 +8057,7 @@ async function renderFleetsHQ(hqFleetSeg){
       ${keys.map(k => { const link = fleetAppLink(k.code), c = partnerCreditState(k.garage);
         return `<div class="rf-row"><div class="t"><span>🚚 ${esc(k.garage)}</span><span class="rf-badge ${k.active ? 'green' : ''}">${k.active ? esc(k.code) : 'off'}</span></div>
           ${joinLine(k)}<div class="m" style="word-break:break-all">${esc(link)}</div><div class="m">${N(k.credit_limit) || N(k.credit_days) ? 'Credit ' + money(k.credit_limit) + ' · ' + N(k.credit_days) + ' days' : 'No credit'} · owes ${money(c.owed)}${due.find(d => d.code === k.code) ? ' · shares service reminders' : ''}</div>
-          <div class="acts">${joinActs(k)}<button class="rf-btn wa" data-hfw="${esc(k.code)}">💬 Send invite</button><button class="rf-btn grey" data-hfc="${esc(link)}">Copy link</button><button class="rf-btn need-admin" data-hfcr="${esc(k.garage)}">💳 Credit</button><button class="rf-btn grey need-admin" data-hfa="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button><button class="rf-btn" data-hfq="${esc(k.code)}">📝 Quote</button></div></div>`; }).join('') || '<div class="rf-empty">No fleets yet.</div>'}`, true);
+          <div class="acts">${joinActs(k)}<button class="rf-btn wa" data-hfw="${esc(k.code)}">💬 Send invite</button><button class="rf-btn grey" data-hfc="${esc(link)}">Copy link</button><button class="rf-btn need-admin" data-hfcr="${esc(k.garage)}">💳 Credit</button>${k.revoked_at ? '' : `<button class="rf-btn grey need-admin" data-hfa="${esc(k.code)}" data-on="${k.active ? '0' : '1'}">${k.active ? 'Switch off' : 'Switch on'}</button>`}<button class="rf-btn" data-hfq="${esc(k.code)}">📝 Quote</button></div></div>`; }).join('') || '<div class="rf-empty">No fleets yet.</div>'}`, true);
   } else if(hqFleetSeg === 'quotes'){
     localStorage.setItem('rf3_fq_seen', nowIso());
     h += wrap('QUOTES TO FLEETS', `<div class="rf-tools"><button class="rf-btn green" id="hfqNew">＋ New quote</button></div>` + (quotes.map(q => { const d = q.data || {};
@@ -8034,7 +8079,7 @@ async function renderFleetsHQ(hqFleetSeg){
   bind(box, '[data-hfcr]', 'click', el => editPartnerCredit(el.dataset.hfcr));
   bind(box, '[data-hfa]', 'click', async el => { try{ await Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(el.dataset.hfa), {active:el.dataset.on === '1'}, 'return=minimal'); }catch(e){ toast(e.message, true); } renderView('fleet'); });
   bind(box, '[data-hfqx]', 'click', async el => { if(!(await askConfirm('Withdraw this quote?'))) return; try{ await Cloud.rest('PATCH', 'rf_partner_quotes?id=eq.' + encodeURIComponent(el.dataset.hfqx), {status:'cancelled'}, 'return=minimal'); }catch(e){ toast(e.message, true); } renderView('fleet'); });
-  const newQuote = (code, veh, what) => fleetQuoteForm(keys.filter(k => k.active), code, veh, what);
+  const newQuote = (code, veh, what) => fleetQuoteForm(keys.filter(k => k.active && !joinWaits(k)), code, veh, what);
   if($('hfqNew')) $('hfqNew').onclick = () => newQuote('');
   bind(box, '[data-hfq]', 'click', el => newQuote(el.dataset.hfq, el.dataset.veh, el.dataset.what));
 }
@@ -9463,7 +9508,8 @@ dailyCheck = function(vehicleId){
     <div class="field"><label for="dcK">Odometer now (km) *</label><input id="dcK" type="number" inputmode="numeric" placeholder="Read it from the dashboard"><div class="rf-note" id="dcKn"></div></div>
     <div class="fl-prog"><span id="dcCnt">0 of ${items.length} items completed</span><b id="dcPct">0%</b></div><div class="fl-bar sm"><i id="dcBar" style="width:0;background:#2a78d6"></i></div>
     <div class="rf-note">Answer every item. 🛑 = safety-critical: N/A is not allowed, and a Fail grounds the vehicle.</div>
-    <div id="dcItems">${items.map(i => { const s = SAFETY_ITEMS.includes(i); return `<div class="fl-ci" data-dci="${esc(i)}"><div class="n">${s ? '🛑 ' : ''}${esc(i)}</div><div class="b"><button type="button" data-dcv="Pass">Pass</button><button type="button" data-dcv="Fail">Fail</button>${s ? '' : '<button type="button" data-dcv="N/A">N/A</button>'}</div><input class="fl-cin" data-dcn="${esc(i)}" placeholder="What is wrong? (required)" style="display:none"></div>`; }).join('')}</div>
+    <div id="dcItems">${items.map((i, ix) => { const s = SAFETY_ITEMS.includes(i), tool = CHK_TOOLS.includes(i), gr = x => (CHK_GROUPS.find(g => g[1].includes(x)) || [''])[0], hd = gr(i) && (ix === 0 || gr(items[ix - 1]) !== gr(i)) ? `<h3 class="fl-h3" style="margin:14px 0 4px">${gr(i)}</h3>` : '';
+      return `${hd}<div class="fl-ci" data-dci="${esc(i)}"><div class="n">${s ? '🛑 ' : ''}${esc(i)}${CHK_HINT[i] ? `<div class="rf-note" style="font-weight:normal;margin:0">${CHK_HINT[i]}</div>` : ''}</div><div class="b"><button type="button" data-dcv="Pass">${tool ? 'Present' : 'Pass'}</button><button type="button" data-dcv="Fail">${tool ? 'Missing / bad' : 'Fail'}</button>${s ? '' : '<button type="button" data-dcv="N/A">N/A</button>'}</div><input class="fl-cin" data-dcn="${esc(i)}" aria-label="${esc(i)}: what is wrong" placeholder="What is wrong? (required)" style="display:none"></div>`; }).join('')}</div>
     <div class="field" style="margin-top:8px"><label for="dcN">Other remarks</label><textarea id="dcN" rows="2"></textarea></div>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="dcSafe" style="width:20px;height:20px"> Something else makes the vehicle unsafe to drive (explain above)</label>
     <div class="rf-tools"><button class="rf-btn green big" id="dcSave" disabled>Submit inspection</button><button class="rf-btn grey" id="dcX">Cancel</button></div>`);
@@ -9479,7 +9525,7 @@ dailyCheck = function(vehicleId){
   box.querySelectorAll('[data-dci]').forEach(row => row.querySelectorAll('[data-dcv]').forEach(b => b.onclick = () => {
     const i = row.dataset.dci; ans[i] = b.dataset.dcv;
     row.querySelectorAll('[data-dcv]').forEach(x => x.className = x === b ? 'on ' + (b.dataset.dcv === 'Pass' ? 'p' : b.dataset.dcv === 'Fail' ? 'f' : 'na') : '');
-    const inp = row.querySelector('[data-dcn]'); inp.style.display = ans[i] === 'Fail' ? '' : 'none'; if(ans[i] === 'Fail') inp.focus(); refresh(); }));
+    const inp = row.querySelector('[data-dcn]'); inp.style.display = ans[i] === 'Fail' ? '' : 'none'; if(ans[i] === 'Fail'){ if(CHK_TOOLS.includes(i) && !inp.value){ inp.value = 'Missing'; notes[i] = 'Missing'; inp.select(); } inp.focus(); } refresh(); }));
   box.querySelectorAll('[data-dcn]').forEach(inp => inp.oninput = () => { notes[inp.dataset.dcn] = inp.value; refresh(); });
   const odoNote = () => { const vid = q('#dcV').value, km = N(q('#dcK').value), last = vid ? curKm(vid) : 0; const r = vid && km ? validateOdo(vid, km, today()) : {};
     q('#dcKn').innerHTML = r.error ? '<b style="color:#b91c1c">' + esc(r.error) + '</b>' : r.warn ? '<b style="color:#b45309">⚠ ' + esc(r.warn) + '</b>' : last ? 'Last recorded: ' + nf(last) + ' km' : ''; };
@@ -9738,12 +9784,15 @@ if(EDITION === 'robotik'){
 Object.assign(window.RF = window.RF || {}, {Cloud, fcCfg, loadFleetCloudCfg, fcLoadMe, TC, fcRegister, fcHqCfg});
 /* (c) 2026 Robotik Fix Automobile Services Ltd. All rights reserved. Proprietary - see LICENSE. */
 /* ===================== FLEET MANAGER: 4-DAY TEST DRIVE (v8.2) =====================
-   The plain link robotikfix.github.io/robotik-fix-app/fleet/ (no code) starts a 4-day test drive on that phone:
+   The plain link app.robotikfix.com/fleet/ (no code) starts a 4-day test drive on that phone:
    full app, optional sample fleet to explore, and Robotik Fix receives the visitor's contact as a lead.
    After 4 days the app is locked (records kept) until a fleet code from Robotik Fix is entered — then everything continues. */
 /* v11.15: the app gets its own code. The person types the name and phone number once; the server makes the code and Robotik Fix sees it at once, "to check".
    Until Robotik Fix approves, the code can send work (not yet marked verified) but it does not end the test drive or open the shared cloud. */
 const WAIT_KEY = 'rf3_code_wait', ASK_KEY = 'rf3_code_ask', AUTO_CODE = !SME && (EDITION === 'partner' || (FLEET && HQ_JOBS));
+const WORD_KEY = 'rf3_code_word';
+/* v11.15.1: the person sends 4 numbers from that phone on WhatsApp. The number the message comes from proves the phone is theirs; HQ confirms it before approving. */
+const confirmPhone = () => { let w = ''; try{ w = localStorage.getItem(WORD_KEY) || ''; }catch(e){} openWhatsApp(HQ.wa, 'Hello Robotik Fix, please confirm my phone and approve my code ' + partnerCode() + (w ? '. My number is ' + w : '') + '.'); };
 function codeWaiting(){ try{ const c = partnerCode(); return !!c && localStorage.getItem(WAIT_KEY) === c; }catch(e){ return false; } }
 const askState = () => { try{ return JSON.parse(localStorage.getItem(ASK_KEY) || 'null'); }catch(e){ return null; } };
 let askBusy = null;
@@ -9755,7 +9804,7 @@ async function askCode(o){   // o = {name, contact, phone, area, size}; without 
   askBusy = (async () => { try{
     const r = await hqFetch('rpc/rf_join_code', {method:'POST', body:JSON.stringify({p_join:a.id, p_kind:FLEET ? 'fleet' : 'garage', p_name:a.name, p_contact:a.contact || null, p_phone:a.phone, p_area:a.area || null, p_size:a.size || null, p_store:true, p_app:(FLEET ? 'fleet-' : 'partner-') + RF_VERSION})}) || {};
     if(r.ok && r.code){ if(partnerCode()) return {ok:true};
-      localStorage.setItem(PCODE_KEY, r.code); if(r.approved) localStorage.removeItem(WAIT_KEY); else localStorage.setItem(WAIT_KEY, r.code); localStorage.removeItem(ASK_KEY); return r; }
+      localStorage.setItem(PCODE_KEY, r.code); if(r.word) localStorage.setItem(WORD_KEY, r.word); if(r.approved) localStorage.removeItem(WAIT_KEY); else localStorage.setItem(WAIT_KEY, r.code); localStorage.removeItem(ASK_KEY); return r; }
     if(['phone_used', 'phone', 'name', 'closed'].includes(r.error)) localStorage.setItem(ASK_KEY, JSON.stringify(Object.assign(a, {stop:r.error})));
     return r; }catch(e){ return {ok:false, error:e.status === 404 || /rf_join_code|schema cache/.test(e.message || '') ? 'manual' : 'net'}; }finally{ askBusy = null; } })();
   return askBusy;
@@ -9764,7 +9813,7 @@ const askSays = e => ({phone_used:'This phone number already has a code. Chat wi
 async function checkApproved(tell){
   if(!codeWaiting()) return true;
   try{ const r = await hqFetch('rpc/rf_join_status', {method:'POST', body:JSON.stringify({p_code:partnerCode()})});
-    if(r && r.ok && r.approved){ localStorage.removeItem(WAIT_KEY); toast('✅ Robotik Fix has approved your code.'); return true; }
+    if(r && r.ok && r.approved){ localStorage.removeItem(WAIT_KEY); localStorage.removeItem(WORD_KEY); toast('✅ Robotik Fix has approved your code.'); return true; }
     if(tell) toast(r && r.error === 'off' ? 'This code is switched off. Contact Robotik Fix.' : 'Not approved yet. Robotik Fix is checking it.', true); }
   catch(e){ if(tell) toast('Connect to the internet and try again.', true); }
   return false;
@@ -9863,7 +9912,7 @@ function showTrialCode(locked){
     ${locked ? '' : '<p style="text-align:center"><a href="#" id="tcBack">Back</a></p>'}`);
   if(codeWaiting()){ const inner = o.querySelector('.inner'), w = document.createElement('div'); w.id = 'tcWait'; w.className = 'banner'; w.innerHTML = `Your fleet code is <b>${esc(partnerCode())}</b>. Robotik Fix is checking it.<button class="rf-btn green big" id="tcCheck" style="width:100%;margin-top:8px">Check again</button>`; inner.insertBefore(w, inner.children[1]);
     w.querySelector('#tcCheck').onclick = async () => { if(await checkApproved(true)){ closeTrialOverlay(); trialGate(); showTab('home'); } };
-    o.querySelector('#tcWa').textContent = '💬 Ask Robotik Fix to approve it'; o.querySelector('#tcWa').onclick = () => trialWa('Hello Robotik Fix, please approve my WakaFleet code ' + partnerCode() + '.'); }
+    o.querySelector('#tcWa').textContent = '💬 Confirm my phone on WhatsApp'; o.querySelector('#tcWa').onclick = confirmPhone; }
   else o.querySelector('#tcWa').onclick = () => { const l = JSON.parse(localStorage.getItem(TRIAL_LEAD) || '{}'); trialWa('Hello Robotik Fix, ' + (l.nm ? 'this is ' + l.nm + (l.co ? ' of ' + l.co : '') + '. ' : '') + 'I tested WakaFleet by Robotik' + (l.n ? ' (' + l.n + ' vehicles)' : '') + ' and would like a fleet code to keep using it.'); };
   if(o.querySelector('#tcBack')) o.querySelector('#tcBack').onclick = e => { e.preventDefault(); showTrialWelcome(); };
   o.querySelector('#tcGo').onclick = async () => {
@@ -9879,9 +9928,9 @@ function trialBanner(){
   const st = trialState(), old = $('flTrialBar'); if(old) old.remove();
   if(st.state !== 'trial') return;
   const b = document.createElement('div'); b.id = 'flTrialBar';
-  b.innerHTML = `🧪 Test drive: <b>${st.daysLeft > 1 ? st.daysLeft + ' days' : st.hoursLeft + ' hours'} left</b> ${codeWaiting() ? `<span id="tbWait">Your code: <b>${esc(partnerCode())}</b> (being checked)</span>` : ''}<button id="tbCode">Enter code</button><button id="tbWa">${codeWaiting() ? 'Ask for approval' : 'Get a free code'}</button>`;
+  b.innerHTML = `🧪 Test drive: <b>${st.daysLeft > 1 ? st.daysLeft + ' days' : st.hoursLeft + ' hours'} left</b> ${codeWaiting() ? `<span id="tbWait">Your code: <b>${esc(partnerCode())}</b> (being checked)</span>` : ''}<button id="tbCode">Enter code</button><button id="tbWa">${codeWaiting() ? 'Confirm my phone' : 'Get a free code'}</button>`;
   const top = document.querySelector('.tabs'); if(top) top.before(b); else document.body.prepend(b);
-  b.querySelector('#tbCode').onclick = () => showTrialCode(false); b.querySelector('#tbWa').onclick = () => codeWaiting() ? trialWa('Hello Robotik Fix, please approve my WakaFleet code ' + partnerCode() + '.') : trialWa();
+  b.querySelector('#tbCode').onclick = () => showTrialCode(false); b.querySelector('#tbWa').onclick = () => codeWaiting() ? confirmPhone() : trialWa();
 }
 function trialGate(){
   const st = trialState();
@@ -11582,12 +11631,12 @@ if(FLEET){
 /* ---------- bulk import of vehicles and drivers ---------- */
 const IMP = {
   truck:{title:'vehicles', key:'plate', fields:[['plate', 'Registration no. *', /plate|reg/i], ['fleetNo', 'Fleet / unit no.', /fleet\s*no|unit|fleetno/i], ['model', 'Make & model', /model|make/i], ['year', 'Year', /year/i], ['type', 'Type', /^type|vehicle type|category/i],
-    ['km', 'Odometer (km)', /odo|km|mileage/i], ['vin', 'Chassis / VIN', /vin|chassis/i], ['insExp', 'Insurance expires', /insur/i], ['licExp', 'Vehicle licence expires', /licen[cs]e/i], ['rwExp', 'Roadworthiness expires', /road/i], ['permitExp', 'Permit expires', /permit|hackney/i],
+    ['km', 'Odometer (km)', /odo|km|mileage/i], ['vin', 'Chassis / VIN', /vin|chassis/i], ['insExp', 'Insurance expires', /insur/i], ['licExp', 'Vehicle licence expires', /licen[cs]e/i], ['rwExp', 'Roadworthiness expires', /road/i], ['lasaaExp', 'Branding permit expires', /lasaa|brand|advert/i], ['permitExp', 'Permit expires', /permit|hackney/i],
     ['driver', 'Main driver (name)', /driver/i], ['branch', 'Branch', /branch|location|site/i], ['costCentre', 'Cost centre', /cost\s*cent|department|dept/i], ['tyreSize', 'Tyre size', /tyre|tire/i], ['tankL', 'Tank (litres)', /tank/i], ['purchaseDate', 'Purchase date', /purchase.*date|bought/i], ['cost', 'Purchase cost', /purchase.*(cost|price)|cost/i]]},
   fdriver:{title:'drivers', key:'name', fields:[['name', 'Full name *', /name/i], ['phone', 'Phone', /phone|mobile|tel/i], ['email', 'Email', /mail/i], ['staffNo', 'Staff no.', /staff|employee|id no/i], ['licNo', 'Licence no.', /lic.*(no|num)/i], ['licClass', 'Licence class', /class/i],
     ['licExp', 'Licence expires', /lic.*exp|expiry/i], ['medExp', 'Medical due', /medic|eye/i], ['branch', 'Branch', /branch|location|site/i], ['emergency', 'Next of kin', /kin|emergency/i]]}
 };
-const DATE_F = ['insExp', 'licExp', 'rwExp', 'permitExp', 'purchaseDate', 'medExp'];
+const DATE_F = ['insExp', 'licExp', 'rwExp', 'permitExp', 'lasaaExp', 'purchaseDate', 'medExp'];
 function importTemplate(kind){ const I = IMP[kind]; downloadCsv(I.title + '_import_template.csv', [I.fields.map(f => f[1].replace(' *', ''))].concat(kind === 'truck' ? [['KJA 123 AB', 'T-01', 'Toyota Hilux 2.4', '2021', 'Pickup', '85000', '', '31/03/2027', '15/01/2027', '', '', 'Musa Bello', 'Lagos', 'Logistics', '265/65R17', '80', '01/06/2021', '28000000']] : [['Musa Bello', '0803 000 0000', 'musa@company.com', 'D-014', 'ABC12345AA01', 'E', '30/06/2028', '15/02/2027', 'Lagos', 'Aisha Bello 0803 111 1111']])); }
 function bulkImport(kind){
   const I = IMP[kind]; if(kind === 'truck' ? !canP('vehicles') : !canP('drivers')){ toast('⛔ Your role cannot add ' + I.title + '.', true); return; }
@@ -11688,7 +11737,18 @@ if(FLEET){ let pmT = null; listeners.push(kinds => { if(!(kinds || []).some(k =>
 /* ---------- inspection checklist builder ---------- */
 const DEF_TPL = () => ({id:'default', name:'Standard daily inspection', types:[], items:FCHECK_ITEMS_DEFAULT.map(n => ({n, s:SAFETY_DEFAULT.includes(n)}))});
 const FCHECK_ITEMS_DEFAULT = FCHECK_ITEMS.slice(), SAFETY_DEFAULT = SAFETY_ITEMS.slice();
-function checkTemplates(){ const L = (FL_SET().checkTemplates || []).filter(x => x && x.items && x.items.length); return L.some(x => x.id === 'default') ? L : [DEF_TPL()].concat(L); }
+/* a standard list that was saved before v11.17 without any change is the standard list: it gets the new items by itself */
+const OLD_STD = ['Tyres & wheel nuts', 'Lights & indicators', 'Brakes', 'Steering', 'Engine oil', 'Coolant', 'Horn', 'Wipers & washer', 'Mirrors', 'Seat belts', 'Fire extinguisher', 'First-aid kit', 'Warning triangle', 'Body damage', 'Leaks under vehicle'];
+const oldStd = x => x.id === 'default' && x.items.length === OLD_STD.length && x.items.every(i => OLD_STD.includes(i.n) && !!i.s === SAFETY_DEFAULT.includes(i.n));
+const lacksTools = x => { const w = x.items.map(i => i.n.toLowerCase()).join(' | '); return CHK_NEW.filter(n => !w.includes({'Towing rope or rod':'tow', 'Emergency tools':'tool', 'Spare tyre':'spare', 'Wheel spanner':'spanner'}[n] || n.toLowerCase())); };
+function toolsNote(v){                                          // a company's own list is never changed without asking
+  const b = $('clEdit'), S = FL_SET(); if(!b || $('clTools') || S.checkToolsAsked) return;
+  const L = checkTemplates().filter(x => !((x.types || []).length && x.types.every(t => t === 'Motorcycle' || t === 'Trailer')) && lacksTools(x).length); if(!L.length) return;
+  b.closest('.card').insertAdjacentHTML('beforeend', `<div class="fl-duty brk" id="clTools">Your own checklist${L.length > 1 ? 's' : ''} (${L.map(x => esc(x.name)).join(', ')}) ${L.length > 1 ? 'do' : 'does'} not ask about: <b>${[...new Set(L.flatMap(lacksTools))].map(esc).join(', ')}</b>.<div class="rf-tools"><button class="rf-btn sm green" id="clToolsY">Add them</button><button class="rf-btn sm grey" id="clToolsN">No, leave my list</button></div></div>`);
+  $('clToolsN').onclick = () => { Store.saveSetting({checkToolsAsked:today()}); $('clTools').remove(); };
+  $('clToolsY').onclick = () => { const ids = L.map(x => x.id); Store.saveSetting({checkToolsAsked:today(), checkTemplates:checkTemplates().map(x => ids.includes(x.id) ? Object.assign({}, x, {items:x.items.concat(lacksTools(x).map(n => ({n, s:false})))}) : x)}); $('clTools').remove(); toast('Added to your checklist.'); };
+}
+function checkTemplates(){ const L = (FL_SET().checkTemplates || []).filter(x => x && x.items && x.items.length).map(x => oldStd(x) ? DEF_TPL() : x); return L.some(x => x.id === 'default') ? L : [DEF_TPL()].concat(L); }
 function tplFor(t){ const L = checkTemplates(); return (t && L.find(x => x.id !== 'default' && (x.types || []).includes(t.type))) || L.find(x => x.id === 'default') || DEF_TPL(); }
 function useTemplate(tpl){ FCHECK_ITEMS.splice(0, FCHECK_ITEMS.length, ...tpl.items.map(i => i.n)); const allSafe = new Set(SAFETY_DEFAULT); checkTemplates().forEach(x => x.items.forEach(i => { if(i.s) allSafe.add(i.n); })); SAFETY_ITEMS.splice(0, SAFETY_ITEMS.length, ...[...allSafe].filter(n => tpl.items.some(i => i.n === n && i.s) || !tpl.items.some(i => i.n === n))); }
 function checklistEditor(){
@@ -11712,7 +11772,7 @@ if(FLEET){
     if(box){ const h2 = box.querySelector('h2'); if(h2 && tpl.id !== 'default') h2.insertAdjacentHTML('beforeend', ` <span class="rf-note" style="font-weight:normal">· ${esc(tpl.name)}</span>`);
       const v = box.querySelector('#dcV'); if(v) v.addEventListener('change', () => { const nt = tplFor(fv(v.value)); if(nt.id !== tpl.id){ const d = (box.querySelector('#dcD') || {}).value; dailyCheck(v.value); const d2 = $('dcD'); if(d2 && d){ d2.value = d; d2.dispatchEvent(new Event('change')); } } }); }
     return r; })(dailyCheck);
-  renderFleetChecks = (orig => function(){ const r = orig.apply(this, arguments), b = $('esSet'); if(b && !$('clEdit') && can('cashier')){ b.insertAdjacentHTML('beforebegin', '<button class="rf-btn grey sm" id="clEdit">📝 Checklists</button>'); $('clEdit').onclick = checklistEditor; } return r; })(renderFleetChecks);
+  renderFleetChecks = (orig => function(){ const r = orig.apply(this, arguments), b = $('esSet'); if(b && !$('clEdit') && can('cashier')){ b.insertAdjacentHTML('beforebegin', '<button class="rf-btn grey sm" id="clEdit">📝 Checklists</button>'); $('clEdit').onclick = checklistEditor; toolsNote(); } return r; })(renderFleetChecks);
 }
 
 /* ---------- parts and procurement ---------- */
@@ -15062,6 +15122,8 @@ const hrR2 = v => Math.round(N(v) * 100) / 100;
 function payLine(p, ym, x){
   const c = hrCfg(), h = p.hr, wd = monthDays(ym).filter(d => isWorkDay(d, c.workDays)), x0 = x || {};
   let absent = 0, present = 0; wd.forEach(d => { const m = attMark(p.key, d), l = m === 'L' ? leaveOn(p.key, d) : null; if(m === 'A' || (l && l.type === 'unpaid')) absent++; else if(m === 'H') { absent += 0.5; present += 0.5; } else if(m === 'P' || m === 'L') present++; });
+  // daily rate: a rest day (Sunday, or Saturday too in a five-day week) counts when the person is marked as having worked it; leave on a rest day does not
+  if(h.basis === 'daily') monthDays(ym).filter(d => !isWorkDay(d, c.workDays)).forEach(d => { const m = attMark(p.key, d); if(m === 'P') present++; else if(m === 'H') present += 0.5; });
   const daily = h.basis === 'daily', monthly = hrMonthly(h);
   const base = daily ? N(h.dayRate) * (x0.days != null ? N(x0.days) : present) : monthly, absDed = daily ? 0 : hrR2(wd.length ? monthly / wd.length * absent : 0);
   const gross = hrR2(base - absDed + N(x0.overtime) + N(x0.bonus));
@@ -15111,7 +15173,7 @@ function hrPeopleHtml(){
 let hrAttDay = null;
 function hrAttHtml(){
   const d = hrAttDay || today(), P = hrPeople(), wd = isWorkDay(d, hrCfg().workDays);
-  return `<div class="rf-tools"><button class="rf-btn grey sm" id="hrAttPrev">◀</button><input type="date" id="hrAttD" value="${esc(d)}"><button class="rf-btn grey sm" id="hrAttNext">▶</button>${wd ? '<button class="rf-btn sm" id="hrAttAll">Mark everyone present</button>' : '<span class="rf-note">Rest day</span>'}</div>
+  return `<div class="rf-tools"><button class="rf-btn grey sm" id="hrAttPrev">◀</button><input type="date" id="hrAttD" value="${esc(d)}"><button class="rf-btn grey sm" id="hrAttNext">▶</button>${wd ? '<button class="rf-btn sm" id="hrAttAll">Mark everyone present</button>' : '<span class="rf-note">Rest day. Mark only the people who worked: daily-rate staff are paid for it, monthly pay does not change.</span>'}</div>
     ${P.map(p => { const m = attMark(p.key, d); return `<div class="rf-row"><div class="t"><span>${esc(p.name)}</span><span class="rf-badge ${(ATT[m] || [])[1] || ''}">${esc((ATT[m] || ['—'])[0])}</span></div>
       <div class="rf-seg">${Object.entries(ATT).map(([k, [l]]) => `<button class="${m === k ? 'on' : ''}" data-att="${esc(p.key)}" data-m="${k}">${k === 'L' ? 'Leave' : l.split(' ')[0]}</button>`).join('')}</div></div>`; }).join('') || '<p class="rf-note">Nobody yet.</p>'}
     <p class="rf-note">Drivers who started a duty that day show as present. Approved leave shows as leave. Absent and unpaid-leave days reduce monthly pay.</p>`;
@@ -17538,7 +17600,6 @@ if(SME){
   const tx = k => TX[smeState().lang === 'en' ? 'en' : 'pcm'][k];
   const tName = k => SME_TRADES[k].ic + ' ' + SME_TRADES[k].name;
   const smeTrades = () => { const a = (smeState().trades || []).filter(k => SME_TRADES[k]); return a.length ? a : ['mech']; };
-  const Q_NOTE = 'This Quotation is valid for 7 days from the date of issue. Prices are subject to change if not converted to an Invoice within this period.';
   let trade = {k:'mech', pick:[], f:{}}, nextTrade = '';
   const tradeCss = document.createElement('style');
   tradeCss.textContent = `html.rf-sme .sme-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}html.rf-sme .sme-chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1.5px solid #9aa7bd;background:#fff;color:#1F3864;font-size:14px;font-weight:600;cursor:pointer;box-shadow:none}
@@ -17589,8 +17650,8 @@ if(SME){
     paintChips();
   }
   const T_NOTES = Object.values(SME_TRADES).map(t => t.note).filter(Boolean);
-  function tradeNotes(){ const n = $('notes'); if(!n) return; let own = n.value; [Q_NOTE].concat(T_NOTES).forEach(s => { own = own.split(s).join(''); }); own = own.replace(/\n{2,}/g, '\n').trim();
-    n.value = [$('docType').value === 'INVOICE' && trade.k !== 'mech' ? '' : Q_NOTE, SME_TRADES[trade.k].note || '', own].filter(Boolean).join('\n'); }
+  function tradeNotes(){ const n = $('notes'); if(!n) return; let own = n.value; [QUOTE_VALIDITY].concat(Object.values(TYPE_NOTES), T_NOTES).forEach(s => { own = own.split(s).join(''); }); own = own.replace(/\n{2,}/g, '\n').trim();
+    const t = $('docType').value, adv = SME_TRADES[trade.k].note || ''; n.value = [t === 'QUOTATION' ? QUOTE_VALIDITY : t === 'INVOICE' && adv ? '' : TYPE_NOTES[t] || '', adv, own].filter(Boolean).join('\n'); }
   /* fresh = a job that is not saved yet: the trade also decides the first document and the note under it */
   function setTrade(t, fresh){ const same = t.k === trade.k; trade = {k:SME_TRADES[t.k] ? t.k : 'mech', pick:(t.pick || (same ? trade.pick : [])).slice(), f:Object.assign({}, t.f || (same ? trade.f : {}))};
     if(fresh){ const w = SME_TRADES[trade.k].start || 'JOB CARD'; if($('docType').value !== w){ $('docType').value = w; window.onDocTypeChange(); } tradeNotes();
@@ -17629,7 +17690,6 @@ if(SME){
     const pl = window.loadDoc; window.loadDoc = async function(id){ const r = await pl.apply(this, arguments); if($('docNo').dataset.savedId === id){ const d = Store.get('doc', id); setTrade(Object.assign({k:'mech', pick:[], f:{}}, d && d.trade), false); } return r; };
     const pn = window.newDocument; window.newDocument = async function(){ const r = await pn.apply(this, arguments);
       if(!$('docNo').dataset.savedId && !$('custName').value && !$('vehReg').value && !$('jcComplaint').value) setTrade({k:nextTrade || smeTrades()[0], pick:[], f:{}}, true); return r; };
-    ['onDocTypeChange', 'convertTo'].forEach(fn => { const p = window[fn]; window[fn] = function(){ const r = p.apply(this, arguments); try{ if(trade.k !== 'mech' && $('docType').value === 'INVOICE') $('notes').value = $('notes').value.split(Q_NOTE).join('').replace(/^\s+/, ''); }catch(e){} return r; }; });
     const ps = window.saveRecord; window.saveRecord = async function(){ if(trade.k === 'vulc' && !$('custName').value.trim() && !$('vehReg').value.trim()) $('custName').value = tx('walk');
       const r = await ps.apply(this, arguments);
       try{ if(trade.k !== 'mech' && $('docNo').dataset.savedId){ const pr = Object.assign({}, smeState().prices); rowsOf('parts').concat(rowsOf('labour')).forEach(x => { const d = x.querySelector('.desc-input').value.trim(), p = N(x.querySelector('.price').value); if(d && p > 0) pr[lc(d)] = p; }); smeSave({prices:pr}); } }catch(e){} return r; };
@@ -17829,15 +17889,16 @@ if(EDITION === 'robotik'){
       $('smeList').innerHTML = (L.slice(0, shown).map(k => { const z = stat(k), co = esc(k.code), ph = k.phone ? '0' + String(k.phone).replace(/^234/, '') : '';
         return `<div class="rf-row"><div class="t"><span>${esc(k.garage)}${k.area ? ' · ' + esc(k.area) : ''}</span><span class="rf-badge ${B[z][0]}">${B[z][1]}</span></div>
           <div class="m">${(k.trades || []).length ? '<b>' + esc(k.trades.map(x => TR[x] || x).join(', ')) + '</b><br>' : ''}${ph ? '📞 ' + esc(ph) + ' · ' : ''}${co}${k.consent_at ? ' · ' + (k.joined_self ? 'joined by link ' : 'signed up ') + esc(fmtDate(localDay(k.consent_at))) : ''}${k.tin ? ' · TIN ' + esc(k.tin) : ''}${k.verified_at ? ' · checked by ' + esc(k.verified_by || '') : ''}</div>
-          <div class="rf-tools">${z === 'new' ? `<button class="rf-btn" data-smev="${co}">✓ Mark checked</button>` : ''}${ph ? `<a class="rf-btn ghost" href="tel:${esc(ph)}" style="text-decoration:none">📞 Call</a><button class="rf-btn ghost" data-smec="${co}">💬 WhatsApp</button>` : ''}<button class="rf-btn ghost" data-smew="${co}">Send link again</button><button class="rf-btn ghost" data-smee="${co}">Edit</button><button class="rf-btn ghost" data-smeo="${co}">${z === 'off' ? 'Switch on' : 'Switch off'}</button></div></div>`; }).join('') || '<div class="rf-empty">No garage here yet.</div>')
+          <div class="rf-tools">${z === 'new' ? `<button class="rf-btn" data-smev="${co}">✓ Mark checked</button>` : ''}${ph ? `<a class="rf-btn ghost" href="tel:${esc(ph)}" style="text-decoration:none">📞 Call</a><button class="rf-btn ghost" data-smec="${co}">💬 WhatsApp</button>` : ''}<button class="rf-btn ghost" data-smew="${co}">Send link again</button><button class="rf-btn ghost" data-smee="${co}">Edit</button>${k.revoked_at ? '<b>Cancelled for good</b>' : `<button class="rf-btn ghost" data-smeo="${co}">${z === 'off' ? 'Switch on' : 'Switch off'}</button>`}${z === 'off' && !k.revoked_at ? `<button class="rf-btn red need-admin" data-jrv="${co}">Cancel for good</button>` : ''}</div></div>`; }).join('') || '<div class="rf-empty">No garage here yet.</div>')
         + (L.length > shown ? `<button class="rf-btn ghost" id="smeMore">Show more (${L.length - shown})</button>` : '');
       if($('smeMore')) $('smeMore').onclick = () => { shown += 100; paint(); };
       const get = el => rows.find(k => k.code === Object.values(el.dataset)[0]) || {}, patch = (k, o) => Cloud.rest('PATCH', 'rf_partner_keys?code=eq.' + encodeURIComponent(k.code), o, 'return=minimal'), L1 = $('smeList');
       bind(L1, '[data-smec]', 'click', el => { const k = get(el); openWhatsApp(k.phone ? '+' + k.phone : '', `Hello ${k.garage}, this is Robotik Fix. Welcome to AikiBridge SME. `); });
       bind(L1, '[data-smew]', 'click', el => { const k = get(el); openWhatsApp(k.phone ? '+' + k.phone : '', `Hello ${k.garage}! Here is your AikiBridge SME app from Robotik Fix, with your garage code built in:\n${smeLink(k.code)}\n\nOpen it on your phone. It is only for your garage. Help: 0803 251 6258`); });
       bind(L1, '[data-smev]', 'click', async el => { if(!(await askConfirm('Mark this garage checked? Do this only after the field officer has visited or video-called them. It opens their credit.'))) return;
-        try{ const k = get(el); await patch(k, {verified_at:nowIso(), verified_by:myName()}); const s0 = await smeCreditSettings();
+        try{ const k = get(el); if(k.phone && !k.phone_verified_at && !(await askConfirm(joinAsk(k)))) return; await joinApprove(k); const s0 = await smeCreditSettings();
           toast(smeStartCredit(k.garage, s0) ? 'Checked. Starting credit: ' + money(s0.start_limit) + ', ' + N(s0.days) + ' days.' : 'Checked.'); smeNewN = Math.max(0, smeNewN - 1); load(); }catch(e){ toast(e.message, true); } });
+      joinRevoke(L1, rows, load);
       bind(L1, '[data-smeo]', 'click', async el => { const k = get(el), off = k.active !== false; if(!(await askConfirm(off ? 'Switch off ' + k.garage + '? Its code stops working: no orders and no credit. The records on its phone stay.' : 'Switch ' + k.garage + ' on again?'))) return;
         try{ await patch(k, {active:!off}); toast(off ? 'Switched off.' : 'Switched on.'); load(); }catch(e){ toast(e.message, true); } });
       bind(L1, '[data-smee]', 'click', el => { const k = get(el); formModal('Edit ' + k.garage, [{k:'phone', label:'Phone number', type:'tel'}, {k:'area', label:'Area'}, {k:'tin', label:'Tax ID (TIN)'}], {phone:k.phone ? '0' + String(k.phone).replace(/^234/, '') : '', area:k.area || '', tin:k.tin || ''}, async o => {
@@ -18110,8 +18171,8 @@ if(EDITION === 'partner' && !SME){
     const v = $('view-home'), old = $('jcCard'); if(old && old.contains(document.activeElement)) return; if(old) old.remove();
     if(!v || fcOn() || (partnerCode() && !codeWaiting())) return;
     const d = document.createElement('div'); d.className = 'card'; d.id = 'jcCard';
-    if(codeWaiting()){ d.innerHTML = `<h2>YOUR GARAGE CODE</h2><p style="font-size:20px;font-weight:800;margin:4px 0">${esc(partnerCode())}</p><p class="rf-note">Robotik Fix can see your garage and is checking it. You can use the app and send work now.</p><div class="rf-tools"><button class="rf-btn ghost" id="jcCheck">Check again</button></div>`;
-      v.prepend(d); $('jcCheck').onclick = async () => { await checkApproved(true); codeCard(); }; return; }
+    if(codeWaiting()){ d.innerHTML = `<h2>YOUR GARAGE CODE</h2><p style="font-size:20px;font-weight:800;margin:4px 0">${esc(partnerCode())}</p><p class="rf-note">Robotik Fix can see your garage. Confirm your phone, and we will approve it. You can use the app and send work now.</p><div class="rf-tools"><button class="rf-btn wa" id="jcConf">💬 Confirm my phone</button><button class="rf-btn ghost" id="jcCheck">Check again</button></div>`;
+      v.prepend(d); $('jcConf').onclick = confirmPhone; $('jcCheck').onclick = async () => { await checkApproved(true); codeCard(); }; return; }
     const c = ((brandSetting() || {}).companies || [])[0] || {}, a = askState() || {};
     d.innerHTML = `<h2>GET YOUR GARAGE CODE</h2><p>Free. The code links your garage to Robotik Fix.</p>
       <div class="field"><label for="jcName">Garage name</label><input id="jcName" maxlength="80" autocomplete="organization" value="${esc(a.name || (/YOUR GARAGE NAME/i.test(c.name || '') ? '' : c.name) || '')}"></div>
@@ -18133,6 +18194,256 @@ if(EDITION === 'partner' && !SME){
   renderHome = (orig => function(){ const r = orig.apply(this, arguments); try{ codeCard(); }catch(e){ console.warn('code card', e); } return r; })(renderHome);
   window.addEventListener('load', () => setTimeout(async () => { if(!partnerCode() && askState()) await askCode(); const was = codeWaiting(); if(was) await checkApproved(); if(curTab === 'home') codeCard(); }, 800));
 }
+/* ===================== WakaFleet v11.18: branding permits (LASAA), driver training, tyre photo reading, vehicle on-boarding ===================== */
+if(FLEET){
+const NG = HQ_JOBS, PERMIT = NG ? 'LASAA branding permit' : 'Branding / advert permit', LASAA_WEB = 'https://lasaa.lg.gov.ng/permits/mobile-branding-permit', LASAA_APP = 'https://play.google.com/store/apps/details?id=ng.adspace.lasaamobile';
+const mayVeh = () => !isDriverUser() && canP('vehicles'), later = fn => setTimeout(fn, 50);
+const box$ = (b, s) => b.querySelector(s), pick = (b, s, fn) => b.querySelectorAll(s).forEach(x => x.onclick = e => { e.preventDefault(); fn(x, e); });
+
+/* ---------- photos of vehicles and tyres: the team's private photo storage, or this phone's photo store (never inside the record) ---------- */
+const fpDb = () => new Promise((res, rej) => { const q = indexedDB.open('robotik_fleet_photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+const fpDo = (m, fn) => fpDb().then(db => new Promise((res, rej) => { const t = db.transaction('p', m), q = fn(t.objectStore('p')); t.oncomplete = () => { db.close(); res(q.result); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); }; }));
+async function keepPhoto(file, root){
+  const du = await resizeImage(file, 1280), at = nowIso();
+  if(mode === 'cloud'){ const up = await uploadMedia(await (await fetch(du)).blob(), root, 'jpg', 'image/jpeg'); return {src:up.url, path:up.path, at}; }
+  const k = uid('fph'); await fpDo('readwrite', s => s.put(du, k)); return {src:'idb:' + k, at};
+}
+const phImg = (p, alt) => /^idb:/.test(p.src) ? `<img data-idb="${esc(p.src.slice(4))}" alt="${esc(alt || 'Photo')}">` : `<img src="${esc(p.src)}" alt="${esc(alt || 'Photo')}">`;
+function phFill(root){ root.querySelectorAll('img[data-idb]').forEach(async i => { try{ const d = await fpDo('readonly', s => s.get(i.dataset.idb)); if(d) i.src = d; else i.replaceWith(Object.assign(document.createElement('div'), {className:'rf-note', textContent:'This photo is on another phone.'})); }catch(e){} }); }
+const camBtn = (id, text) => `<label class="rf-btn" style="cursor:pointer">${text}<input type="file" id="${id}" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
+const galBtn = (id, text) => `<label class="rf-btn grey" style="cursor:pointer">${text}<input type="file" id="${id}" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
+
+/* ---------- reading the writing in a photo, on this phone ---------- */
+let eye = null, eyeN = 0; const eyeWait = new Map(); let eyeLoad = null;
+function eyeWorker(){
+  if(eye) return eye; eye = new Worker('./eye.js');
+  eye.onmessage = e => { const d = e.data; if(d.load != null){ if(eyeLoad) eyeLoad(d.load); if(d.load === 1) try{ localStorage.setItem('rf3_eye', '1'); }catch(x){} return; } const w = eyeWait.get(d.id); if(!w) return; eyeWait.delete(d.id); d.error ? w[1](Object.assign(new Error(d.error), {why:d.why})) : w[0](d.lines); };
+  eye.onerror = () => { eyeWait.forEach(w => w[1](new Error('read'))); eyeWait.clear(); eye = null; };
+  return eye;
+}
+async function eyeRead(file, onLoad){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = new Image(); await new Promise((r, j) => { img.onload = r; img.onerror = () => j(new Error('photo')); img.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); const px = g.getImageData(0, 0, c.width, c.height).data; eyeLoad = onLoad || null;
+    return await new Promise((res, rej) => { const id = ++eyeN; eyeWait.set(id, [res, rej]); eyeWorker().postMessage({id, w:c.width, h:c.height, rgba:px}, [px.buffer]); });
+  }finally{ eyeLoad = null; URL.revokeObjectURL(url); }
+}
+const eyeSays = e => e.message === 'download' ? 'The photo reader could not be downloaded. Check your internet and try again, or type the details.' : e.message === 'photo' ? 'This picture could not be opened.' : 'The photo could not be read. Type the details.';
+async function eyeAsk(){ let have = false; try{ have = !!localStorage.getItem('rf3_eye'); }catch(e){} return have || await askConfirm('The photo reader is downloaded once, about 24 MB. After that it works without internet. Download it now?'); }
+
+const TYRE_BRANDS = ['Michelin', 'Bridgestone', 'Goodyear', 'Continental', 'Pirelli', 'Dunlop', 'Hankook', 'Yokohama', 'Kumho', 'Toyo', 'Nexen', 'Firestone', 'BFGoodrich', 'Cooper', 'Maxxis', 'Nokian', 'Falken', 'Apollo', 'MRF', 'CEAT', 'Double Coin', 'Doublestar', 'Triangle', 'Linglong', 'Westlake', 'Goodride', 'Chaoyang', 'Chengshan', 'Austone', 'Aeolus', 'Sailun', 'Sunfull', 'Kapsen', 'Annaite', 'Hifly', 'Roadx', 'Windforce', 'Boto', 'Powertrac', 'Infinity', 'Barum', 'Kelly', 'Kleber', 'Uniroyal', 'General Tire', 'Giti', 'Roadshine', 'Royal Black', 'Ovation', 'Habilead', 'Haida', 'Compasal', 'Landy', 'Zextour', 'Joyroad', 'Accelera', 'GT Radial', 'Sumitomo', 'Federal', 'Nankang', 'Achilles', 'Roadstone', 'Marshal', 'Laufenn', 'Advance', 'Samson', 'Long March', 'Supercargo', 'Jinyu', 'Fullrun', 'Constancy', 'Farroad', 'Blacklion', 'Superhawk', 'Radar', 'Rapid', 'Three-A', 'Aplus', 'Arivo', 'Greentrac', 'Lanvigator', 'Bearway', 'Vikrant', 'JK Tyre', 'BKT', 'Tigar', 'Matador', 'Riken', 'Taurus', 'Viking', 'Gislaved', 'Semperit', 'Vredestein', 'Kenda', 'Deestone', 'Otani'];
+const lev = (a, b) => { const d = Array.from({length:b.length + 1}, (_, i) => i); for(let i = 1; i <= a.length; i++){ let p = d[0]; d[0] = i; for(let j = 1; j <= b.length; j++){ const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+const RIMS = ['10', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '17.5', '19.5', '22.5', '24.5'], SPEEDS = 'JKLMNPQRSTUHVWY';
+const rimOf = r => { r = String(r).replace(',', '.'); if(/^(17|19|22|24)5$/.test(r)) r = r.slice(0, 2) + '.5'; return RIMS.includes(r) ? r : ''; };
+function wwyy(s){ const w = N(s.slice(0, 2)), y = N(s.slice(2)); if(w < 1 || w > 53) return false; const now = new Date(), d = new Date(Date.UTC(2000 + y, 0, 1 + (w - 1) * 7)); return d <= now; }
+/* reads lines of text; only values that can be a real tyre marking are kept, each with sure:true|false. Nothing is guessed. */
+function parseTyre(lines){
+  const L = lines.map(l => ({t:String(l.t || '').toUpperCase().trim(), c:N(l.c) || 0.5, x:N(l.x), y:N(l.y), w:N(l.w), h:N(l.h)})), votes = {}, seen = {};
+  const vote = (k, v, c, sure) => { if(!v) return; const m = votes[k] = votes[k] || {}; const o = m[v] = m[v] || {v, c:0, n:0, sure:false}; o.n++; o.c = Math.max(o.c, c); if(sure) o.sure = true; };
+  L.forEach(l => { const s = l.t.replace(/\s+/g, ' ').replace(/(\d)O/g, '$10').replace(/O(\d)/g, '0$1'); let m, after = '';
+    if((m = s.match(/(?:^|[^\d])(\d{2}5)\s*([\/|\\I1L]?)\s*([2-9][05]|100)\s*Z?\s*([RDB]|-)\s*F?\s*(\d{2}[.,]\d|\d{3}|\d{2})/)) && N(m[1]) >= 125 && N(m[1]) <= 455 && rimOf(m[5])){ vote('size', `${m[1]}/${m[3]}R${rimOf(m[5])}`, l.c, m[2] === '/' || l.c > 0.85); after = s.slice(m.index + m[0].length); }
+    else if((m = s.match(/(?:^|[^\d])(\d{1,2})[.,\s]?(00|25|50)\s*(R|-)\s*(\d{2}[.,]\d|\d{2})(?!\d)/)) && N(m[1]) >= 5 && N(m[1]) <= 14 && rimOf(m[4])){ vote('size', `${m[1]}.${m[2]}${m[3]}${rimOf(m[4])}`, l.c, l.c > 0.8); after = s.slice(m.index + m[0].length); }
+    else if((m = s.match(/(?:^|[^\d])(1[0-3]|[89])\s*R\s*(\d{2}[.,]5|\d{2}5)/)) && rimOf(m[2])){ vote('size', `${m[1]}R${rimOf(m[2])}`, l.c, l.c > 0.8); after = s.slice(m.index + m[0].length); }
+    const li = (after || s).match(after ? /^\s*C?\s*\(?(\d{2,3})(?:\s*\/\s*(\d{2,3}))?\s*([A-Z])\b/ : /^\(?(\d{2,3})(?:\s*\/\s*(\d{2,3}))?\s*([A-Z])\)?$/);
+    if(li && SPEEDS.includes(li[3]) && N(li[1]) >= 60 && N(li[1]) <= 175 && (!li[2] || (N(li[2]) >= 60 && N(li[2]) <= N(li[1])))) vote('load', li[1] + (li[2] ? '/' + li[2] : '') + li[3], l.c, !!after);
+    const isDot = /D[O0]T/.test(l.t), end = l.t.replace(/[^A-Z0-9]+$/, '').match(/(\d{4})$/);
+    if(isDot && end && wwyy(end[1])){ vote('dot', end[1], l.c, l.c > 0.7); const tin = l.t.slice(l.t.search(/D[O0]T/)).replace(/^D[O0]T\s*/, '').replace(/\s+/g, ' ').trim(); if(tin.length > 6) vote('serial', 'DOT ' + tin, l.c, false); }
+    else if(/^[A-Z]?\s?\d{4}$/.test(l.t) && end && wwyy(end[1])) vote('dot', end[1], l.c * 0.8, L.some(o => o !== l && /D[O0]T/.test(o.t) && Math.abs(o.y - l.y) < Math.max(o.h, l.h) * 2.5));
+    if(isDot && /(^|[^\d])\d{3}$/.test(l.t)) seen.old = true;
+    const word = l.t.replace(/[^A-Z]/g, ''); TYRE_BRANDS.forEach(b => { const u = b.toUpperCase().replace(/[^A-Z]/g, ''); if(word === u || (u.length > 5 && word.includes(u))) vote('brand', b, l.c + 1, true); else if(u.length > 5 && Math.abs(word.length - u.length) < 2 && lev(word, u) === 1) vote('brand', b, l.c, false); });
+    if((m = s.match(/(\d{1,2})\s?P\.?R\b/)) && N(m[1]) >= 4 && N(m[1]) <= 24) vote('ply', m[1] + ' PR', l.c, l.c > 0.8);
+    if((m = l.t.match(/MADE\s*IN\s*([A-Z][A-Z .]{3,20})/))) vote('country', m[1].trim().replace(/\w+/g, w => w[0] + w.slice(1).toLowerCase()), l.c, l.c > 0.8);
+    if(/TUBELESS/.test(l.t)) seen.tubeless = true; if(/TUBE\s?TYPE/.test(l.t)) seen.tubetype = true; if(/^M\s?[+&.]\s?S$/.test(l.t)) seen.ms = true; });
+  const out = {}; Object.keys(votes).forEach(k => { const a = Object.values(votes[k]).sort((x, y) => (y.sure - x.sure) || (y.n * y.c - x.n * x.c)); out[k] = {v:a[0].v, sure:a[0].sure && a.filter(z => z.sure).length === 1}; });
+  if(seen.tubeless) out.tube = {v:'Tubeless', sure:true}; else if(seen.tubetype) out.tube = {v:'Tube type', sure:true}; if(seen.old) out.old = true;
+  return out;
+}
+function parseVin(lines){
+  const T = lines.map(l => String(l.t || '').toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean), found = [];
+  const VAL = {A:1, B:2, C:3, D:4, E:5, F:6, G:7, H:8, J:1, K:2, L:3, M:4, N:5, P:7, R:9, S:2, T:3, U:4, V:5, W:6, X:7, Y:8, Z:9}, WT = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+  const chk = v => { const r = [...v].reduce((a, c, i) => a + (/\d/.test(c) ? +c : VAL[c]) * WT[i], 0) % 11; return v[8] === (r === 10 ? 'X' : String(r)); };
+  T.forEach((s, i) => { const c = s.replace(/^(VIN|CHASSISNO|CHASSIS|FRAMENO)[:.]?/, '').replace(/[OQ]/g, '0').replace(/I/g, '1'); if(c.length === 17 && /\d{3}$/.test(c)) found.push({v:c, ok:chk(c), c:N(lines[i] && lines[i].c)}); });
+  found.sort((a, b) => (b.ok - a.ok) || (b.c - a.c)); return found[0] || null;
+}
+
+/* ---------- tyre photo reader: take the photos, check what was read, then it fills the tyre form ---------- */
+let tyreScan = null;
+function tyreReader(done, opt){
+  opt = opt || {}; const R = {lines:[], photo:null, f:{}}, F = [['size', 'Tyre size', 'e.g. 315/80R22.5'], ['dot', 'Date code (4 numbers)', 'e.g. 2324'], ['brand', 'Brand & pattern', ''], ['load', 'Load and speed mark', 'e.g. 156/150L'], ['ply', 'Ply rating', 'e.g. 20 PR'], ['serial', 'Serial / DOT number', ''], ['country', 'Made in', ''], ['tube', 'Tube', 'Tubeless or tube type']];
+  const m = document.createElement('div'); m.className = 'wf-over'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Read tyre from photo'); document.body.appendChild(m);
+  const close = () => { m.remove(); if(opt.back) opt.back(); };
+  m.innerHTML = `<div class="wf-box"><h2>📷 Read the tyre</h2><p>Take close photos, one part at a time. Wipe the tyre first.</p><ol><li>The <b>size</b>, like 315/80R22.5</li><li>The <b>DOT number</b> that ends with 4 numbers</li><li>The <b>brand name</b></li></ol>
+    <div class="rf-tools">${camBtn('trCam', '📷 Take photo')}${galBtn('trGal', '🖼 Choose photos')}</div><div id="trMsg" role="status" class="rf-note"></div><div id="trPh"></div>
+    <div id="trF" hidden>${F.map(([k, l, ph]) => `<div class="field"><label for="tr_${k}">${l} <span data-trt="${k}"></span></label><input id="tr_${k}" placeholder="${esc(ph)}" maxlength="60"></div>`).join('')}<div id="trAge"></div></div>
+    <div class="rf-tools"><button class="rf-btn green" id="trOk" hidden>✓ I checked them. Use these</button><button class="rf-btn grey" id="trX">Cancel</button></div></div>`;
+  const q = s => m.querySelector(s), msg = t => { q('#trMsg').textContent = t; }, age = () => { const d = q('#tr_dot').value.trim(), dt = dotDate(d), max = N(fsetting('tyreMaxAge')) || 6; let h = '';
+    if(d && (!/^\d{4}$/.test(d) || !wwyy(d))) h = '<p class="neg"><b>This date code is not possible.</b> It is week and year, like 2324 (week 23 of 2024).</p>';
+    else if(dt){ const y = tyreAgeYears({dot:d}); h = `<p><b>Made in week ${N(d.slice(0, 2))} of ${2000 + N(d.slice(2))}</b>, ${nf(y, 1)} years old.${y > max ? ` <b class="neg">Older than your ${max}-year limit.</b>` : ''}</p>`; }
+    if(opt.size && q('#tr_size').value.trim() && norm2(q('#tr_size').value) !== norm2(opt.size)) h += `<p class="neg"><b>This vehicle uses ${esc(opt.size)}.</b> This tyre is a different size.</p>`;
+    if(R.old && !d) h += '<p class="neg">The date code looks like 3 numbers. That means the tyre was made before the year 2000. Check it.</p>'; q('#trAge').innerHTML = h; }, norm2 = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const show = () => { const p = parseTyre(R.lines); R.old = p.old; q('#trF').hidden = q('#trOk').hidden = false; F.forEach(([k]) => { const i = q('#tr_' + k), t = q(`[data-trt="${k}"]`); if(!i.dataset.typed && p[k]) i.value = p[k].v; t.innerHTML = i.dataset.typed ? '' : p[k] ? (p[k].sure ? '<span class="rf-badge green">read</span>' : '<span class="rf-badge amber">not sure, check it</span>') : ['size', 'dot', 'brand'].includes(k) ? '<span class="rf-badge">not seen, type it</span>' : ''; }); age();
+    const miss = [['size', 'size'], ['dot', 'DOT number'], ['brand', 'brand']].filter(([k]) => !q('#tr_' + k).value).map(x => x[1]); msg(miss.length ? 'Not seen yet: ' + miss.join(', ') + '. Take one more close photo, or type it.' : 'Compare each one with the tyre before you continue.'); };
+  const take = async files => { if(!files.length || !(await eyeAsk())) return; q('#trCam').disabled = q('#trGal').disabled = true;
+    for(const f of [...files].slice(0, 4)){ try{ msg('Reading the photo…'); const ln = await eyeRead(f, x => msg(x < 1 ? 'Getting the photo reader ready: ' + Math.round(x * 100) + '%' : 'Reading the photo…')); if(!m.isConnected) return; R.lines = R.lines.concat(ln); if(!R.file || (parseTyre(ln).dot && !R.hasDot)){ R.file = f; R.hasDot = !!parseTyre(ln).dot; }
+        const im = document.createElement('img'); im.alt = 'Tyre photo'; im.className = 'wf-th'; im.src = await resizeImage(f, 200); q('#trPh').appendChild(im); show(); }catch(e){ console.warn('tyre photo', e.message, e.why || ''); q('#trF').hidden = q('#trOk').hidden = false; msg(eyeSays(e)); } }
+    q('#trCam').disabled = q('#trGal').disabled = false; q('#trCam').value = q('#trGal').value = ''; };
+  q('#trCam').onchange = q('#trGal').onchange = e => take([...e.target.files]); q('#trX').onclick = close;
+  m.querySelectorAll('#trF input').forEach(i => i.oninput = () => { i.dataset.typed = 1; const t = q(`[data-trt="${i.id.slice(3)}"]`); if(t) t.innerHTML = ''; age(); });
+  q('#trOk').onclick = async () => { const o = {}; F.forEach(([k]) => { o[k] = q('#tr_' + k).value.trim(); }); if(o.dot && (!/^\d{4}$/.test(o.dot) || !wwyy(o.dot))){ msg('Correct the date code first, or clear it.'); q('#tr_dot').focus(); return; }
+    q('#trOk').disabled = true; if(R.file && !opt.noPhoto) try{ o.photo = await keepPhoto(R.file, 'tyre_' + uid('t')); }catch(e){ toast('The tyre photo was not kept: ' + e.message, true); } m.remove(); done(o); };
+  later(() => q('#trCam').focus());
+}
+formModal = (orig => function(title, fields, values, onSave, extra){
+  const dot = fields.findIndex(f => f.k === 'dot'), size = fields.findIndex(f => f.k === 'size'); if(dot < 0 || size < 0) return orig.apply(this, arguments);
+  let scan = null; const save = async v => { tyreScan = scan; try{ return await onSave(v); }finally{ tyreScan = null; } };
+  const b = orig.call(this, title, fields, values, save, extra), el = k => { const i = fields.findIndex(f => f.k === k); return i < 0 ? null : box$(b, '#rfF_' + i); };
+  b.querySelector('h3').insertAdjacentHTML('afterend', '<div class="rf-tools"><button type="button" class="rf-btn green" id="tyRead">📷 Read the tyre from a photo</button></div><div class="rf-note" id="tyReadN" role="status"></div>');
+  box$(b, '#tyRead').onclick = () => tyreReader(o => { scan = o; ['size', 'dot', 'brand', 'serial'].forEach(k => { const i = el(k); if(i && o[k]) i.value = o[k]; }); const t = el('tyreId'); if(t){ t.value = 'new'; } box$(b, '#tyReadN').textContent = 'Filled from the photo: ' + [o.size, o.dot && 'made ' + o.dot, o.brand, o.load].filter(Boolean).join(' · ') + '. Now tap Save.'; }, {size:(values || {}).size || ''});
+  return b;
+})(formModal);
+Store.put = (orig => function(kind, d, opts){ if(kind === 'ftyre' && tyreScan && d && !d.id){ const s = tyreScan; d = Object.assign({}, d, {loadIdx:s.load || '', ply:s.ply || '', country:s.country || '', tube:s.tube || ''}, s.photo ? {photo:s.photo} : {}); } return orig.call(this, kind, d, opts); })(Store.put);
+tyreDetail = (orig => function(id){ const r = orig.apply(this, arguments), ty = Store.get('ftyre', id), h = document.querySelector('#rfModal .box h2'); if(ty && h){ const x = [ty.loadIdx && 'Load and speed ' + ty.loadIdx, ty.ply, ty.tube, ty.country && 'Made in ' + ty.country].filter(Boolean); if(x.length || ty.photo){ h.insertAdjacentHTML('afterend', `${x.length ? `<div class="m">${x.map(esc).join(' · ')}</div>` : ''}${ty.photo ? `<div class="wf-ph1">${phImg(ty.photo, 'Photo of this tyre')}</div>` : ''}`); phFill(h.parentNode); } } return r; })(tyreDetail);
+
+/* ---------- branding permits ---------- */
+FV_PAPERS.push(['lasaaExp', PERMIT]);
+paperAlerts = (orig => function(t){ return orig.apply(this, arguments).filter(p => p.k !== 'lasaaExp' || t.branded !== 'No'); })(paperAlerts);
+const isBranded = t => t.branded === 'Full' || t.branded === 'Part';
+function permitState(t){ if(!isBranded(t)) return t.branded === 'No' ? ['', 'Not branded'] : ['amber', 'Not answered']; if(!t.lasaaExp) return ['red', 'No permit recorded']; const l = daysTo(t.lasaaExp); return l < 0 ? ['red', 'Expired ' + fmtDate(t.lasaaExp)] : l <= 30 ? ['amber', l + ' days left'] : ['green', 'Valid to ' + fmtDate(t.lasaaExp)]; }
+fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ fvList().filter(t => isBranded(t) && !t.lasaaExp).forEach(t => out.push({sev:2, icon:'🎨', text:`${fvShort(t)}: branded, but no ${PERMIT} is recorded`, act:['veh', t.id]})); }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+const lasaaLinks = () => NG ? `<div class="rf-tools"><a class="rf-btn grey" href="${LASAA_WEB}" target="_blank" rel="noopener">Open the LASAA website</a><a class="rf-btn grey" href="${LASAA_APP}" target="_blank" rel="noopener">LASAA phone app</a></div><p class="rf-note">WakaFleet is not connected to LASAA. Pay for the permit and check it on LASAA's own website or app, then type it here. WakaFleet reminds you 30 days before it ends.</p>` : '';
+function brandingForm(id, back){
+  const t = fv(id); if(!t) return; let ph = (t.permitPhotos || []).slice(); const yr = N(today().slice(0, 4));
+  const b = modal(`<h2 style="margin-top:0">🎨 Branding: ${esc(fvShort(t))}</h2><div class="field"><label for="brB">Is there a company name, logo or advert on this vehicle?</label><select id="brB"><option value="">Choose…</option>${[['Full', 'Yes, over the whole vehicle'], ['Part', 'Yes, on part of it (doors, back)'], ['No', 'No, it is plain']].map(([k, l]) => `<option value="${k}"${t.branded === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="brP"><div class="field"><label for="brT">What is on it?</label><input id="brT" value="${esc(t.brandText || '')}" placeholder="e.g. our logo on both doors"></div><div class="field"><label for="brN">Permit number</label><input id="brN" value="${esc(t.lasaaNo || '')}"></div>
+    <div class="field"><label for="brY">Permit year</label><select id="brY"><option value="">—</option>${[yr - 1, yr, yr + 1].map(y => `<option${String(t.lasaaYear) === String(y) ? ' selected' : ''}>${y}</option>`).join('')}</select>${NG ? '<div class="rf-note">A LASAA permit runs from January to December, so choosing the year sets the last day.</div>' : ''}</div>
+    <div class="field"><label for="brE">Permit ends on</label><input id="brE" type="date" value="${esc(t.lasaaExp || '')}"></div>
+    <div class="field"><label>Photo of the permit or its QR code</label><div class="fl-photos" id="brPh"></div><div class="rf-tools">${camBtn('brCam', '📷 Take photo')}</div></div>${lasaaLinks()}</div>
+    <div class="rf-tools"><button class="rf-btn green" id="brOk">Save</button><button class="rf-btn grey" id="brX">Cancel</button></div>`);
+  const q = s => box$(b, s), draw = () => { q('#brPh').innerHTML = ph.map((p, i) => `<div>${phImg(p, 'Permit photo')}<button type="button" data-brd="${i}" aria-label="Remove photo">✕</button></div>`).join(''); phFill(q('#brPh')); pick(b, '[data-brd]', x => { ph.splice(N(x.dataset.brd), 1); draw(); }); }, tog = () => { q('#brP').hidden = !['Full', 'Part'].includes(q('#brB').value); };
+  draw(); tog(); q('#brB').onchange = tog; q('#brY').onchange = () => { if(NG && q('#brY').value) q('#brE').value = q('#brY').value + '-12-31'; };
+  q('#brCam').onchange = async e => { const f = e.target.files[0]; if(!f) return; if(ph.length > 3){ toast('4 photos are enough. Remove one first.', true); return; } try{ ph.push(await keepPhoto(f, 'veh_' + id)); draw(); }catch(x){ toast('Photo not saved: ' + x.message, true); } e.target.value = ''; };
+  const end = () => { closeModal(); if(back) later(back); }; q('#brX').onclick = end;
+  q('#brOk').onclick = () => { const v = q('#brB').value; if(!v){ toast('Choose yes or no first.', true); q('#brB').focus(); return; } const y = q('#brY').value, e = q('#brE').value; if(v !== 'No' && y && e && e.slice(0, 4) !== y && NG){ toast('The permit year and the last day do not agree.', true); return; }
+    Store.put('truck', Object.assign({}, fv(id), v === 'No' ? {branded:v} : {branded:v, brandText:q('#brT').value.trim(), lasaaNo:q('#brN').value.trim(), lasaaYear:y, lasaaExp:e, permitPhotos:ph})); toast('Saved.'); end(); };
+}
+function brandingList(){
+  const L = fvList(), rank = t => ({red:0, amber:1, green:2, '':3})[permitState(t)[0]]; const n = f => L.filter(f).length;
+  const b = modal(`<h2 style="margin-top:0">🎨 Branding permits</h2>${fleetKpis([['Branded', n(isBranded)], ['Valid', n(t => isBranded(t) && permitState(t)[0] === 'green')], ['Need action', n(t => isBranded(t) && permitState(t)[0] !== 'green')], ['Not answered', n(t => !t.branded)]])}
+    ${L.slice().sort((a, c) => rank(a) - rank(c)).map(t => { const s = permitState(t); return `<button type="button" class="wf-row" data-brg="${esc(t.id)}"><span><b>${esc(fvShort(t))}</b> ${esc(t.model || '')}${t.lasaaNo ? '<br><small>Permit ' + esc(t.lasaaNo) + '</small>' : ''}</span><span class="rf-badge ${s[0]}">${esc(s[1])}</span></button>`; }).join('') || '<div class="rf-empty">No vehicles yet.</div>'}${lasaaLinks()}
+    <div class="rf-tools"><button class="rf-btn grey" id="brCsv">⬇ List for renewal (CSV)</button><button class="rf-btn grey" id="brC">Close</button></div>`);
+  pick(b, '[data-brg]', x => { if(mayVeh()) brandingForm(x.dataset.brg, brandingList); }); box$(b, '#brC').onclick = closeModal;
+  box$(b, '#brCsv').onclick = () => downloadCsv('branding_permits_' + today() + '.csv', [['Registration', 'Vehicle', 'Type', 'Colour', 'Branding', 'What is on it', 'Permit no.', 'Permit year', 'Ends on', 'Status']].concat(L.filter(t => t.branded !== 'No').map(t => [t.plate, t.model, t.type, t.colour || '', {Full:'Full', Part:'Part'}[t.branded] || 'Not answered', t.brandText || '', t.lasaaNo || '', t.lasaaYear || '', t.lasaaExp || '', permitState(t)[1]])));
+}
+
+/* ---------- vehicle on-boarding: new, Tokunbo or Nigerian used ---------- */
+const CONDS = NG ? [['new', '🆕 Brand new', 'From a dealer. Nobody has used it.'], ['tokunbo', '🚢 Tokunbo', 'Foreign used. Just came into Nigeria.'], ['local', '🇳🇬 Nigerian used', 'Used in Nigeria before you got it.']] : [['new', '🆕 Brand new', 'From a dealer. Nobody has used it.'], ['tokunbo', '🚢 Imported used', 'Used in another country before.'], ['local', '🚗 Locally used', 'Used in this country before you got it.']];
+const condName = k => ((CONDS.find(c => c[0] === k) || [])[1] || '').replace(/^\S+\s/, '');
+const OB_PH = [['front', 'Front', 1], ['back', 'Back', 1], ['left', 'Left side', 1], ['right', 'Right side', 1], ['vin', 'Chassis number', 1], ['dash', 'Dashboard (km)', 1], ['engine', 'Engine', 0], ['inside', 'Inside', 0], ['damage', 'Any damage', 0], ['papers', 'Papers', 0]];
+const OB_CK = {all:['The chassis number on the body is the same as on the papers', 'No warning light stays on after the engine starts', 'Lights, horn and wipers work', 'Brakes and steering feel right on a short drive', 'Jack, wheel spanner and spare tyre are inside', 'Two keys received'],
+  new:['Sales invoice received', 'Warranty booklet received', 'No scratch or dent from delivery'],
+  tokunbo:['Customs papers received and checked', 'No sign of accident repair (paint, welding, gaps)', 'No sign of flood water (smell, mud, rust under seats)', 'The km reading looks true for the wear', 'Airbag light comes on, then goes off', 'All tyres checked for age'],
+  local:['Proof that the seller owns it', 'Change of ownership started', 'No unpaid fines or loan on it, as far as you checked', 'Past service records asked for', 'No sign of accident repair (paint, welding, gaps)', 'All tyres checked for age']};
+const obChecks = c => (OB_CK[c] || []).concat(OB_CK.all), COLOURS = ['White', 'Black', 'Silver', 'Grey', 'Blue', 'Red', 'Green', 'Yellow', 'Gold', 'Brown', 'Orange', 'Cream', 'Wine'];
+const obMissing = t => { const o = t.onboard || {}, P = t.photos || [], m = []; if(!t.vin) m.push('chassis number'); if(t.unregistered) m.push('registration number'); if(!t.colour) m.push('colour'); const np = OB_PH.filter(p => p[2] && !P.some(x => x.k === p[0])).map(p => p[1].toLowerCase()); if(np.length) m.push('photos: ' + np.join(', ')); const nc = obChecks(o.cond).filter(c => !(o.checks || {})[c]).length; if(nc) m.push(nc + ' check' + (nc > 1 ? 's' : '') + ' not answered'); return m; };
+const obFaults = t => Object.entries((t.onboard || {}).checks || {}).filter(x => x[1] === 'No').map(x => x[0]);
+const OB_STEPS = ['Type', 'Chassis', 'Details', 'Photos', 'Checks', 'Papers'];
+function onboard(id, step){
+  if(!mayVeh()){ toast('Your role cannot add vehicles.', true); return; }
+  let t = id ? fv(id) : null, D = t ? Object.assign({}, t, {cond:(t.onboard || {}).cond}) : (() => { try{ return JSON.parse(localStorage.getItem('rf3_ob_draft') || 'null') || {}; }catch(e){ return {}; } })(), S = step != null ? step : t ? 3 : 0;
+  const keep = () => { if(!t) try{ localStorage.setItem('rf3_ob_draft', JSON.stringify(D)); }catch(e){} }, put = x => { t = Store.put('truck', Object.assign({}, fv(t.id), x)); };
+  const draw = () => {
+    const nav = (next, back) => `<div class="rf-tools" style="margin-top:14px"><button class="rf-btn grey" id="obB">${back || '← Back'}</button><button class="rf-btn green" id="obN" style="flex:1">${next || 'Next →'}</button></div>`;
+    const head = `<h2 style="margin-top:0">On-board a vehicle</h2><div class="wf-steps" aria-label="Step ${S + 1} of 6: ${OB_STEPS[S]}">${OB_STEPS.map((s, i) => `<span class="${i < S ? 'd' : i === S ? 'on' : ''}">${s}</span>`).join('')}</div>${t ? `<p class="rf-note">${esc(fvShort(t))} ${esc(t.model || '')} · ${esc(condName((t.onboard || {}).cond))}. Saved. You can stop and finish later.</p>` : ''}`;
+    let b, q; const go = n => { S = n; keep(); draw(); const x = document.querySelector('#rfModal .box'); if(x) x.scrollTop = 0; }, end = () => { closeModal(); if(t){ fvOpen = t.id; } if(curTab === 'fvehicles') renderFleetVehicles(); };
+    const bindNav = fn => { q('#obB').onclick = () => S ? go(S - 1) : end(); q('#obN').onclick = fn; };
+    if(S === 0){ b = modal(head + `<p>What kind of vehicle is it?</p>${CONDS.map(c => `<button type="button" class="wf-row big${D.cond === c[0] ? ' on' : ''}" data-obc="${c[0]}"><span><b>${c[1]}</b><br><small>${c[2]}</small></span></button>`).join('')}<div class="rf-tools"><button class="rf-btn grey" id="obX">Cancel</button></div>`);
+      pick(b, '[data-obc]', x => { D.cond = x.dataset.obc; if(t) put({onboard:Object.assign({}, t.onboard, {cond:D.cond})}); go(1); }); box$(b, '#obX').onclick = end; return; }
+    if(S === 1){ b = modal(head + `<div class="field"><label for="obV">Chassis number (VIN)</label><input id="obV" maxlength="25" autocapitalize="characters" autocomplete="off" value="${esc(D.vin || '')}" placeholder="17 letters and numbers"></div><div class="rf-tools">${camBtn('obVc', '📷 Read it from a photo')}<button type="button" class="rf-btn grey" id="obVl">🔎 Find the make and year</button></div><p class="rf-note" id="obVm" role="status">Look at the bottom of the windscreen, the driver's door post, or the papers.</p>` + nav()); q = s => box$(b, s);
+      const val = () => q('#obV').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), dup = v => v && Store.list('truck').find(x => (!t || x.id !== t.id) && String(x.vin || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === v);
+      const look = async () => { const v = val(), l = vinLocal(v); if(!l.ok){ q('#obVm').textContent = l.msg; return; } q('#obVm').textContent = 'Looking…'; try{ const r = await vinDecode(v); if(!b.contains(q('#obV'))) return; if(!D.model && (r.make || r.model)) D.model = [r.make, r.model].filter(Boolean).join(' '); if(!D.year && r.year) D.year = r.year; if(!D.engine && /diesel/i.test(r.fuel || '')) D.engine = 'Diesel'; else if(!D.engine && /petrol/i.test(r.fuel || '')) D.engine = 'Petrol'; keep();
+          q('#obVm').textContent = r.make || r.year ? 'Found: ' + [r.make, r.model, r.year, r.engine, r.fuel].filter(Boolean).join(' · ') + (r.offline ? ' (without internet, only the make and year)' : '') + '. Check that it is right.' : 'This number is not in the list. Type the make and year on the next page.'; }catch(e){ q('#obVm').textContent = e.message; } };
+      q('#obVl').onclick = look; q('#obVc').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if(!f || !(await eyeAsk())) return; const m = q('#obVm'); try{ m.textContent = 'Reading the photo…'; const r = parseVin(await eyeRead(f, x => { m.textContent = x < 1 ? 'Getting the photo reader ready: ' + Math.round(x * 100) + '%' : 'Reading the photo…'; })); if(!m.isConnected) return; if(!r){ m.textContent = 'No 17-character number was seen. Go closer and try again, or type it.'; return; } q('#obV').value = r.v; await look(); m.textContent = 'Read from the photo. Compare every letter with the vehicle. ' + m.textContent; }catch(x){ m.textContent = eyeSays(x); } };
+      bindNav(() => { const v = val(), d = dup(v); if(d){ toast('This chassis number is already on ' + fvShort(d) + '.', true); return; } D.vin = v; if(t) put({vin:v}); go(2); }); return; }
+    if(S === 2){ const c = D.cond, F = [['plate', 'Registration number', 'text', 'e.g. KJA 123 AB'], ['model', 'Make and model *', 'text', 'e.g. Toyota Hilux'], ['year', 'Year', 'number'], ['type', 'Vehicle type', FV_TYPES], ['colour', 'Colour *', 'list'], ['engine', 'Fuel', FV_ENGINES], ['gearbox', 'Gearbox', ['', 'Automatic', 'Manual']], ['engineNo', 'Engine number', 'text'], ['km', 'Km on the dashboard now', 'number'], ['tyreSize', 'Tyre size', 'text', 'e.g. 265/65R17'], ['purchaseDate', 'Date you got it', 'date'], ['cost', 'Price paid', 'number'], ['supplier', c === 'new' ? 'Dealer' : 'Bought from', 'text']]
+        .concat(c === 'new' ? [['warrantyEnd', 'Warranty ends', 'date']] : c === 'tokunbo' ? [['fromCountry', 'Country it came from', 'text'], ['customsNo', 'Customs paper number', 'text']] : [['ownerPapers', 'Change of ownership', ['', 'Not started', 'Started', 'Done']]]);
+      b = modal(head + `${F.map(([k, l, ty, ph]) => `<div class="field"><label for="ob_${k}">${l}</label>${Array.isArray(ty) ? `<select id="ob_${k}">${ty.map(o => `<option value="${esc(o)}"${String(D[k] || (k === 'type' ? 'Car' : '')) === o ? ' selected' : ''}>${esc(o || '—')}</option>`).join('')}</select>` : `<input id="ob_${k}" type="${ty === 'list' ? 'text' : ty}"${ty === 'list' ? ' list="obCols"' : ''}${ty === 'number' ? ' inputmode="numeric"' : ''} value="${esc(k === 'plate' && D.unregistered ? '' : D[k] == null ? '' : D[k])}" placeholder="${esc(ph || '')}">`}${k === 'plate' ? `<label class="chk"><input type="checkbox" id="obNoP"${D.unregistered ? ' checked' : ''}> Not registered yet</label>` : k === 'tyreSize' ? '<button type="button" class="rf-btn sm grey" id="obTy">📷 Read from the tyre</button>' : ''}</div>`).join('')}<datalist id="obCols">${COLOURS.map(x => `<option value="${x}">`).join('')}</datalist>` + nav('Save and continue →')); q = s => box$(b, s);
+      const grab = () => { F.forEach(([k, , ty]) => { const v = q('#ob_' + k).value.trim(); D[k] = ty === 'number' ? (v === '' ? '' : N(v)) : v; }); D.unregistered = q('#obNoP').checked; };
+      q('#obTy').onclick = () => tyreReader(o => { if(o.size) q('#ob_tyreSize').value = o.size; }, {noPhoto:true});
+      bindNav(() => { grab(); let plate = D.plate.toUpperCase(); if(!plate && !D.unregistered){ toast('Type the registration number, or tick “Not registered yet”.', true); q('#ob_plate').focus(); return; }
+        if(D.unregistered) plate = t && /^NEW-/.test(t.plate) ? t.plate : 'NEW-' + (D.vin ? D.vin.slice(-6) : uid('n').slice(-6).toUpperCase()); for(const [k, l] of [['model', 'make and model'], ['colour', 'colour']]) if(!D[k]){ toast('Type the ' + l + '.', true); q('#ob_' + k).focus(); return; }
+        if(D.year && (D.year < 1960 || D.year > new Date().getFullYear() + 1)){ toast('Check the year.', true); return; } if(Store.list('truck').some(x => (!t || x.id !== t.id) && plateKey(x.plate) === plateKey(plate))){ toast('There is already a vehicle ' + plate + '.', true); return; }
+        const o = {vin:D.vin || '', unregistered:!!D.unregistered}; F.forEach(([k]) => { o[k] = D[k]; }); const base = t ? fv(t.id) : {status:'active', duty:'Normal', addedDate:today(), addedKm:N(D.km), config:TYPE_CONFIG[D.type] || '4', owner:fleetName(), photos:[]};
+        t = Store.put('truck', Object.assign({}, base, o, {id:t ? t.id : undefined, plate, km:N(D.km) || N(base.km), kmDate:!t || N(D.km) !== N(base.km) ? today() : base.kmDate, onboard:Object.assign({status:'open', at:nowIso(), by:myName() || '', checks:{}}, base.onboard, {cond:D.cond})})); try{ localStorage.removeItem('rf3_ob_draft'); }catch(e){} D = Object.assign({}, t, {cond:t.onboard.cond}); go(3); });
+      q('#obB').onclick = () => { grab(); go(1); }; return; }
+    if(S === 3){ const P = t.photos || []; b = modal(head + `<p>Take these photos. * means it must be taken.</p><div class="wf-ph">${OB_PH.map(([k, l, r]) => { const p = P.find(x => x.k === k); return `<label class="wf-tile${p ? ' ok' : ''}">${p ? phImg(p, l) : '<span class="ic" aria-hidden="true">📷</span>'}<span>${p ? '✓ ' : ''}${l}${r ? ' *' : ''}</span><input type="file" accept="image/*" capture="environment" data-obp="${k}" aria-label="${p ? 'Change' : 'Take'} photo: ${l}"></label>`; }).join('')}</div><p class="rf-note" id="obPm" role="status">${mode === 'cloud' ? 'Only your own team can open these photos.' : 'These photos stay on this phone only. Move to the cloud in Setup so they are not lost with the phone.'}</p>` + nav()); q = s => box$(b, s); phFill(b);
+      b.querySelectorAll('[data-obp]').forEach(i => i.onchange = async () => { const f = i.files[0]; if(!f) return; q('#obPm').textContent = 'Saving the photo…'; try{ const p = Object.assign(await keepPhoto(f, 'veh_' + t.id), {k:i.dataset.obp}); put({photos:(fv(t.id).photos || []).filter(x => x.k !== p.k).concat([p])}); if(b.contains(i)) draw(); }catch(e){ q('#obPm').textContent = 'The photo was not saved: ' + e.message; } });
+      bindNav(() => go(4)); return; }
+    if(S === 4){ const C = t.onboard.checks || {}, L = obChecks(t.onboard.cond); b = modal(head + `<p>Look at each one yourself.</p>${L.map((c, i) => `<div class="fl-ci" role="group" aria-label="${esc(c)}"><div class="n">${esc(c)}</div><div class="b">${['Yes', 'No', 'Not sure'].map(a => `<button type="button" data-obk="${i}" data-a="${a}" aria-pressed="${C[c] === a}" class="${C[c] === a ? (a === 'Yes' ? 'wf-y' : 'wf-n') : ''}">${a}</button>`).join('')}</div></div>`).join('')}<div class="field"><label for="obNote">What did you find?</label><textarea id="obNote" rows="2">${esc(t.onboard.note || '')}</textarea></div>` + nav()); q = s => box$(b, s);
+      pick(b, '[data-obk]', x => { C[L[N(x.dataset.obk)]] = x.dataset.a; b.querySelectorAll(`[data-obk="${x.dataset.obk}"]`).forEach(y => { const on = y === x; y.setAttribute('aria-pressed', on); y.className = on ? (y.dataset.a === 'Yes' ? 'wf-y' : 'wf-n') : ''; }); });
+      const save = () => put({onboard:Object.assign({}, fv(t.id).onboard, {checks:C, note:q('#obNote').value.trim()})}); bindNav(() => { save(); go(5); }); q('#obB').onclick = () => { save(); go(3); }; return; }
+    const PF = FV_PAPERS.filter(p => p[0] !== 'lasaaExp'); b = modal(head + `<p>When does each paper end? Leave it empty if you do not have it yet.</p>${PF.map(([k, l]) => `<div class="field"><label for="ob_${k}">${esc(l)}</label><input id="ob_${k}" type="date" value="${esc(t[k] || '')}"></div>`).join('')}<div class="field"><label for="ob_drv">Main driver</label><select id="ob_drv">${drvOpts('— none —').map(([v, l]) => `<option value="${esc(v)}"${(t.driverId || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="field"><label>Name, logo or advert on it</label><div><span class="rf-badge ${permitState(t)[0]}">${esc(permitState(t)[1])}</span> <button type="button" class="rf-btn sm grey" id="obBr">🎨 Branding permit</button></div></div><div id="obM">${obMissing(t).length ? `<div class="fl-duty brk"><b>Still missing:</b> ${obMissing(t).map(esc).join('; ')}.</div>` : ''}${obFaults(t).length ? `<div class="fl-duty brk"><b>Not right:</b> ${obFaults(t).map(esc).join('; ')}.</div>` : ''}</div>` + nav(obMissing(t).length ? 'Save, finish the rest later' : '✓ Finish')); q = s => box$(b, s);
+    const save = x => put(Object.assign(Object.fromEntries(PF.map(([k]) => [k, q('#ob_' + k).value])), {driverId:q('#ob_drv').value}, x));
+    q('#obBr').onclick = () => { save(); brandingForm(t.id, () => onboard(t.id, 5)); }; bindNav(() => { save(); const miss = obMissing(t).length; put({onboard:Object.assign({}, t.onboard, {status:miss ? 'open' : 'done', doneAt:miss ? '' : nowIso(), doneBy:miss ? '' : myName() || ''})}); toast(fvShort(t) + (miss ? ' saved. Finish the rest later.' : ' is on-boarded.')); end(); });
+    q('#obB').onclick = () => { save(); go(4); };
+  };
+  draw();
+}
+function photosView(id){ const t = fv(id), P = (t.photos || []).map(p => Object.assign({l:(OB_PH.find(x => x[0] === p.k) || ['', 'Photo'])[1]}, p)).concat((t.permitPhotos || []).map(p => Object.assign({l:'Permit'}, p))); const b = modal(`<h2 style="margin-top:0">📷 ${esc(fvShort(t))}</h2>${P.map(p => `<div class="wf-ph1">${phImg(p, p.l)}<div class="m">${esc(p.l)} · ${esc(fmtDate(String(p.at || '').slice(0, 10)))}</div></div>`).join('') || '<p>No photos yet.</p>'}<div class="rf-tools">${mayVeh() ? '<button class="rf-btn green" id="pvA">📷 Add or change</button>' : ''}<button class="rf-btn grey" id="pvX">Close</button></div>`); phFill(b); box$(b, '#pvX').onclick = closeModal; if(box$(b, '#pvA')) box$(b, '#pvA').onclick = () => { if(!t.onboard){ Store.put('truck', Object.assign({}, t, {onboard:{status:'open', cond:'local', at:nowIso(), by:myName() || '', checks:{}}})); onboard(id, 0); } else onboard(id, 3); }; }
+editVehicle = (orig => function(id){ const r = orig.apply(this, arguments); try{ const b = $('rfModal'), t = id ? fv(id) : null, B = b && b.querySelector('.btns'); if(B && !box$(b, '#evCol')){ B.insertAdjacentHTML('beforebegin', `<div class="field"><label for="evCol">Colour</label><input id="evCol" value="${esc(t && t.colour || '')}"></div>`); const sv = box$(b, '#rfMs'), h = sv.onclick; sv.onclick = async function(){ const c = box$(b, '#evCol').value.trim(), p = box$(b, '#rfF_0').value; await h.apply(this, arguments); const x = id ? fv(id) : Store.list('truck').find(z => plateKey(z.plate) === plateKey(p)); if(!x) return; const u = {}; if((x.colour || '') !== c) u.colour = c; if(x.unregistered && !/^NEW-/.test(x.plate)) u.unregistered = false; if(Object.keys(u).length) Store.put('truck', Object.assign({}, x, u)); }; } }catch(e){} return r; })(editVehicle);
+vehicleCard = (orig => function(t){
+  const o = t.onboard, s = permitState(t), info = [o && condName(o.cond), t.colour, t.gearbox, t.engineNo && 'engine no. ' + t.engineNo].filter(Boolean), nP = (t.photos || []).length + (t.permitPhotos || []).length, miss = o && o.status === 'open' ? obMissing(t) : [], bad = obFaults(t);
+  const x = `${info.length ? `<div class="m">${info.map(esc).join(' · ')}</div>` : ''}<div class="m">🎨 Branding: <span class="rf-badge ${s[0]}">${esc(s[1])}</span>${mayVeh() ? ` <a href="#" data-fbr="${esc(t.id)}">${isBranded(t) ? 'permit' : 'answer'}</a>` : ''} · 📷 <a href="#" data-fpv="${esc(t.id)}">${nP ? nP + ' photo' + (nP > 1 ? 's' : '') : 'Photos'}</a></div>${o && o.status === 'open' ? `<div class="fl-duty brk">On-boarding is not finished${miss.length ? ': ' + miss.map(esc).join('; ') : ''}.${mayVeh() ? `<div class="rf-tools"><button class="rf-btn sm green" data-fob="${esc(t.id)}">▶ Finish it</button></div>` : ''}</div>` : ''}${bad.length ? `<div class="m">⚠ Found at on-boarding: ${bad.map(esc).join('; ')}</div>` : ''}`;
+  return orig.apply(this, arguments).replace('<div class="rf-tools" style="flex-wrap:wrap">', () => x + '<div class="rf-tools" style="flex-wrap:wrap">'); })(vehicleCard);
+renderFleetVehicles = (orig => function(){ const r = orig.apply(this, arguments), v = $('view-fvehicles'); if(!v) return r; const a = $('fvAdd');
+  if(a && !$('fvOb')){ a.closest('.rf-tools').insertAdjacentHTML('beforebegin', `<div class="rf-tools" style="flex-wrap:wrap">${mayVeh() ? '<button class="rf-btn green big" id="fvOb">📷 On-board a vehicle (new, Tokunbo, used)</button>' : ''}<button class="rf-btn" id="fvBrand">🎨 Branding permits</button></div>`); a.classList.remove('big', 'green'); a.classList.add('grey'); a.textContent = '＋ Quick add'; if($('fvOb')) $('fvOb').onclick = () => onboard(); $('fvBrand').onclick = brandingList; }
+  pick(v, '[data-fbr]', x => brandingForm(x.dataset.fbr)); pick(v, '[data-fpv]', x => photosView(x.dataset.fpv)); pick(v, '[data-fob]', x => onboard(x.dataset.fob)); return r; })(renderFleetVehicles);
+
+/* ---------- driver training: short lessons and a test, on the phone ---------- */
+const TR = [{"id":"check","i":"📋","t":"Check the vehicle before you drive","p":"Check the motor before you drive","l":[["Walk round the vehicle every morning, before you start the engine.","Waka round the motor every morning before you start am."],["Look at every tyre: air, cuts, bulges, and nuts that are tight.","Look every tyre: air, cut, swelling, and make sure say the nuts tight."],["Check engine oil and water when the engine is cold. Never open a hot radiator.","Check engine oil and water when engine cold. No ever open radiator wey hot."],["Test the brakes, lights, horn and wipers before you enter the road.","Test brake, light, horn and wiper before you enter road."],["If the brakes, steering or a tyre is bad, do not drive. Report it in WakaFleet.","If brake, steering or tyre no good, no drive am. Report am for WakaFleet."]],"q":[{"t":"When do you check the vehicle?","p":"Which time you go check the motor?","o":[["Every day, before driving","Every day, before you drive"],["Once a month","Once for one month"],["Only when it breaks down","Only when e spoil"]]},{"t":"The brake pedal goes down to the floor. What do you do?","p":"Brake pedal dey go down reach floor. Wetin you go do?","o":[["Do not drive. Report it.","No drive am. Report am."],["Drive slowly to the job","Drive am small small go work"],["Pump it and continue","Dey pump am, dey go"]]},{"t":"When is it safe to open the radiator?","p":"Which time e safe to open radiator?","o":[["When the engine is cold","When engine don cold"],["When it is boiling","When e dey boil"],["While the engine is running","When engine dey run"]]},{"t":"You see a bulge on the side of a tyre.","p":"You see swelling for the side of tyre.","o":[["Do not use that tyre","No use that tyre"],["Add more air","Put more air"],["Leave it till next week","Leave am till next week"]]},{"t":"Which one must you test before you enter the road?","p":"Which one you must test before you enter road?","o":[["Brakes and lights","Brake and light"],["The radio","Radio"],["The air conditioner only","Only AC"]]}]},{"id":"defend","i":"🛡️","t":"Defensive driving","p":"Drive with sense","l":[["Leave space in front. Count 3 seconds behind a car, and more for a truck or in rain.","Leave space for front. Count 3 seconds behind car. If na truck or rain dey fall, leave more."],["Look far ahead. Expect other drivers, okada and people to do something sudden.","Look far for front. Expect say other drivers, okada and people fit do anyhow."],["Check your mirrors often, and signal before you turn or change lane.","Check your mirror well well, and trafficate before you turn or change lane."],["Obey the speed on the road sign and your company limit. Go slower at night and in rain.","Obey the speed wey road sign and your company talk. Slow down for night and when rain dey fall."],["Do not fight for the road. Let an angry driver go.","No drag road with anybody. Make the driver wey dey vex dey go."]],"q":[{"t":"It starts to rain. What do you do?","p":"Rain start to fall. Wetin you go do?","o":[["Slow down and leave more space","Slow down, leave more space"],["Drive faster to get there","Run make you reach quick"],["Follow the next car closely","Gum the motor wey dey front"]]},{"t":"Another driver pushes in front of you.","p":"Another driver force enter your front.","o":[["Slow down and let him go","Slow down, make e dey go"],["Chase him","Pursue am"],["Block him","Block am"]]},{"t":"How much space do you leave behind a car on a dry road?","p":"How much space you go leave behind car for dry road?","o":[["At least 3 seconds","At least 3 seconds"],["Half a second","Half second"],["No space","No space"]]},{"t":"What do you do before changing lane?","p":"Wetin you go do before you change lane?","o":[["Check mirrors, signal, then move","Check mirror, trafficate, then move"],["Move, then signal","Move, then trafficate"],["Only press the horn","Just press horn"]]},{"t":"You are late for a delivery.","p":"You don late for delivery.","o":[["Call the office and keep to the speed limit","Call office, still keep to the speed limit"],["Drive one way to save time","Follow one way to save time"],["Drive above the limit","Pass the speed limit"]]}]},{"id":"tyre","i":"🛞","t":"Tyres: stop a burst before it happens","p":"Tyre: stop burst before e happen","l":[["Check tyre air in the morning when the tyres are cold. Use a gauge, not your foot.","Check tyre air for morning when tyre still cold. Use gauge, no be leg."],["Low air makes a tyre hot. A hot tyre can burst.","Low air dey make tyre hot. Tyre wey hot fit burst."],["Do not carry more than the vehicle is made to carry.","No carry pass wetin the motor fit carry."],["Look for cuts, bulges, nails and tread that is finished. Check the date on the tyre too.","Look for cut, swelling, nail and tread wey don finish. Check the date for the tyre too."],["If a tyre bursts: hold the steering firmly, do not brake hard, slow down gently, then leave the road.","If tyre burst: hold steering strong, no match brake hard, slow down small small, then comot for road."]],"q":[{"t":"A tyre bursts while you are moving.","p":"Tyre burst as you dey move.","o":[["Hold the steering firmly and slow down gently","Hold steering strong, slow down small small"],["Brake hard at once","Match brake hard sharp sharp"],["Turn the steering quickly","Turn steering quick quick"]]},{"t":"When do you check tyre air?","p":"Which time you go check tyre air?","o":[["When the tyres are cold","When tyre dey cold"],["After a long trip","After long journey"],["Only when it looks flat","Only when e look flat"]]},{"t":"What makes a tyre too hot?","p":"Wetin dey make tyre too hot?","o":[["Low air and too much load","Low air and too much load"],["Driving in the morning","To drive for morning"],["A clean tyre","Tyre wey clean"]]},{"t":"How do you know the tyre has enough air?","p":"How you go know say air dey enough for tyre?","o":[["Use a pressure gauge","Use gauge"],["Kick it","Kick am"],["Look at it from far","Look am from far"]]},{"t":"You see wire coming out of the tread.","p":"You see wire dey comot for the tread.","o":[["Stop using the tyre","Stop to use that tyre"],["Cut the wire and go","Cut the wire, dey go"],["Put it at the back","Put am for back"]]}]},{"id":"fit","i":"😴","t":"Rest, phone and alcohol","p":"Rest, phone and drink","l":[["Sleep well before a long trip. Tea or a cold drink does not remove tiredness.","Sleep well before long journey. Tea or cold drink no dey comot tiredness."],["Rest at least every 4 hours. Stop sooner if you yawn or your eyes are heavy.","Rest at least every 4 hours. If you dey yawn or your eye dey heavy, stop before that time."],["No alcohol and no hard drugs before or while driving.","No drink, no hard drugs before you drive or as you dey drive."],["Ask the pharmacist if your medicine can make you sleepy.","Ask the chemist whether your medicine fit make you sleep."],["Do not hold a phone while driving. Park in a safe place, then call.","No hold phone as you dey drive. Park for safe place, then call."]],"q":[{"t":"Your eyes are heavy on the road.","p":"Your eye dey heavy for road.","o":[["Stop in a safe place and rest","Stop for safe place, rest"],["Open the window and continue","Open window, dey go"],["Drive faster to finish","Run make you finish quick"]]},{"t":"The office calls while you are driving.","p":"Office dey call you as you dey drive.","o":[["Park safely, then call back","Park well, then call back"],["Answer and hold the phone","Pick am, hold phone"],["Send a message while moving","Send message as you dey move"]]},{"t":"How much alcohol is allowed before work driving?","p":"How much drink you fit take before you drive for work?","o":[["None","None at all"],["One bottle","One bottle"],["Only at night","Only for night"]]},{"t":"Your new medicine makes you sleepy.","p":"The new medicine dey make you sleep.","o":[["Tell your manager and do not drive","Tell your manager, no drive"],["Take it with coffee and drive","Drink am with coffee, dey drive"],["Say nothing","No talk anything"]]},{"t":"At the most, how long do you drive before you rest?","p":"How long you fit drive before you rest?","o":[["4 hours","4 hours"],["8 hours","8 hours"],["Till you arrive","Till you reach"]]}]},{"id":"load","i":"📦","t":"Loads and passengers","p":"Load and passenger","l":[["Know how much your vehicle can carry. Do not pass it.","Know how much load your motor fit carry. No pass am."],["Put heavy things low and in the middle.","Put heavy load for down and for middle."],["Tie the load well and cover it. Check the ropes again after a short distance.","Tie the load well and cover am. Check the rope again after small distance."],["Nobody sits on the load or hangs on the vehicle.","Nobody go sit down on top load or hang for motor."],["Everybody inside wears a seat belt. Children sit at the back.","Everybody inside go wear seat belt. Children go sit down for back."]],"q":[{"t":"Where do you put the heavy things?","p":"Where you go put heavy load?","o":[["Low and in the middle","For down, for middle"],["On top","For top"],["All on one side","All for one side"]]},{"t":"A man wants to sit on top of the load.","p":"One man wan sit down on top the load.","o":[["Say no","Tell am no"],["Agree if he pays","Gree if e pay"],["Agree if it is near","Gree if the place near"]]},{"t":"When do you check the ropes again?","p":"Which time you go check the rope again?","o":[["After a short distance, and at every stop","After small distance, and anytime you stop"],["Never","Never"],["Next week","Next week"]]},{"t":"The customer wants to add more than the limit.","p":"Customer wan add load pass the limit.","o":[["Refuse and call the office","No gree, call office"],["Add it and drive slowly","Put am, drive small small"],["Put more air and go","Put more air, dey go"]]},{"t":"Who must wear a seat belt?","p":"Who go wear seat belt?","o":[["Everybody inside","Everybody wey dey inside"],["Only the driver","Only driver"],["Only the person in front","Only the person for front"]]}]},{"id":"sos","i":"🚨","t":"Breakdown, crash and fire","p":"Breakdown, accident and fire","l":[["Leave the road if you can. Put on the hazard lights.","Comot for road if you fit. On your hazard light."],["Put the warning triangle far behind the vehicle, about 50 big steps. Stand away from moving cars.","Put C-caution far for back, about 50 big steps. Stand far from motor wey dey move."],["If somebody is hurt, call for help first: 112 is the emergency number and 122 is FRSC.","If person wound, call for help first: 112 na emergency number, 122 na FRSC."],["Do not move a badly hurt person unless there is fire or other danger.","No carry person wey wound well well, except fire or another danger dey."],["Small fire: stop, switch off, everybody out, then use the extinguisher at the bottom of the fire. Big fire: run and call.","Small fire: stop, off engine, make everybody comot, then use extinguisher for the bottom of the fire. Big fire: run, call for help."]],"q":[{"t":"Your vehicle breaks down on the expressway. What comes first?","p":"Motor spoil for expressway. Wetin be first thing?","o":[["Leave the road if you can and put on hazard lights","Comot for road if you fit, on hazard light"],["Start repairing in the lane","Start to repair am for middle of road"],["Sleep inside the vehicle","Sleep inside motor"]]},{"t":"Where does the warning triangle go?","p":"Where you go put C-caution?","o":[["Far behind the vehicle","Far for back of the motor"],["On the roof","For top of the motor"],["Under the vehicle","Under the motor"]]},{"t":"Somebody is badly hurt and there is no fire.","p":"Person wound well well and fire no dey.","o":[["Call for help and do not move them","Call for help, no move am"],["Pull them out quickly","Drag am comot quick quick"],["Give them food","Give am food"]]},{"t":"Where do you point the fire extinguisher?","p":"Where you go point fire extinguisher?","o":[["At the bottom of the fire","For the bottom of the fire"],["At the smoke","For the smoke"],["At the sky","For up"]]},{"t":"What number is the emergency line?","p":"Which number be emergency line?","o":[["112","112"],["419","419"],["100","100"]]}]}];
+if(!NG){ const s = TR.find(c => c.id === 'sos'); s.l[2] = ['If somebody is hurt, call the emergency number of your country first.', '']; s.q[4] = {t:'Which number must every driver know?', p:'', o:[['The emergency number of the country', ''], ['The number of a friend', ''], ['Only the customer’s number', '']]}; }
+const trLang = () => { try{ return localStorage.getItem('rf3_tr_lang') === 'pcm' ? 1 : 0; }catch(e){ return 0; } }, trSet = () => Object.assign({need:[], months:12}, Store.setting().training || {}), P2 = (a, b) => NG && trLang() ? b : a;
+const trLast = (d, c) => (d.trainings || []).filter(x => x.lesson === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+const trState = (d, c) => { const x = trLast(d, c); if(!x) return trSet().need.includes(c.id) ? ['red', 'Not done'] : ['', 'Not done']; const l = x.expires ? daysTo(x.expires) : 999; return l < 0 ? ['red', 'Do it again'] : l <= 30 ? ['amber', 'Ends in ' + l + ' days'] : ['green', 'Passed ' + fmtDate(x.date)]; };
+const trDue = d => TR.filter(c => { if(!trSet().need.includes(c.id)) return false; const x = trLast(d, c); return !x || (x.expires && daysTo(x.expires) <= 14); });
+const activeDrv = () => fdList().filter(d => d.status !== 'left'), canTrain = () => !isDriverUser() && canP('drivers');
+function trainingHome(){
+  const me = isDriverUser() ? meDriver() : null, S = trSet(), D = activeDrv();
+  const b = modal(`<h2 style="margin-top:0">🎓 ${P2('Driver training', 'Driver training')}</h2>${NG ? `<div class="rf-tools" role="group" aria-label="Language"><button class="rf-btn sm${trLang() ? ' grey' : ''}" data-trl="en" aria-pressed="${!trLang()}">English</button><button class="rf-btn sm${trLang() ? '' : ' grey'}" data-trl="pcm" aria-pressed="${!!trLang()}">Pidgin</button></div>` : ''}<p>${P2('Read the lesson, then answer 5 questions. 4 right answers is a pass.', 'Read the lesson, then answer 5 questions. If you get 4, you don pass.')}</p>
+    ${TR.map(c => { const s = me ? trState(me, c) : null, n = D.filter(d => ['green', 'amber'].includes(trState(d, c)[0])).length; return `<button type="button" class="wf-row" data-trc="${c.id}"><span><b>${c.i} ${esc(P2(c.t, c.p))}</b>${S.need.includes(c.id) ? '<br><small>Every driver must do it</small>' : ''}</span>${s ? `<span class="rf-badge ${s[0]}">${esc(s[1])}</span>` : D.length ? `<span class="rf-badge ${n === D.length ? 'green' : ''}">${n} of ${D.length} passed</span>` : ''}</button>`; }).join('')}
+    ${canTrain() ? `<h3 class="fl-h3">Who needs training</h3>${D.filter(d => trDue(d).length).map(d => `<div class="m"><b>${esc(d.name)}</b>: ${trDue(d).map(c => esc(c.t)).join(', ')}</div>`).join('') || `<p class="rf-note">${S.need.length ? 'Nobody is due.' : 'Choose the lessons every driver must do, and WakaFleet will remind you.'}</p>`}` : ''}
+    <p class="rf-note">This is company training. It does not replace a driving school${NG ? ' or the FRSC' : ''}.</p><div class="rf-tools">${can('admin') && !isDriverUser() ? '<button class="rf-btn grey" id="trS">⚙ Lessons drivers must do</button>' : ''}<button class="rf-btn grey" id="trC">Close</button></div>`);
+  pick(b, '[data-trl]', x => { try{ localStorage.setItem('rf3_tr_lang', x.dataset.trl); }catch(e){} trainingHome(); }); pick(b, '[data-trc]', x => lesson(x.dataset.trc)); box$(b, '#trC').onclick = closeModal;
+  if(box$(b, '#trS')) box$(b, '#trS').onclick = () => { closeModal(); later(() => formModal('Lessons drivers must do', TR.map(c => ({k:c.id, label:c.t, type:'check'})).concat([{k:'months', label:'Do them again after (months)', type:'number'}]), Object.assign({months:S.months}, Object.fromEntries(S.need.map(i => [i, true]))), v => { Store.saveSetting({training:{need:TR.filter(c => v[c.id]).map(c => c.id), months:Math.max(1, Math.min(60, N(v.months) || 12))}}); toast('Saved.'); later(trainingHome); })); };
+}
+function lesson(cid, driverId){
+  const c = TR.find(x => x.id === cid), b = modal(`<h2 style="margin-top:0">${c.i} ${esc(P2(c.t, c.p))}</h2><ol class="wf-les">${c.l.map(x => `<li>${esc(P2(x[0], x[1]))}</li>`).join('')}</ol><div class="rf-tools"><button class="rf-btn green" id="leT" style="flex:1">${P2('Start the test', 'Start the test')} →</button><button class="rf-btn grey" id="leB">${P2('Back', 'Go back')}</button></div>`);
+  box$(b, '#leB').onclick = trainingHome; box$(b, '#leT').onclick = () => { if(!canTrain()){ quiz(c, isDriverUser() ? meDriver() : null); return; } const D = activeDrv(); if(!D.length){ toast('Add the driver first.', true); return; }
+    const w = modal(`<h2 style="margin-top:0">Who is taking the test?</h2><div class="field"><label for="trD">Driver</label><select id="trD"><option value="">Choose…</option>${D.map(d => `<option value="${esc(d.id)}"${driverId === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div><p>Give the phone to the driver. The driver must answer alone.</p><div class="rf-tools"><button class="rf-btn green" id="trG" style="flex:1">Start</button><button class="rf-btn grey" id="trN">Back</button></div>`);
+    box$(w, '#trN').onclick = () => lesson(cid); box$(w, '#trG').onclick = () => { const d = fd(box$(w, '#trD').value); if(!d){ toast('Choose the driver.', true); return; } quiz(c, d); }; };
+}
+function quiz(c, d){
+  const mix = a => { a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, Q = mix(c.q), wrong = []; let n = 0;
+  const ask = () => { if(n >= Q.length) return result(); const q = Q[n], O = mix(q.o.map((o, i) => [o, i])), b = modal(`<div class="rf-note">${d ? esc(d.name) + ' · ' : ''}${P2('Question', 'Question')} ${n + 1} / ${Q.length}</div><h2 style="margin-top:4px" tabindex="-1" id="qzT">${esc(P2(q.t, q.p))}</h2>${O.map(([o, i]) => `<button type="button" class="wf-row big" data-qz="${i}"><span>${esc(P2(o[0], o[1]))}</span></button>`).join('')}<div class="rf-tools"><button class="rf-btn grey" id="qzX">${P2('Stop the test', 'Stop the test')}</button></div>`);
+    pick(b, '[data-qz]', x => { if(x.dataset.qz !== '0') wrong.push(q); n++; ask(); }); box$(b, '#qzX').onclick = () => lesson(c.id); later(() => { const h = $('qzT'); if(h) h.focus(); }); };
+  const result = () => { const good = Q.length - wrong.length, pass = good >= 4, rec = pass && d && canTrain(), x = {course:c.t, lesson:c.id, date:today(), expires:addMonths(today(), N(trSet().months) || 12), provider:'WakaFleet lesson', score:good + '/' + Q.length, by:myName() || ''};
+    if(rec) Store.put('fdriver', Object.assign({}, fd(d.id), {trainings:(fd(d.id).trainings || []).concat([x])}));
+    const b = modal(`<h2 style="margin-top:0">${pass ? '✅ ' + P2('Passed', 'You don pass') : '✋ ' + P2('Not yet. Read it again.', 'E never do. Read am again.')}</h2><div class="fl-score">${good}<span> / ${Q.length}</span></div>${wrong.length ? `<h3 class="fl-h3">${P2('Look at these again', 'Look these ones again')}</h3>${wrong.map(q => `<div class="m"><b>${esc(P2(q.t, q.p))}</b><br>${P2('Right answer', 'The correct answer')}: ${esc(P2(q.o[0][0], q.o[0][1]))}</div>`).join('')}` : ''}${rec ? `<p>Saved on ${esc(d.name)}'s record. Do it again before ${esc(fmtDate(x.expires))}.</p>` : pass && !canTrain() ? `<p>${P2('This was practice. Tell your fleet manager you are ready, and do the test with the manager so it counts.', 'This one na practice. Tell your manager say you don ready, make una do the test together so e go count.')}</p>` : ''}
+      <div class="rf-tools" style="flex-wrap:wrap">${rec ? '<button class="rf-btn" id="qrP">🖨 Certificate</button>' : ''}${pass ? '' : `<button class="rf-btn green" id="qrA">${P2('Read the lesson again', 'Read the lesson again')}</button>`}<button class="rf-btn grey" id="qrC">${P2('Finish', 'Finish')}</button></div>`);
+    if(box$(b, '#qrP')) box$(b, '#qrP').onclick = () => certificate(d, x); if(box$(b, '#qrA')) box$(b, '#qrA').onclick = () => lesson(c.id, d && d.id); box$(b, '#qrC').onclick = trainingHome; };
+  ask();
+}
+function certificate(d, x){ printHtmlDoc(`<div style="font-family:Arial,sans-serif;border:4px double #1F3864;padding:32px;text-align:center"><h1 style="color:#1F3864">${esc(fleetName())}</h1><h2>Driver training record</h2><p style="font-size:24px"><b>${esc(d.name)}</b></p><p>passed the lesson</p><p style="font-size:20px"><b>${esc(x.course)}</b></p><p>Score ${esc(x.score)} · ${esc(fmtDate(x.date))} · do it again before ${esc(fmtDate(x.expires))}</p><p>Test taken with: ${esc(x.by || '')}</p><p style="font-size:12px;color:#555">Internal company training. It is not a driving licence or a government certificate.</p></div>`, 'Training record ' + d.name); }
+renderFleetDrivers = (orig => function(){ const r = orig.apply(this, arguments), a = $('fdAdd'); if(a && !$('fdTrain')){ a.insertAdjacentHTML('afterend', '<button class="rf-btn big" id="fdTrain">🎓 Training</button>'); $('fdTrain').onclick = trainingHome; } return r; })(renderFleetDrivers);
+driverFile = (orig => function(id){ const r = orig.apply(this, arguments), b = $('dfTr'), d = fd(id); if(b && d){ b.textContent = '＋ Other training'; b.insertAdjacentHTML('beforebegin', `<div class="m">${TR.map(c => { const s = trState(d, c); return `<span class="rf-badge ${s[0]}">${c.i} ${esc(c.t)}: ${esc(s[1])}</span>`; }).join(' ')}</div><button class="rf-btn green" id="dfLs">🎓 Lessons and test</button> `); $('dfLs').onclick = trainingHome; } return r; })(driverFile);
+myDayHtml = (orig => function(){ return orig.apply(this, arguments).replace(/<\/div><\/div>$/, '<button class="rf-btn" data-ftrain="1">🎓 Training</button></div></div>'); })(myDayHtml);
+bindDash = (orig => function(v){ const r = orig.apply(this, arguments); pick(v, '[data-ftrain]', trainingHome); return r; })(bindDash);
+fleetAlerts = (orig => function(){ const out = orig.apply(this, arguments); try{ activeDrv().forEach(d => { const due = trDue(d); if(due.length) out.push({sev:2, icon:'🎓', text:`Driver ${d.name}: training due: ${due.map(c => c.t).join(', ')}`, act:['drv', d.id]}); (d.trainings || []).filter(x => !x.lesson && x.expires && daysTo(x.expires) <= 30 && !(d.trainings || []).some(y => y !== x && lc(y.course) === lc(x.course) && String(y.date) > String(x.date))).forEach(x => out.push({sev:1, icon:'🎓', text:`Driver ${d.name}: ${x.course} ${daysTo(x.expires) < 0 ? 'ended ' : 'ends '}${fmtDate(x.expires)}`, act:['drv', d.id]})); }); }catch(e){} return out.sort((a, b) => b.sev - a.sev); })(fleetAlerts);
+Object.assign(window.RF = window.RF || {}, {parseTyre, parseVin, tyreReader, eyeRead, onboard, obMissing, brandingForm, brandingList, trainingHome, TRAINING:TR, permitState});
+}
+
 if(AUTO_CODE) window.addEventListener('online', async () => { if(!partnerCode() && askState()){ const x = await askCode(); if(x.ok){ toast('✅ Your code is ' + partnerCode() + '.'); if(FLEET) trialBanner(); else if(curTab === 'home') renderHome(); } } });
 Object.assign(window.RF = window.RF || {}, {askCode, codeWaiting, checkApproved});
 

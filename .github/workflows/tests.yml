@@ -1,6 +1,8 @@
 name: Regression tests
-# Runs every Playwright suite against the built app on each push and pull request.
-# The suites use a mock Supabase server: no real database, keys or client data are needed.
+# Every push and pull request: all app suites, the database tests and the security checks.
+# When ALL of them pass on main, the branch "live" moves up to that version. The server installs only from "live"
+# (deploy/server/update-all.sh), so a version with a failed test cannot reach customers.
+# The app suites use a mock Supabase server and the database tests an empty PostgreSQL: no real database, keys or client data.
 on:
   push:
     branches: [main]
@@ -41,3 +43,36 @@ jobs:
           name: screenshots-${{ matrix.shard }}
           path: tests/shots/
           retention-days: 7
+  database:
+    name: database updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: test-only }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env: { PGHOST: localhost, PGPORT: 5432, PGUSER: postgres, PGPASSWORD: test-only }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - run: python3 -m pip install --quiet --break-system-packages 'psycopg[binary]'
+      - run: bash tests/db/run.sh
+  security:
+    uses: ./.github/workflows/security.yml
+  live:
+    name: release to the live branch
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, database, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          fetch-depth: 0
+      - name: Move "live" up to this version (never back, never to another history)
+        run: |
+          if git rev-parse -q --verify origin/live >/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" origin/live; then echo "live already has this version"; exit 0; fi
+          git push origin "$GITHUB_SHA:refs/heads/live"

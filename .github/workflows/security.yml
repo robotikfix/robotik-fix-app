@@ -1,9 +1,7 @@
 name: Security checks
-# Secrets, leftovers and page protection on every push and pull request; known holes in the shipped libraries also every Monday.
+# Secrets, leftovers, page protection and known holes in the shipped libraries. Called by tests.yml on every push and pull request; also every Monday.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
