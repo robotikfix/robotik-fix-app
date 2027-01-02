@@ -20,8 +20,9 @@ fi
 systemctl is-active fail2ban >/dev/null 2>&1 && ok "repeated sign-in guesses are blocked (fail2ban)" || bad "nothing blocks repeated SSH guesses (fail2ban is not running)"
 f=$(lastb 2>/dev/null | grep -c .); info "failed SSH sign-ins on record: ${f:-0}"
 P=$(ss -tlnH 2>/dev/null | awk '{print $4}' | grep -v '^127\.\|^\[::1\]\|^127' | sed 's/.*://' | sort -un | tr '\n' ' ')
-x=$(for p in $P; do case $p in 22|80|443) ;; *) printf '%s ' "$p" ;; esac; done)
-[ -z "$x" ] && ok "only 22, 80 and 443 are open" || bad "other ports are open: $x"
+tc=""; docker ps --format '{{.Names}}' 2>/dev/null | grep -qx robotik-traccar && tc=5027   # GPS trackers report here when Traccar is set up
+x=$(for p in $P; do case $p in 22|80|443|$tc) ;; *) printf '%s ' "$p" ;; esac; done)
+[ -z "$x" ] && ok "only 22, 80 and 443 are open${tc:+ (and 5027 for GPS trackers)}" || bad "other ports are open: $x"
 info "load $(cut -d' ' -f1-3 /proc/loadavg), disk $(df -h / | awk 'NR==2{print $5}') used, stuck (zombie) processes: $(ps -eo stat= | grep -c '^Z')"
 r=$(docker ps -a --format '{{.Names}} {{.Status}}' | grep -vi ' up ' | awk '{print $1}' | tr '\n' ' '); [ -z "$r" ] && ok "every container is running" || bad "containers not running: $r"
 r=$(docker ps --format '{{.Names}} {{.Status}}' | grep -i 'unhealthy\|restarting' | awk '{print $1}' | tr '\n' ' '); [ -z "$r" ] && ok "no unhealthy container" || bad "unhealthy: $r"
